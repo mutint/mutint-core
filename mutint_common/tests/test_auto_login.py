@@ -14,6 +14,9 @@ from mutint_common import auto_login
 from mutint_common.auto_login import AutoLoginMiddleware
 
 PASSWORD = "correct horse battery"
+# A page that draws base.html's sidebar in every deployment. Not `/`: a deployment may supply
+# `home/splash.html`, a standalone document with no account block (ALEdb's does).
+SIDEBAR_PAGE = "/about/"
 
 
 def _sentinel(request):
@@ -63,7 +66,7 @@ class PageLoadTestCase(TestCase):
         self.assertEqual(self.root, response.wsgi_request.user)
 
     def test_the_sidebar_names_the_user(self):
-        html = self.client.get("/").content.decode()
+        html = self.client.get(SIDEBAR_PAGE).content.decode()
         self.assertIn("User: <b>admin</b>", html)
         self.assertNotIn(">Login<", html)
 
@@ -89,7 +92,7 @@ class PageLoadTestCase(TestCase):
     def test_logging_out_sticks_for_the_session(self):
         self.client.get("/")
         self.client.post("/accounts/logout/")
-        response = self.client.get("/")
+        response = self.client.get(SIDEBAR_PAGE)
         self.assertFalse(response.wsgi_request.user.is_authenticated)
         self.assertIn(">Login<", response.content.decode())
 
