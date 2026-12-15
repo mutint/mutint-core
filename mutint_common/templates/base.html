@@ -84,6 +84,8 @@
          In <head> deliberately: it only defines window functions, and a page's own
          inline script may call them at parse time, before the end of <body>. -->
     <script src="{% static "js/mutint_crud.js" %}?v={{ asset_version }}"></script>
+    <!-- mutintItalicize: breseq in italics, for text a page builds from data. -->
+    <script src="{% static "js/mutint_typography.js" %}?v={{ asset_version }}"></script>
     <!-- After mutint_crud.js, which owns the CSRF cookie read this uses. -->
     <script src="{% static "js/mutint_upload.js" %}?v={{ asset_version }}"></script>
     <script src="{% static "js/mutint_select_list.js" %}?v={{ asset_version }}"></script>
@@ -226,7 +228,7 @@
                     <li><a href="{% url 'accounts:login' %}">Login</a></li>
                 {% endif %}
                 {% for item in nav_main_items %}
-                    <li><a href="{{ item.url }}">{{ item.label }}</a></li>
+                    <li><a href="{{ item.url }}">{{ item.label|italicize }}</a></li>
                     {% comment %} The selection, under the Experiments entry: the selected
                        project, its experiment, and that experiment's pages, as one block --
                        the third thing in this sidebar that is not a nav entry, after the
@@ -271,7 +273,7 @@
                             {% experiment_nav_items as visible_experiment_items %}
                             {% for page in visible_experiment_items %}
                                 <li class="mutint-sidebar-experiment mutint-sidebar-page">
-                                    <a href="{{ page.url }}?experiment_id={{ experiment_id }}">{{ page.label }}</a>
+                                    <a href="{{ page.url }}?experiment_id={{ experiment_id }}">{{ page.label|italicize }}</a>
                                 </li>
                             {% endfor %}
                         {% endif %}
@@ -280,7 +282,7 @@
                 {% comment %} END_SECTION: About, under the selected experiment's pages rather
                    than above them. {% endcomment %}
                 {% for item in nav_end_items %}
-                    <li><a href="{{ item.url }}">{{ item.label }}</a></li>
+                    <li><a href="{{ item.url }}">{{ item.label|italicize }}</a></li>
                 {% endfor %}
                 <li class="mutint-watermark">
                     {% comment %} No version. It is an attribution rather than a status line,
@@ -330,7 +332,7 @@
                             {% experiment_nav_items as visible_experiment_items %}
                             {% for item in visible_experiment_items %}
                                 | <a href="{{ item.url }}?experiment_id={{ experiment_id }}"
-                                     class="btn-primary2" role="button">{{ item.label }}</a>
+                                     class="btn-primary2" role="button">{{ item.label|italicize }}</a>
                             {% endfor %}
                         {% endif %}
                         {% block experiment_actions %}{% endblock %}

@@ -6,7 +6,7 @@
 <ul class="nav nav-tabs" style="margin-bottom: 16px;">
     {% for tab in tabs %}
         <li{% if tab.key == active %} class="active"{% endif %}>
-            <a href="{{ tab.url }}">{{ tab.label }}</a></li>
+            <a href="{{ tab.url }}">{{ tab.label|italicize }}</a></li>
     {% endfor %}
 </ul>
 {% endif %}

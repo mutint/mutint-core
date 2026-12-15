@@ -363,6 +363,10 @@ def get_base_settings(base_dir, mutint_core_dir=None):
                         'mutint_common.context_processors.branding',
                         'mutint_common.context_processors.request_vocabulary',
                     ],
+                    # `|italicize` everywhere, plugins included: breseq is set in italics
+                    # wherever a page names it, and a filter every template had to load
+                    # would be one more thing a new template forgets.
+                    'builtins': ['mutint_common.templatetags.typography'],
                     'debug': debug,
                 },
             },

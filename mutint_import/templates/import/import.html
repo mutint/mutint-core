@@ -12,7 +12,7 @@
 <div class="col-lg-12">{% import_tabs active_tab %}</div>
 <div class="col-lg-8">
     <p>Everything you drop here goes into <b class="mutint-experiment-name">{{ experiment.name }}</b>
-       as <b>{{ import_type.label }}</b>.
+       as <b>{{ import_type.label|italicize }}</b>.
        {% comment %} `safe`, and only here. A description is prose written in
           `handlers.py` beside the handler, never anything a person typed, and it carries a
           little markup -- a line break, an emphasis, a link to the format's specification.
@@ -108,10 +108,10 @@
                       style="border: 1px solid #ddd; border-radius: 4px; padding: 0.6em 1em; margin-bottom: 0.8em;">
                 <div class="checkbox" style="margin-top: 0;">
                     <label><input type="checkbox" class="annotator-enable">
-                        Run <b>{{ panel.label }}</b>
+                        Run <b>{{ panel.label|italicize }}</b>
                         {% if has_reference %}after the annotation is updated{% else %}after the reference is set{% endif %}</label>
                 </div>
-                {% if panel.description %}<small class="help-block">{{ panel.description }}</small>{% endif %}
+                {% if panel.description %}<small class="help-block">{{ panel.description|italicize }}</small>{% endif %}
                 <div class="annotator-body">{{ panel.html }}</div>
             </fieldset>
             {% endfor %}
@@ -285,7 +285,7 @@
         (rows || []).forEach(function (row) {
             var item = document.createElement("li");
             var label = document.createElement("strong");
-            label.textContent = row.label || row.name;
+            label.innerHTML = window.mutintItalicize(row.label || row.name);
             // `job_url` is core's own reverse of a `job_id` the component returned -- never a
             // URL a component supplied, which is why this is the one href on the row. See
             // mutint_common.annotator_registry._link_job.
@@ -452,8 +452,8 @@
             var bytes = batch.entries.reduce(function (s, e) { return s + e.file.size; }, 0);
             var li = document.createElement("li");
             var text = document.createElement("span");
-            text.textContent = batch.label + " \u2014 " + batch.entries.length
-                + (batch.entries.length === 1 ? " file, " : " files, ") + humanBytes(bytes);
+            text.innerHTML = window.mutintItalicize(batch.label + " \u2014 " + batch.entries.length
+                + (batch.entries.length === 1 ? " file, " : " files, ") + humanBytes(bytes));
             var remove = document.createElement("button");
             remove.type = "button";
             remove.className = "btn btn-link btn-xs";
@@ -496,13 +496,14 @@
 
         Object.keys(buckets).sort().forEach(function (label) {
             var li = document.createElement("li");
-            li.textContent = label + " — " + buckets[label] + " file(s)";
+            // innerHTML through mutintItalicize, which escapes: a type's label may name breseq.
+            li.innerHTML = window.mutintItalicize(label + " — " + buckets[label] + " file(s)");
             fileListEl.appendChild(li);
         });
         if (typeSelect.value) {
             strayOrder.forEach(function (key) {
                 var li = document.createElement("li");
-                li.textContent = strayMessage(strays[key].type, strays[key].count);
+                li.innerHTML = window.mutintItalicize(strayMessage(strays[key].type, strays[key].count));
                 li.style.color = "#a00";
                 fileListEl.appendChild(li);
             });
@@ -796,7 +797,7 @@
 
         var head = document.createElement("p");
         head.innerHTML = "<b></b>";
-        head.querySelector("b").textContent = ask.message || "This import renames sequences.";
+        head.querySelector("b").innerHTML = window.mutintItalicize(ask.message || "This import renames sequences.");
         box.appendChild(head);
 
         var table = document.createElement("table");
@@ -828,7 +829,7 @@
 
         (ask.warnings || []).forEach(function (line) {
             var p = document.createElement("p");
-            p.textContent = line;
+            p.innerHTML = window.mutintItalicize(line);
             box.appendChild(p);
         });
 
@@ -876,7 +877,7 @@
     function renderError(message) {
         var div = document.createElement("div");
         div.className = "alert alert-danger";
-        div.textContent = message || "Import failed.";
+        div.innerHTML = window.mutintItalicize(message || "Import failed.");
         // Above the table rather than instead of it. Some samples may already have imported
         // and committed, and throwing away the only record of which ones is the opposite of
         // what this page is for.
@@ -970,7 +971,7 @@
             statusTd.textContent = "importing\u2026";
             statusTd.style.color = "#31708f";
         } else if (f.error) {
-            statusTd.textContent = f.error;
+            statusTd.innerHTML = window.mutintItalicize(f.error);
             statusTd.style.color = "#a00";
         } else if ((f.warnings || []).length) {
             // Not an error: this file imported. For a mutation file the parser could not
@@ -986,7 +987,7 @@
             list.style.marginBottom = "0";
             f.warnings.forEach(function (warning) {
                 var item = document.createElement("li");
-                item.textContent = warning;
+                item.innerHTML = window.mutintItalicize(warning);
                 list.appendChild(item);
             });
             statusTd.appendChild(list);
@@ -1060,7 +1061,7 @@
             list.style.color = "#8a6d3b";
             lines.forEach(function (text) {
                 var item = document.createElement("li");
-                item.textContent = text;
+                item.innerHTML = window.mutintItalicize(text);
                 list.appendChild(item);
             });
             box.appendChild(list);

@@ -21,7 +21,7 @@
         <div class="sample-inputs-list">
             {% for group in entries|by_group %}
                 <div>
-                    <span class="sample-inputs-kind">{{ group.label }}</span>
+                    <span class="sample-inputs-kind">{{ group.label|italicize }}</span>
                     {% comment %} The mate number is deliberately not drawn beside each file:
                        the names already say `_R1` and `_R2` in every case anybody meets, so a
                        marker after them reads as stutter. That the two *are* mates is the part
@@ -38,7 +38,7 @@
        without such a component shows no line at all. {% endcomment %}
     {% sample_links sample as links %}{% if links %}
         <div class="sample-inputs-links">
-            {% for link in links %}<a href="{{ link.url }}" target="_blank" rel="noopener"{% if link.title %} title="{{ link.title }}"{% endif %}>{{ link.label }} &raquo;</a>{% endfor %}
+            {% for link in links %}<a href="{{ link.url }}" target="_blank" rel="noopener"{% if link.title %} title="{{ link.title }}"{% endif %}>{{ link.label|italicize }} &raquo;</a>{% endfor %}
         </div>
     {% endif %}
 </div>

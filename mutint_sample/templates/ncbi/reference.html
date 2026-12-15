@@ -12,7 +12,7 @@
     <div class="col-lg-12">
         {% if not has_reference %}
             <div class="alert alert-warning">
-                This experiment has no reference genome. One arrives with a breseq result
+                This experiment has no reference genome. One arrives with a <i>breseq</i> result
                 folder, or on its own (GenBank, GFF3 or FASTA) from the experiment's
                 <a href="/import/?experiment_id={{ experiment_id }}">Import</a>
                 page.
@@ -285,7 +285,7 @@
             }).catch(function (error) {
                 apply.disabled = false;
                 reset.disabled = false;
-                status.textContent = (error && error.message) || "The change could not be saved.";
+                status.innerHTML = window.mutintItalicize((error && error.message) || "The change could not be saved.");
             });
         }
 
@@ -330,10 +330,10 @@
                 return;
             }
             button.disabled = false;
-            status.textContent = data.message || "Nothing matched.";
+            status.innerHTML = window.mutintItalicize(data.message || "Nothing matched.");
         }).catch(function (error) {
             button.disabled = false;
-            status.textContent = (error && error.message) || "The match could not be sent.";
+            status.innerHTML = window.mutintItalicize((error && error.message) || "The match could not be sent.");
         });
     });
 }());

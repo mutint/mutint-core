@@ -69,7 +69,7 @@
         line.style.marginTop = "0.3em";
 
         var name = document.createElement("strong");
-        name.textContent = job.label;
+        name.innerHTML = window.mutintItalicize(job.label);
         line.appendChild(name);
         line.appendChild(document.createTextNode(" — " + label(job.status)));
         if (job.user) {

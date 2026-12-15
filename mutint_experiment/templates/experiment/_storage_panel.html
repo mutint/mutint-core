@@ -13,7 +13,7 @@
     <tbody>
     {% for row in storage_rows %}
     <tr data-kind="{{ row.key }}">
-        <td title="{{ row.description }}">{{ row.label }}</td>
+        <td title="{{ row.description }}">{{ row.label|italicize }}</td>
         <td style="text-align: right;" title="{{ row.bytes }} bytes">{{ row.bytes|filesizeformat }}</td>
         {% if storage_can_edit %}
         <td>

@@ -40,6 +40,21 @@ knowing anything about it.
     something you added is simply not on the page, check that it is inside a block before
     looking anywhere else.
 
+## Naming breseq
+
+*breseq* is set in italics wherever a page names it. In your own prose write
+`<i>breseq</i>`. For text that arrives as data -- a label, a job title, an error message --
+use the `italicize` filter, which is a builtin and needs no `{% load %}`:
+
+```django
+<td>{{ run.error|italicize }}</td>
+```
+
+It escapes the text first, so it is safe on anything a tool or a person wrote. In
+JavaScript, `window.mutintItalicize(text)` returns the same HTML; assign it to `innerHTML`
+where you would otherwise set `textContent`. Labels you register -- an import tab, a nav
+entry, a sample link, a read step -- are already put through it where core draws them.
+
 ## Reusing core's mutation table
 
 A plugin that shows mutations should render them the way every other page does, not imitate

@@ -135,7 +135,7 @@
         html.push("<th>Experiment</th><th>Started</th><th>Status</th><th></th>",
                   "</tr></thead><tbody>");
         jobs.forEach(function (job) {
-            html.push("<tr>", "<td>" + esc(job.label) + "</td>");
+            html.push("<tr>", "<td>" + window.mutintItalicize(job.label) + "</td>");
             if (IS_SUPERUSER) { html.push("<td>" + esc(job.user) + "</td>"); }
             html.push("<td>" + (job.experiment ? '<span class="mutint-experiment-name">' + esc(job.experiment) + "</span>" : "") + "</td>",
                       "<td><small>" + esc(whenLocal(job.created_at)) + "</small></td>",
@@ -159,7 +159,7 @@
         rows.forEach(function (row) {
             var pair = LABELS[row.status] || ["default", row.status];
             html.push("<tr>",
-                      "<td>" + esc(row.label) + "</td>",
+                      "<td>" + window.mutintItalicize(row.label) + "</td>",
                       "<td><small>" + esc(row.queue_name) + "</small></td>",
                       "<td><small>" + esc(whenLocal(row.enqueued_at)) + "</small></td>",
                       '<td><span class="label label-' + pair[0] + '">' + esc(pair[1]) +

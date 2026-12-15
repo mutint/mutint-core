@@ -423,7 +423,7 @@ class CheckReportTestCase(ReportTestCase):
             "/mutations/report/%d/check/" % self.sample.pk).content.decode()
         self.assertIn('href="/mutations/report/%d/check/">curation check report'
                       % self.sample.pk, on_import)
-        self.assertIn('href="/mutations/report/%d/">breseq report' % self.sample.pk, on_check)
+        self.assertIn('href="/mutations/report/%d/"><i>breseq</i> report' % self.sample.pk, on_check)
 
     def test_a_check_without_an_import_report_links_nowhere(self):
         self._write_check_report()

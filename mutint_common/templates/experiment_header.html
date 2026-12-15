@@ -6,4 +6,4 @@
    `name` overrides `experiment_name` for a template that carries the experiment as an object;
    `project_id` and `project_name` come from `Experiment.experiment_context()` on every
    experiment-scoped page, and a page without them passes its own. {% endcomment %}
-<b><a href="/project/{{ project_id }}" class="mutint-project-name">{{ project_name }}</a> <span class="mutint-header-sep">&raquo;</span> <span class="mutint-experiment-name">{% if name %}{{ name }}{% else %}{{ experiment_name }}{% endif %}</span></b>{% if page %} <span class="mutint-header-sep">&raquo;</span> {{ page }}{% endif %}
+<b><a href="/project/{{ project_id }}" class="mutint-project-name">{{ project_name }}</a> <span class="mutint-header-sep">&raquo;</span> <span class="mutint-experiment-name">{% if name %}{{ name }}{% else %}{{ experiment_name }}{% endif %}</span></b>{% if page %} <span class="mutint-header-sep">&raquo;</span> {{ page|italicize }}{% endif %}

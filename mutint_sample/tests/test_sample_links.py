@@ -51,4 +51,6 @@ class BreseqReportLinksTestCase(TestCase):
                                   % (self.sample.population.experiment_id, self.sample.pk)).content.decode()
         box = content[content.index('class="sample-inputs-links"'):content.index("</div>", content.index('class="sample-inputs-links"'))]
         self.assertIn('href="/mutations/report/%d/"' % self.sample.pk, box)
-        self.assertNotIn('class="breseq-crosslink">breseq report', content)
+        # Either spelling: the name is set in italics now, and a NotIn on the old spelling
+        # alone could no longer fail.
+        self.assertNotRegex(content, r'class="breseq-crosslink">(<i>)?breseq(</i>)? report')
