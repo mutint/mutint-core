@@ -114,6 +114,7 @@ nav:
           - storage_registry: reference/storage_registry.md
           - read_step_registry: reference/read_step_registry.md
           - sample_link_registry: reference/sample_link_registry.md
+          - job_link_registry: reference/job_link_registry.md
       - Assembling a project: assembling/index.md
       - Cutting a release: contributing/releasing.md
       - Contributing to these docs: contributing/docs.md

@@ -153,6 +153,36 @@ Record it as its own state and **do not re-raise**. Letting `JobCancelled` out m
 FAILED on the queue and puts a traceback in front of somebody who got exactly what they asked
 for. Tidy up, record it, return.
 
+## Linking its log page back
+
+A job's log is opened from the page that started it, and without help it is a dead end: the
+only way back, or on to what the job made, is the browser's Back button. Register the two
+links from `AppConfig.ready()`, keyed by the task:
+
+```python
+from mutint_common.job_link_registry import job_link, register_job_links
+
+def _job_links(job):
+    run = MyRun.objects.filter(task_result_id=job.task_result_id).first()
+    if run is None:
+        return {}
+    page = "%s?experiment_id=%d" % (reverse("mine"), run.experiment_id)
+    return {
+        "origin": job_link("My page", page),
+        "result": (job_link("My results", page + "&run=%d" % run.pk)
+                   if run.status == "finished" else None),
+    }
+
+register_job_links(self, tasks.run_mine, _job_links)
+```
+
+Every log page already links to `/jobs/`. The callable runs when the page renders, so read
+the answer off your own rows rather than storing a URL: a renamed sample is then linked by
+its new name and a deleted one not at all. The result link is drawn only once the queue says
+the job is over -- the page adds it, live, on the poll that first says so -- but answer `None`
+for a result that does not exist, such as a failed run that made nothing. An origin that is
+the same page as the result is dropped.
+
 ## What a person sees
 
 `/jobs/`, from the sidebar under their username. Their own jobs; everything for a superuser,

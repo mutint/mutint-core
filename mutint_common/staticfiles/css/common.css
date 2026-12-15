@@ -952,6 +952,17 @@ th.select-checkbox > input.mutint-select-all {
     margin-bottom: 0.5em;
 }
 
+/* The links off the page lead the controls row, and a gap sets them apart from the buttons
+   that act on the log. On the same line rather than a line of their own, for the box-height
+   reason below. The result button keeps Bootstrap's `.btn-sm` so it reads as the way on. */
+.mutint-job-log-sep {
+    display: inline-block;
+    width: 1.5em;
+}
+.mutint-job-log-result[hidden] {
+    display: none;
+}
+
 /* Rides the controls line rather than taking one of its own: the box below is
    `calc(100vh - 220px)` and that constant was measured against exactly these rows, so a
    second line would push the foot of the log off the screen by its own height.

@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
+from mutint_common import job_link_registry
 from mutint_common.util import get_user_context
 from mutint_jobs import jobs as jobs_api
 from mutint_jobs import logs, queue
@@ -128,6 +129,7 @@ def job_log(request, pk):
     text, offset, _reset, truncated = logs.read_since(job.task_result_id)
     finished = jobs_api.finished(status)
     has_log = bool(text) or logs.exists(job.task_result_id)
+    links = job_link_registry.links_for(job)
 
     context = get_user_context(request.user)
     context.update({
@@ -158,6 +160,13 @@ def job_log(request, pk):
         },
         "max_mb": logs.MAX_RENDER_BYTES // (1024 * 1024),
         "download_url": reverse("job_log_download", args=(job.pk,)),
+        # The way out of this page, which used to be the browser's Back button alone: the list
+        # every log is reached from, the page this job was started from, and -- once it is
+        # over -- what it made. See `job_link_registry`. The result is withheld while the job
+        # runs whatever the component says, because the poll adds it the moment it is true.
+        "jobs_url": reverse("jobs"),
+        "origin": links["origin"],
+        "result": links["result"] if finished else None,
     })
     return render(request, "jobs/log.html", context)
 
@@ -180,6 +189,7 @@ def job_log_tail(request, pk):
     # Status first, then the log; see `job_log` for why that order is the safe one.
     status = queue.status_of(job.task_result_id, job.task_path)
     text, offset, reset, truncated = logs.read_since(job.task_result_id, _offset(request))
+    finished = jobs_api.finished(status)
     response = JsonResponse({
         "text": text,
         "offset": offset,
@@ -188,7 +198,10 @@ def job_log_tail(request, pk):
         "reset": reset,
         "truncated": truncated,
         "status": queue.label_for(status),
-        "finished": jobs_api.finished(status),
+        "finished": finished,
+        # Asked only once the job is over -- the one poll that needs it, since the page stops
+        # polling after it -- rather than on every poll of a three-hour run.
+        "result": job_link_registry.links_for(job)["result"] if finished else None,
     })
     # A polled URL that a proxy is free to cache is a log that freezes for one reader and
     # nobody else. Nothing else in this codebase sets a cache header, which is why this one

@@ -57,6 +57,12 @@ class ImportConfig(AppConfig):
         register_import_tab("update_annotation", "Update Annotation",
                             import_type="replace_annotation", last=True)
 
+        # A coverage job's log page links to the sample it built coverage for.
+        from mutint_common.job_link_registry import register_job_links
+        from mutint_import import tasks
+        from mutint_import.job_links import coverage_job_links
+        register_job_links(self, tasks.build_coverage, coverage_job_links)
+
     # The nav entry is EXPERIMENT_SECTION and could not have been anywhere else. It used to
     # have none at all, on the reasoning that "a sidebar link could only ever land on
     # /import/ with no experiment to import into" -- true of MAIN_SECTION, which is the only

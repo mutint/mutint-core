@@ -22,6 +22,17 @@
        calc(100vh - 220px), and common.css says that figure was measured against these rows
        plus *one* conditional notice -- which the truncation notice already owns. {% endcomment %}
     <p class="mutint-job-log-controls">
+        {% comment %} The ways off this page, first in the row: every log is reached from a
+           list, and the job from a page that started it. Without them the Back button was the
+           only way out. See `job_link_registry`. {% endcomment %}
+        <a href="{{ jobs_url }}" class="btn-primary2" role="button" id="job-log-jobs">&larr; Jobs</a>
+        {% if origin %}
+            <a href="{{ origin.url }}" class="btn-primary2" role="button" id="job-log-origin">&larr; {{ origin.label|italicize }}</a>
+        {% endif %}
+        {% comment %} Rendered hidden while the job runs, so the poll that first says it is
+           over can fill it in and show it without a reload. {% endcomment %}
+        <a href="{{ result.url|default:'' }}" class="btn btn-success btn-sm mutint-job-log-result" role="button" id="job-log-result" {% if not result %}hidden{% endif %}>{% if result %}{{ result.label|italicize }}{% endif %} &rarr;</a>
+        <span class="mutint-job-log-sep"></span>
         <a href="" class="btn-primary2" role="button" id="job-log-refresh">Refresh</a>
         <button type="button" class="btn-primary2" id="job-log-top">&uarr; Top</button>
         <button type="button" class="btn-primary2" id="job-log-bottom">&darr; Bottom</button>
@@ -91,6 +102,7 @@
     var emptyEl = document.getElementById("job-log-empty");
     var followEl = document.getElementById("job-log-follow");
     var refreshEl = document.getElementById("job-log-refresh");
+    var resultEl = document.getElementById("job-log-result");
 
     var pollTimer = null;
     // The guard `/jobs/`, the Add page and the breseq run list all use: a request already in
@@ -179,6 +191,12 @@
         if (statusEl && body.status) { statusEl.textContent = body.status; }
         if (body.truncated) { truncated = true; }
         if (cutEl) { cutEl.hidden = !truncated; }
+        // What the job made, offered the moment the server says it is over.
+        if (resultEl && body.result && body.result.url) {
+            resultEl.href = body.result.url;
+            resultEl.innerHTML = window.mutintItalicize(body.result.label) + " &rarr;";
+            resultEl.hidden = false;
+        }
     }
 
     function schedule() {

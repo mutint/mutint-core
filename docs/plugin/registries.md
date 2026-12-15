@@ -1,6 +1,6 @@
 # The registries
 
-There are thirteen, all in `mutint_common`. Each is a module holding a list, a `register_*`
+There are fifteen, all in `mutint_common`. Each is a module holding a list, a `register_*`
 function an app calls from `AppConfig.ready()`, and a `get_*` function core calls when it
 renders. That is the whole mechanism — there is no plugin base class, no manifest and no
 entry-point scanning.
@@ -27,6 +27,7 @@ holds core's five import types. A plugin is just another caller.
 | [`storage_registry`](../reference/storage_registry.md) | a label and a measure, optionally a clear | counts your files on the dashboard and the Overview, and offers a Clear button |
 | [`read_step_registry`](../reference/read_step_registry.md) | a step on a sample's reads, and its stage | offers it as a checkbox wherever reads are analysed, and a producer runs it before predicting mutations |
 | [`sample_link_registry`](../reference/sample_link_registry.md) | a callable returning links | draws them in the box at the top of a sample's page |
+| [`job_link_registry`](../reference/job_link_registry.md) | a task and a callable returning two links | puts "back to where it was started" and "see the result" on that task's job log pages |
 
 `context_registry` and `panel_registry` are close enough together to be worth telling apart.
 The first hands the experiment views extra *context*, which some template must already be

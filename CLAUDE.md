@@ -5203,6 +5203,33 @@ own settings every job's status reads as unknown and the page shows "no longer o
 That is correct — an immediate backend keeps no results — and it is why every test about
 queueing overrides `TASKS` to the database backend. `mutint_jobs/tests/test_jobs.py` pins both.
 
+#### A log page links back, and on to the result
+
+`/jobs/<pk>/log` was a dead end: opened from a run list, it could be left only by the
+browser's Back button. Its controls row now leads with **← Jobs**, then **← \<the page that
+started it\>**, then a green **\<the result\> →** once the job is over. The last two come from
+`mutint_common/job_link_registry.py`, the fifteenth registry, where a component registers a
+callable per **task** (`register_job_links(self, tasks.run_breseq, fn)`) answering
+`{"origin": job_link(label, url), "result": ...}` for a `Job`.
+
+Three things about it are load-bearing:
+
+- **Computed at render from the component's own rows, never stored on `Job`.** A run is
+  found by its `task_result_id`, so jobs from before the registry have links, a renamed
+  sample is linked by its new name, and a deleted run or sample is linked nowhere. The result
+  is not known at enqueue time anyway.
+- **The result waits for the queue to say the job is over**, whatever the callable answers.
+  The view withholds it while the job runs, and `job_log_tail` asks the registry only on the
+  poll that reports `finished`, so the button appears live without asking on every poll of a
+  three-hour run. The button is rendered `hidden` so that poll has somewhere to put it.
+- **An origin that is the same page as the result is dropped**, because two buttons to one
+  page read as two places: ISEScan's panel and Identify Reference's tab are both.
+
+Core's own producer is coverage (`mutint_import/job_links.py`). It keeps no row, so the sample
+comes from the queue's record of the call, `queue.args_of`. It has **no origin**, because a
+coverage job is enqueued by whichever import made the sample: a Results Folder drop, the CLI,
+or a *breseq* run.
+
 ### Running workers with the dev server
 
 `./mutint start` spawns `db_worker` processes alongside `runserver`, so in development the

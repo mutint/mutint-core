@@ -90,6 +90,25 @@ def status_of(task_result_id, task_path=""):
         return STATUS_UNKNOWN
 
 
+def args_of(task_result_id, task_path=""):
+    """The positional arguments a job was enqueued with, or None.
+
+    For a component whose task is handed a primary key and keeps no row of its own -- coverage
+    is -- this is the only record of what the job was about. Every failure is None, as in
+    `status_of`: a pruned result has no arguments left to read.
+    """
+    if not task_result_id:
+        return None
+    try:
+        task = _resolve_task(task_path)
+        if task is None:
+            return None
+        return list(task.get_result(str(task_result_id)).args or [])
+    except Exception:
+        logger.debug("no queue arguments for %s", task_result_id, exc_info=True)
+        return None
+
+
 def _resolve_task(task_path):
     """Import the `@task` object named by a dotted path, or None."""
     if not task_path or "." not in task_path:
