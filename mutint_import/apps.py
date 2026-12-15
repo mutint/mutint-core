@@ -36,8 +36,12 @@ class ImportConfig(AppConfig):
         # "already has one" -- the two are never offered together, so a tab per moment says
         # the same thing without that risk, and lets each be named and placed for its moment.
         #
-        # Establishing a reference is the first thing an experiment needs, so that tab leads.
-        register_import_tab("reference", "Reference Sequence", import_type="reference")
+        # Establishing a reference is the first thing an experiment needs, so that tab leads:
+        # `first=True`, because a plugin's tab may join the head of the strip (mutint-refsniff's
+        # Identify Reference from Reads, right after it) and INSTALLED_APPS order alone would
+        # put every plugin's tab after every one of core's.
+        register_import_tab("reference", "Reference Sequence", import_type="reference",
+                            first=True)
         register_import_tab("genomediff", "Genome Diff", import_type="genomediff")
         register_import_tab("vcf", "Variant Call Format", import_type="vcf")
         # "Results Folder" rather than "breseq output": the tab is for what a pipeline left

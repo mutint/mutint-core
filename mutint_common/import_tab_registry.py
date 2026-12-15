@@ -21,8 +21,9 @@ half-installed plugin cannot leave a dead tab.
 is about bytes: which files a type claims and what runs on them, and it is consulted at
 finalize with no page in sight. This one is about the page: what the strip offers and in
 what order, which is `INSTALLED_APPS` order, the rule every other registry of things-drawn
-follows. Core's tabs are registered from `mutint_import`'s `AppConfig.ready()`, after its
-handlers, so core is a caller of this registry like any plugin.
+follows, with `first=` and `last=` for the head and the tail. Core's tabs are registered from
+`mutint_import`'s `AppConfig.ready()`, after its handlers, so core is a caller of this registry
+like any plugin.
 """
 
 _tabs = []
@@ -30,7 +31,7 @@ _tabs = []
 
 def register_import_tab(key, label, *, import_type=None, import_types=None, url_name=None,
                         url=None, requires_reference=False, only_without_reference=False,
-                        last=False):
+                        first=False, last=False):
     """Register a tab on the Import data page (from `AppConfig.ready()`).
 
     key           identifies the tab; the page marks the matching one active, and the tab's
@@ -58,6 +59,13 @@ def register_import_tab(key, label, *, import_type=None, import_types=None, url_
                   Reads is the case: a page that exists to *find* a reference has nothing to
                   offer once there is one, and a tab that stayed would be one more that
                   refuses when opened.
+    first         sort ahead of every tab that is not `first`. The head of the strip, as
+                  `last` is its tail: Reference Sequence leads because establishing a
+                  reference is the first thing an experiment needs, and a plugin's tab that
+                  is the main way in at one moment joins it there -- mutint-refsniff's
+                  Identify Reference from Reads beside it while there is no reference,
+                  mutint-breseq's Run breseq at the front once there is. Within the head,
+                  INSTALLED_APPS order still decides.
     last          sort after every other tab, plugins' included. There is still no `order=`:
                   the strip's order is INSTALLED_APPS order, and this says only "the tail",
                   which INSTALLED_APPS cannot express at all because plugins are appended
@@ -75,6 +83,8 @@ def register_import_tab(key, label, *, import_type=None, import_types=None, url_
         raise ValueError("register_import_tab() needs exactly one of import_types, url_name, url")
     if import_types is not None and not import_types:
         raise ValueError("register_import_tab() needs at least one import type")
+    if first and last:
+        raise ValueError("register_import_tab() takes first or last, not both")
     if requires_reference and only_without_reference:
         raise ValueError("register_import_tab() takes requires_reference or "
                          "only_without_reference, not both")
@@ -88,7 +98,8 @@ def register_import_tab(key, label, *, import_type=None, import_types=None, url_
                   "import_types": tuple(import_types) if import_types else None,
                   "url_name": url_name, "url": url,
                   "requires_reference": requires_reference,
-                  "only_without_reference": only_without_reference, "last": last})
+                  "only_without_reference": only_without_reference,
+                  "first": first, "last": last})
 
 
 def unregister_import_tab(key):
@@ -125,6 +136,11 @@ def _offered_names(experiment_id):
                 has_reference(experiment) if experiment is not None else False)}
 
 
+def _position(tab):
+    """0 for the head of the strip, 2 for its tail, 1 for everything between."""
+    return 0 if tab.get("first") else 2 if tab.get("last") else 1
+
+
 def get_import_tabs(experiment_id):
     """`[{'key', 'label', 'url', 'import_types'}, ...]` for one experiment, in order.
 
@@ -139,13 +155,14 @@ def get_import_tabs(experiment_id):
     Folder** -- which needs none, because a breseq folder brings its own, and is the other way
     to start an experiment from nothing.
 
-    `last` tabs are moved to the end, stably, so everything else keeps INSTALLED_APPS order.
+    `first` tabs are moved to the front and `last` tabs to the end, stably, so each group
+    keeps INSTALLED_APPS order.
     """
     from django.urls import NoReverseMatch, reverse
 
     offered = _offered_names(experiment_id)
     tabs = []
-    for tab in sorted(_tabs, key=lambda entry: 1 if entry.get("last") else 0):
+    for tab in sorted(_tabs, key=_position):
         if tab["import_types"] is not None:
             if not any(name in offered for name in tab["import_types"]):
                 continue

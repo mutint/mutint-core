@@ -65,13 +65,17 @@ class ImportPageTestCase(TestCase):
                          [t[1] for t in tabs])
         # Only the ways in that work: this experiment has no reference, so it can establish
         # one or drop something that brings its own -- a results folder or an archive. Core's
-        # three lead; a plugin's tab for a reference-less experiment (mutint-refsniff's) may
-        # follow, which a core test may not assert the absence of.
+        # three keep their order; a plugin's `first` tab for a reference-less experiment
+        # (mutint-refsniff's) sits right after Reference Sequence, which a core test may not
+        # assert the absence of.
+        core = [t for t in tabs
+                if t[1] in ("Reference Sequence", "Results Folder", "MutInt Archive")]
         self.assertEqual(["Reference Sequence", "Results Folder", "MutInt Archive"],
-                         [t[1] for t in tabs][:3])
+                         [t[1] for t in core])
+        self.assertEqual("Reference Sequence", tabs[0][1])
         self.assertNotIn("Genome Diff", [t[1] for t in tabs])
         self.assertEqual("/import/?experiment_id=%d&amp;tab=breseq_folder" % self.experiment.id,
-                         tabs[1][0])
+                         core[1][0])
         self.assertIn('id="import-type" value="reference"', html)
         active = html.split('<li class="active">')[1].split("</li>")[0]
         self.assertIn("tab=reference", active)

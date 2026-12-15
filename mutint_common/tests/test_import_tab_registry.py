@@ -17,12 +17,14 @@ class ImportTabRegistryTestCase(TestCase):
         its own -- a results folder or an archive. The tabs that would refuse are not shown
         at all.
 
-        Core's three lead the strip; what follows is whatever installed plugins register
+        Reference Sequence leads; an installed plugin may put a `first` tab beside it
         (mutint-refsniff's Identify Reference from Reads, assembled), which a core test may
-        not assert the absence of."""
+        not assert the absence of, so core's other two are checked by order rather than
+        position."""
         keys = [t["key"] for t in registry.get_import_tabs(7)]
 
-        self.assertEqual(["reference", "breseq_folder", "mutint_archive"], keys[:3])
+        self.assertEqual("reference", keys[0])
+        self.assertLess(keys.index("breseq_folder"), keys.index("mutint_archive"))
         self.assertNotIn("genomediff", keys)
         self.assertNotIn("vcf", keys)
         self.assertNotIn("replace_annotation", keys)
@@ -47,6 +49,20 @@ class ImportTabRegistryTestCase(TestCase):
         registry.register_import_tab("p", "P", url="/somewhere/")
 
         self.assertEqual("tail", [t["key"] for t in registry.get_import_tabs(7)][-1])
+
+    def test_first_puts_a_tab_at_the_head_after_the_other_first_tabs(self):
+        """A plugin's tab may join the head of the strip: after core's Reference Sequence
+        and any other `first` tab registered earlier (mutint-refsniff's, assembled), and
+        ahead of every tab that is not `first`."""
+        registry.register_import_tab("p", "P", url="/somewhere/", first=True)
+
+        keys = [t["key"] for t in registry.get_import_tabs(7)]
+        self.assertEqual("reference", keys[0])
+        self.assertLess(keys.index("p"), keys.index("breseq_folder"))
+
+    def test_first_and_last_are_exclusive(self):
+        with self.assertRaises(ValueError):
+            registry.register_import_tab("p", "P", url="/somewhere/", first=True, last=True)
 
     def test_a_page_tab_that_needs_a_reference_waits_for_one(self):
         """A tab naming an import type is hidden by asking the registry; a tab that is a page

@@ -65,8 +65,11 @@ several in preference order, and the page takes the first the experiment can run
 instead be a page of your own -- `register_import_tab('run_thing', 'Run thing',
 url_name='your_route')` -- when a drop needs something the Import page has no box for;
 mutint-breseq's Run breseq tab is that, and its page renders `{% import_tabs 'run_thing' %}`
-so it wears the same strip. Tabs render in `INSTALLED_APPS` order, after core's five, except
-`last=True` ones, which sort after everything -- core's Update Annotation tab is the only one.
+so it wears the same strip. Tabs render in `INSTALLED_APPS` order, after core's, except
+`first=True` ones, which lead the strip, and `last=True` ones, which sort after everything.
+Core's Reference Sequence is `first` and its Update Annotation `last`; mutint-breseq's Run
+breseq and mutint-refsniff's Identify Reference from Reads are `first` too, each the main way
+in at its own moment.
 
 **The strip only offers tabs that can run now.** A tab naming import types is hidden while
 none of them can, which the registry works out for you. A tab that is a page of your own is
