@@ -3706,9 +3706,10 @@ against ENA, DDBJ or an institutional archive and the digest key, the four failu
 the viewer, so **the model is named for the concept and the module for the protocol**:
 `DatabaseSequenceLink` beside `mutint_sample/ncbi.py`.
 
-`database` is a discriminator, **not a plugin seam**. There is one value,
-`"NCBI-nucleotide"`, and one module that can speak to a database; a second database is a
-sibling of `ncbi.py`, never a branch inside it. The lookups (`record_for`, `records_for`,
+`database` is a discriminator, **not a plugin seam**. There are two values, both NCBI's --
+`"NCBI-nucleotide"` and `"NCBI-assembly"` (see **A contig knows which assembly it is part of**
+below) -- and one module that speaks to NCBI; a database run by anybody else is a sibling of
+`ncbi.py`, never a branch inside it. The lookups (`record_for`, `records_for`,
 `check_and_store`, `verified_contig_names`, `contig_states`) all take `database=` and default
 it, and `records_for` still keys its answer by digest alone -- unambiguous *because* the query
 is scoped. `verify()` deliberately takes no such argument: it is eutils and could not honour
@@ -3822,6 +3823,38 @@ Four things found by running it against the real service, each with a test:
 `timeout_seconds`, `max_bases`, `summary`, `Unreachable` -- because the fetcher is the same
 eutils client with a third verb. It is a separate module rather than a branch inside that file
 because it also speaks Datasets, and that file's own rule is that another API is a sibling.
+
+#### A contig knows which assembly it is part of
+
+A reference downloaded from a `GCF_`/`GCA_` accession, or matched to one in the Reference
+page's box, has each member contig linked to the assembly as well as to its nucleotide record:
+a `DatabaseSequenceLink` of database `NCBI-assembly`, keyed on the bases like the nucleotide
+row, carrying the **versioned** assembly accession and, in `record_info`, the assembly's name
+and organism. The Reference page shows one line per assembly above the table, linking
+NCBI's assembly page (`datasets/genome/<accession>/`) -- a different record from the
+`nuccore` one each row links -- and saying which sequences it covers.
+
+**Membership rests on the nucleotide link and is never decided on its own.** At import the
+bases were downloaded as one of the assembly's records, so both rows are written together
+(`upload_session._record_downloads`). From the match box, `ncbi.record_assembly` runs after
+`match_records` and records the assembly for every contig whose nucleotide row is VERIFIED as
+one of the records the assembly lists -- matched a moment ago or long before. It compares
+accessions between two things NCBI said, downloads nothing, and counts each record's other
+spelling (`other_accession`: a contig confirmed as `U00096.3` is the `NC_000913.3` a `GCF_`
+lists). So the box stays on the page once every sequence is matched, asking only for a
+**Genome assembly**, until the assembly is known too; the endpoint refuses anything else in
+that state.
+
+**The name is read when the accession is resolved and never when the page renders.**
+`ncbi_fetch._assembly_report` asks Datasets' `dataset_report` once, *before* the
+`sequence_reports` that say what the assembly is made of, and those are asked of the accession
+it returns: `sequence_reports` answers an unversioned accession (`GCF_000017985`) with nothing,
+which used to refuse a real assembly as no record at all, while the report answers it with the
+current version. It is best effort, unlike the rest of resolving: a failure keeps the typed
+accession and no name, because a caption is not worth refusing an import over. An answer naming a different assembly is not believed. A `GCF_` and
+its paired `GCA_` hold the same bases and only one row can exist per digest, so the assembly
+named most recently is the one kept. References imported before this have no assembly rows
+and nothing backfills them; naming the assembly in the box records it.
 
 #### The API key must never reach a message
 

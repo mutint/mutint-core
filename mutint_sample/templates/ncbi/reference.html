@@ -18,6 +18,20 @@
                 page.
             </div>
         {% else %}
+            {% comment %} Which genome assembly the sequences are, where one is known: named
+               when the reference was downloaded from a GCF_/GCA_ accession, or when one was
+               matched in the box below. One line per assembly, linking NCBI's page for it --
+               the assembly record, not the nucleotide records each row links. {% endcomment %}
+            {% for assembly in assemblies %}
+                <p class="reference-assembly">
+                    Assembly
+                    <a href="{{ assembly.url }}" target="_blank" rel="noopener"><code>{{ assembly.accession }}</code></a>{% if assembly.name %}
+                    &middot; {{ assembly.name }}{% endif %}{% if assembly.organism %}
+                    &middot; {{ assembly.organism }}{% endif %}
+                    <span class="reference-muted">&mdash;
+                    {% if assembly.count == assembly.total %}{% if assembly.total == 1 %}the sequence below{% else %}all {{ assembly.total }} sequences below{% endif %}{% else %}{{ assembly.count }} of {{ assembly.total }} sequences: {% for seq_id in assembly.seq_ids %}<code>{{ seq_id }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</span>
+                </p>
+            {% endfor %}
             <table class="table table-condensed reference-table">
                 <thead>
                     <tr>
@@ -154,13 +168,22 @@
                 {% if has_matchable %}
                     {% comment %} One box for the whole reference rather than one per row:
                        an assembly accession is many records, and the server finds which
-                       sequence each one is by comparing bases. Hidden once nothing is left
-                       to match. {% endcomment %}
+                       sequence each one is by comparing bases. Once every sequence is
+                       matched it asks only for the assembly they belong to, and it is hidden
+                       once that is known too. {% endcomment %}
                     <form class="reference-bulk form-inline reference-match" id="reference-match">
+                        {% if assembly_only %}
+                        <label for="reference-match-accessions">Genome assembly:</label>
+                        <input type="text" class="form-control input-sm"
+                               id="reference-match-accessions" name="accessions"
+                               placeholder="GCF_000005845.2" autocomplete="off"
+                               title="Every sequence is matched. Name the GCF_ or GCA_ assembly they are part of.">
+                        {% else %}
                         <label for="reference-match-accessions">Match NCBI record:</label>
                         <input type="text" class="form-control input-sm"
                                id="reference-match-accessions" name="accessions"
                                placeholder="NC_000913.3 or GCF_000005845.2" autocomplete="off">
+                        {% endif %}
                         <button type="submit" class="btn btn-default btn-sm"
                                 id="reference-match-button">Match</button>
                         <span class="reference-bulk-status" id="reference-match-status"></span>
@@ -192,7 +215,8 @@
                     such as <a href="https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000005845.2/" target="_blank" rel="noopener"><code>GCF_000005845.2</code></a>)
                     and matches them to
                     <a href="https://www.ncbi.nlm.nih.gov/genbank/" target="_blank" rel="noopener">GenBank database</a>
-                    records. A confirmed sequence can be opened in NCBI's sequence viewer by
+                    records. A genome assembly also records which assembly the matched sequences belong
+                    to, including sequences matched before. A confirmed sequence can be opened in NCBI's sequence viewer by
                     clicking on the link in the <b>Reference</b> column of a mutation table.
                 </p>
                 {% endif %}
@@ -322,10 +346,12 @@
             experiment_id: {{ experiment_id }},
             accessions: input.value
         }).then(function (data) {
-            if (data.matched && data.matched.length) {
+            if ((data.matched && data.matched.length)
+                    || (data.assemblies && data.assemblies.length)) {
                 // Reload rather than rewriting the rows: a confirmed sequence changes its
                 // row, the count above the table and every mutation table's Reference
-                // column, and the server already decides all of that.
+                // column, and a recorded assembly the line above the table -- and the
+                // server already decides all of that.
                 window.location.reload();
                 return;
             }

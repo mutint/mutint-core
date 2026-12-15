@@ -720,18 +720,29 @@ class DatabaseSequenceLink(models.Model):
     same. What is NCBI's is the *protocol* -- eutils -- and the viewer, and those live in
     `mutint_sample.ncbi` and its templates rather than here.
 
-    **It is a discriminator, not a plugin seam.** There is exactly one value and exactly one
-    module that can speak to a database, and a second database means a sibling of `ncbi.py`
-    rather than a branch inside it. What the column buys today is only that the *table* stops
-    presuming -- adding the second one is then a row, not a migration that has to unpick a
-    unique constraint on `sha256`.
+    **It is a discriminator, not a plugin seam.** Two values, both NCBI's -- its nucleotide
+    records and its genome assemblies -- and one module that speaks to NCBI; a database run by
+    somebody else would be a sibling of `ncbi.py` rather than a branch inside it. The second
+    value arrived the way the column promised it would: as rows, with no migration unpicking a
+    unique constraint on `sha256`. An assembly row says the contig is one of the sequences that
+    assembly lists, and is written only over a confirmed nucleotide row naming one of its
+    records, so the two can be read together: which record these bases are, and which genome
+    that record belongs to.
     """
 
     #: The database this row's `accession` is an identifier in.
     NCBI_NUCLEOTIDE = "NCBI-nucleotide"
+    #: NCBI's genome assemblies (`GCF_`/`GCA_`). A row here says this contig is one of the
+    #: sequences that assembly lists, and it is written only once the contig is already
+    #: confirmed, on its bases, as one of that assembly's nucleotide records -- so membership
+    #: is no weaker a claim than the nucleotide link it rests on. Keyed on the bases like any
+    #: other row, so it follows the sequence across renames and into every experiment that
+    #: carries it.
+    NCBI_ASSEMBLY = "NCBI-assembly"
 
     DATABASE_CHOICES = [
         (NCBI_NUCLEOTIDE, "NCBI Nucleotide"),
+        (NCBI_ASSEMBLY, "NCBI Assembly"),
     ]
 
     #: Nobody has said what this contig is. A missing row means this, so no backfill is ever
@@ -780,6 +791,10 @@ class DatabaseSequenceLink(models.Model):
     detail = models.TextField(blank=True, default="")
     checked_at = models.DateTimeField(**blank_field)
     proposed_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, **blank_field)
+    #: What the database says the record is, for a page to name it: `{"name", "organism"}`
+    #: for an assembly. Read when the accession was resolved and stored, so rendering the
+    #: Reference page never asks NCBI anything. Empty for a nucleotide row.
+    record_info = models.JSONField(default=dict, blank=True)
 
     class Meta:
         constraints = [

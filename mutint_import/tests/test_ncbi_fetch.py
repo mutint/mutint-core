@@ -229,12 +229,14 @@ class ResolveAssemblyTestCase(TestCase):
         second = _reports([{"refseq_accession": "NC_2.1", "length": 10}], total_count=2)
         with no_delay(), mock.patch(
                 "mutint_import.ncbi_fetch.requests.get",
-                side_effect=[_Response(payload=first), _Response(payload=second)]) as get:
+                side_effect=[_Response(payload={}), _Response(payload=first),
+                             _Response(payload=second)]) as get:
             plans = ncbi_fetch.resolve(["GCF_000005845.2"])
 
         self.assertEqual(plans[0].accessions, ["NC_1.1", "NC_2.1"])
-        self.assertEqual(get.call_count, 2)
-        self.assertEqual(get.call_args_list[1].kwargs["params"]["page_token"], "page-2")
+        # What it is called, then two pages of what it is made of.
+        self.assertEqual(get.call_count, 3)
+        self.assertEqual(get.call_args_list[2].kwargs["params"]["page_token"], "page-2")
 
     def test_a_page_loop_that_ends_early_fails_rather_than_returning_what_it_has(self):
         short = _reports([{"refseq_accession": "NC_1.1", "length": 10}], total_count=9)
@@ -271,6 +273,62 @@ class ResolveAssemblyTestCase(TestCase):
             ncbi_fetch.resolve(["GCF_000005845.2"])
         self.assertEqual(get.call_args.kwargs["headers"], {"api-key": "secret-key"})
         self.assertNotIn("api_key", get.call_args.kwargs["params"])
+
+
+class AssemblyReportTestCase(TestCase):
+    """What an assembly is called, read once at resolve and carried to the Reference page."""
+
+    REPORT = {"reports": [{
+        "accession": "GCF_000017985.1",
+        "assembly_info": {"assembly_name": "ASM1798v1"},
+        "organism": {"organism_name": "Escherichia coli B str. REL606"}}]}
+
+    def _resolve(self, report_response, token="GCF_000017985"):
+        sequences = _reports([{"refseq_accession": "NC_012967.1",
+                               "genbank_accession": "CP000819.1",
+                               "length": len(CHROMOSOME)}])
+        with mock.patch("mutint_import.ncbi_fetch.requests.get",
+                        side_effect=[report_response, _Response(payload=sequences)]) as get:
+            plans = ncbi_fetch.resolve([token])
+        self.assertIn("/dataset_report", get.call_args_list[0].args[0])
+        self.get = get
+        return plans[0]
+
+    def test_an_unversioned_accession_lists_the_version_it_names(self):
+        """`sequence_reports` answers an unversioned accession with nothing; the report
+        answers it with the current version, which is what the sequences are asked of."""
+        self._resolve(_Response(payload=self.REPORT), token="GCF_000017985")
+        self.assertIn("/GCF_000017985.1/sequence_reports", self.get.call_args_list[1].args[0])
+
+    def test_the_assembly_is_named_with_its_version_name_and_organism(self):
+        plan = self._resolve(_Response(payload=self.REPORT))
+        self.assertEqual(plan.assembly, {"accession": "GCF_000017985.1", "name": "ASM1798v1",
+                                         "organism": "Escherichia coli B str. REL606"})
+
+    def test_each_record_keeps_its_other_spelling(self):
+        """So a contig confirmed under the GenBank spelling is still this GCF_'s member."""
+        plan = self._resolve(_Response(payload=self.REPORT))
+        self.assertEqual(plan.records[0]["other_accession"], "CP000819.1")
+
+    def test_no_report_keeps_the_typed_accession_and_still_resolves(self):
+        """A caption is not worth refusing an import over."""
+        plan = self._resolve(_Response(status_code=500), token="GCF_000017985.1")
+        self.assertEqual(plan.assembly, {"accession": "GCF_000017985.1", "name": "",
+                                         "organism": ""})
+        self.assertEqual(plan.accessions, ["NC_012967.1"])
+
+    def test_a_report_about_some_other_assembly_is_not_believed(self):
+        other = {"reports": [{"accession": "GCF_000005845.2"}]}
+        plan = self._resolve(_Response(payload=other), token="GCF_000017985.1")
+        self.assertEqual(plan.assembly["accession"], "GCF_000017985.1")
+
+    def test_the_assembly_survives_the_session_round_trip(self):
+        plan = self._resolve(_Response(payload=self.REPORT))
+        again = ncbi_fetch.Plan.from_dict(plan.as_dict())
+        self.assertEqual(again.assembly, plan.assembly)
+
+    def test_a_nucleotide_plan_names_no_assembly(self):
+        self.assertIsNone(ncbi_fetch.Plan("NC_000913.3", "nucleotide", []).assembly)
 
 
 class DownloadTestCase(TestCase):
@@ -317,6 +375,27 @@ class DownloadTestCase(TestCase):
         # not what the contig's own accession says.
         self.assertIn("part of assembly GCF_000005845.2",
                       downloaded[sequence_digest(PLASMID)]["detail"])
+
+    def test_each_downloaded_sequence_carries_the_assembly_it_came_from(self):
+        """What the import records the assembly link from."""
+        assembly = {"accession": "GCF_000005845.2", "name": "ASM584v2", "organism": "E. coli"}
+        plan = ncbi_fetch.Plan("GCF_000005845", "assembly",
+                               [{"accession": "NC_000913.3", "length": len(CHROMOSOME)}],
+                               assembly=assembly)
+        text = genbank_text([("NC_000913.3", CHROMOSOME)])
+        with no_delay(), mock.patch("mutint_import.ncbi_fetch.requests.get",
+                                    return_value=_Response(text=text)):
+            downloaded = ncbi_fetch.download(self.root, [plan.as_dict()])
+        self.assertEqual(downloaded[sequence_digest(CHROMOSOME)]["assembly"], assembly)
+
+    def test_a_nucleotide_download_carries_no_assembly(self):
+        plan = self._plan("NC_000913.3", [{"accession": "NC_000913.3",
+                                           "length": len(CHROMOSOME)}])
+        text = genbank_text([("NC_000913.3", CHROMOSOME)])
+        with mock.patch("mutint_import.ncbi_fetch.requests.get",
+                        return_value=_Response(text=text)):
+            downloaded = ncbi_fetch.download(self.root, [plan])
+        self.assertIsNone(downloaded[sequence_digest(CHROMOSOME)]["assembly"])
 
     def test_accessions_are_fetched_in_batches(self):
         # Distinct bases per contig, as a real assembly has: the digest is what a link is

@@ -223,6 +223,55 @@ class AccessionImportTestCase(TestCase):
         self.assertIn("NC_000913",
                       ncbi.verified_contig_names(self.experiment))
 
+    def test_a_reference_downloaded_as_an_assembly_is_linked_to_the_assembly_too(self):
+        """Typed as a GCF_, unversioned: the contig is linked to its nucleotide record as
+        before, and to the assembly under NCBI's versioned accession, with its name and
+        organism -- what the Reference page shows above the table."""
+        def get(url, **kwargs):
+            if "/sequence_reports" in url and "/GCF_000005845/" in url:
+                # As NCBI does: an unversioned accession lists nothing here.
+                return _Response(payload={})
+            if "/GCF_000005845.2/sequence_reports" in url:
+                return _Response(payload={"reports": [{
+                    "refseq_accession": "NC_000913.3", "genbank_accession": "U00096.3",
+                    "length": len(CHROMOSOME)}], "total_count": 1})
+            if "/dataset_report" in url:
+                return _Response(payload={"reports": [{
+                    "accession": "GCF_000005845.2",
+                    "assembly_info": {"assembly_name": "ASM584v2"},
+                    "organism": {"organism_name": "Escherichia coli str. K-12 substr. MG1655"}}]})
+            if "efetch" in url:
+                return _Response(text=genbank_text([("NC_000913.3", CHROMOSOME)]))
+            raise AssertionError("unexpected NCBI request: %s" % url)
+
+        with no_delay(), mock.patch("mutint_sample.ncbi.requests.get", side_effect=get):
+            created = self._create(accessions="GCF_000005845")
+            self.assertEqual(created.status_code, 200, created.content)
+            response = self._finalize(created.json()["upload_id"])
+        self.assertEqual(response.status_code, 200, response.content)
+
+        nucleotide = DatabaseSequenceLink.objects.get(
+            database=DatabaseSequenceLink.NCBI_NUCLEOTIDE)
+        self.assertEqual(nucleotide.accession, "NC_000913.3")
+        assembly = DatabaseSequenceLink.objects.get(database=DatabaseSequenceLink.NCBI_ASSEMBLY)
+        self.assertEqual(assembly.sha256, sequence_digest(CHROMOSOME))
+        self.assertEqual(assembly.accession, "GCF_000005845.2")
+        self.assertEqual(assembly.status, DatabaseSequenceLink.VERIFIED)
+        self.assertEqual(assembly.record_info["name"], "ASM584v2")
+
+        from mutint_sample import ncbi
+
+        [line] = ncbi.assemblies_for(self.experiment)
+        self.assertEqual((line["accession"], line["count"], line["total"]),
+                         ("GCF_000005845.2", 1, 1))
+        self.assertEqual(line["url"],
+                         "https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000005845.2/")
+
+    def test_a_nucleotide_accession_links_no_assembly(self):
+        self._import_chromosome()
+        self.assertFalse(DatabaseSequenceLink.objects.filter(
+            database=DatabaseSequenceLink.NCBI_ASSEMBLY).exists())
+
     def test_a_typed_chromosome_and_a_dropped_plasmid_are_one_reference(self):
         """The headline requirement: accessions and files merge.
 

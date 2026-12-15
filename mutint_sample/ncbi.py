@@ -441,6 +441,125 @@ def record_downloaded(sha256, length, accession, detail, user=None,
     return record_verified(sha256, length, accession, detail, user=user, database=database)
 
 
+#: Where a person reads about an assembly. NCBI's Assembly database moved under Datasets, and
+#: this is the page its old links now land on.
+ASSEMBLY_PAGE_URL = "https://www.ncbi.nlm.nih.gov/datasets/genome/%s/"
+
+
+def assembly_url(accession):
+    """NCBI's page for an assembly accession."""
+    from urllib.parse import quote
+
+    return ASSEMBLY_PAGE_URL % quote(accession, safe="")
+
+
+def record_assembly_member(sha256, length, assembly, member, user=None):
+    """Record that the contig with these bases is one of the sequences `assembly` lists.
+
+    `assembly` is `{"accession", "name", "organism"}` as `ncbi_fetch` resolved it; `member` is
+    the nucleotide record the contig is confirmed as, which is what the claim rests on. Only
+    ever called for a contig whose bases already are that record -- downloaded as part of the
+    assembly, or matched to one of its records -- so this is VERIFIED for the same reason the
+    nucleotide row is.
+
+    A row already here is overwritten, as `record_verified` does: the same bases are in a
+    `GCF_` and its paired `GCA_`, only one row can exist per digest, and the assembly somebody
+    named most recently is the one they meant.
+    """
+    record, _created = DatabaseSequenceLink.objects.update_or_create(
+        database=DatabaseSequenceLink.NCBI_ASSEMBLY,
+        sha256=sha256,
+        defaults={
+            "length": length,
+            "accession": assembly["accession"],
+            "status": DatabaseSequenceLink.VERIFIED,
+            "detail": "One of the sequences of assembly %s, as its record %s."
+                      % (assembly["accession"], member),
+            "checked_at": timezone.now(),
+            "proposed_by": user if (user is not None and user.is_authenticated) else None,
+            "record_info": {"name": assembly.get("name") or "",
+                            "organism": assembly.get("organism") or ""},
+        })
+    return record
+
+
+def record_assembly(experiment, assembly, records, user=None):
+    """Record `assembly` against every contig of `experiment` already confirmed as one of
+    `records`, its member sequences as `ncbi_fetch.resolve` listed them. Returns the contig
+    names recorded.
+
+    **Membership is read off the nucleotide links, not decided here.** A contig is one of the
+    assembly's sequences exactly when its bases are already confirmed as one of the records the
+    assembly lists -- by a match a moment ago, or by any earlier one -- so this compares
+    accessions between two things NCBI said and downloads nothing. A record's
+    `other_accession` counts too: a contig confirmed as `U00096.3` is the `NC_000913.3` a
+    `GCF_` lists.
+    """
+    if experiment is None or not assembly:
+        return []
+    try:
+        reference = experiment.reference
+    except (ReferenceSequences.DoesNotExist, AttributeError):
+        return []
+
+    members = {}
+    for record in records:
+        for key in ("accession", "other_accession"):
+            accession = (record.get(key) or "").strip()
+            if accession:
+                members[accession.upper()] = accession
+    entries = [entry for entry in (reference.seq_ids or [])
+               if entry.get("sha256") and entry.get("id")]
+    links = records_for([entry["sha256"] for entry in entries])
+
+    recorded = []
+    for entry in entries:
+        link = links.get(entry["sha256"])
+        if not (link and link.is_verified and link.accession.upper() in members):
+            continue
+        record_assembly_member(entry["sha256"], entry.get("length") or link.length,
+                               assembly, link.accession, user=user)
+        recorded.append(entry["id"])
+    return recorded
+
+
+def assemblies_for(experiment):
+    """The assemblies `experiment`'s contigs are confirmed members of, for the Reference page.
+
+    `[{"accession", "name", "organism", "url", "seq_ids", "count", "total"}, ...]` in the order
+    their first contig appears. One query, and nothing asked of NCBI: the name and organism
+    were stored when the accession was resolved.
+    """
+    if experiment is None:
+        return []
+    try:
+        reference = experiment.reference
+    except (ReferenceSequences.DoesNotExist, AttributeError):
+        return []
+
+    entries = list(reference.seq_ids or [])
+    links = records_for([entry.get("sha256") for entry in entries],
+                        DatabaseSequenceLink.NCBI_ASSEMBLY)
+    assemblies = {}
+    for entry in entries:
+        link = links.get(entry.get("sha256"))
+        if not (link and link.is_verified and link.accession):
+            continue
+        info = link.record_info or {}
+        assembly = assemblies.setdefault(link.accession, {
+            "accession": link.accession,
+            "name": info.get("name") or "",
+            "organism": info.get("organism") or "",
+            "url": assembly_url(link.accession),
+            "seq_ids": [],
+            "total": len(entries),
+        })
+        assembly["seq_ids"].append(entry.get("id") or "")
+    for assembly in assemblies.values():
+        assembly["count"] = len(assembly["seq_ids"])
+    return list(assemblies.values())
+
+
 def verified_contig_names(experiment, database=DatabaseSequenceLink.NCBI_NUCLEOTIDE):
     """The contig names of `experiment` confirmed to be a record in `database`, as a set.
 

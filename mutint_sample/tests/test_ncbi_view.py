@@ -15,7 +15,8 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from mutint_experiment.models import Experiment
-from mutint_import import breseq_folder, reference_export
+from mutint_import import breseq_folder, ncbi_fetch, reference_export
+from mutint_sample import ncbi
 from mutint_import.tests import breseq_fixture  # noqa: F401 -- subclasses use SEQUENCE_*
 from mutint_sample.models import (ReferenceSequences, Mutation, DatabaseSequenceLink, MutationCall,
                               Sample)
@@ -385,9 +386,10 @@ class ReferencePageTestCase(_Fixture):
         self.assertIn("NC_000913.3", html)
         self.assertIn("ncbi.nlm.nih.gov/nuccore/NC_000913.3", html)
         self.assertIn("1 confirmed against NCBI", html)
-        # Nothing is left to match, so the box goes rather than offering what the
-        # endpoint would refuse.
-        self.assertNotIn('name="accessions"', html)
+        # Nothing is left to match, so the box asks only for the assembly the sequence is
+        # part of -- the one thing the endpoint would still do.
+        self.assertIn("Genome assembly:", html)
+        self.assertNotIn("Match NCBI record:", html)
 
     def test_it_offers_a_download_of_the_selected_sequences(self):
         """A form beside the table, not around it, reached by the row checkboxes through
@@ -542,7 +544,9 @@ class AssemblyMatchTestCase(_Fixture):
                    # The same length as nothing here, so never fetched.
                    {"refseq_accession": "NC_999999.1", "genbank_accession": "",
                     "length": 12345}]
-        with mock.patch("mutint_import.ncbi_fetch._sequence_reports", return_value=reports):
+        with mock.patch("mutint_import.ncbi_fetch._sequence_reports", return_value=reports), \
+                mock.patch("mutint_import.ncbi_fetch._assembly_report",
+                           return_value=self.ASSEMBLY):
             with mock.patch("mutint_sample.ncbi.requests.get", side_effect=[
                     _Response(text=render_fasta([("x", "N" * chromosome["length"])]))]) as get:
                 with mock.patch("mutint_sample.ncbi.sequence_digest_stream",
@@ -559,20 +563,89 @@ class AssemblyMatchTestCase(_Fixture):
                            "detail": body["matched"][0]["detail"]}])
         self.assertEqual(body["unmatched"], ["pKD46"])
         self.assertIn("pKD46", body["message"])
-        self.assertEqual(DatabaseSequenceLink.objects.count(), 1)
+        # The matched sequence is now also known to be part of the assembly; the unmatched
+        # one is not, because nothing showed its bases are one of the assembly's records.
+        self.assertEqual(body["assemblies"],
+                         [{"accession": "GCF_000005845.2", "seq_ids": ["test_ref"]}])
+        self.assertIn("test_ref is part of assembly GCF_000005845.2", body["message"])
+        link = DatabaseSequenceLink.objects.get(database=DatabaseSequenceLink.NCBI_ASSEMBLY)
+        self.assertEqual(link.sha256, chromosome["sha256"])
+        self.assertEqual(link.record_info, {"name": "ASM584v2", "organism": "E. coli K-12"})
+        self.assertEqual(DatabaseSequenceLink.objects.count(), 2)
 
-    def test_once_everything_is_matched_the_box_is_refused_and_gone(self):
+    ASSEMBLY = {"accession": "GCF_000005845.2", "name": "ASM584v2",
+                "organism": "E. coli K-12"}
+
+    def _verify_all(self, accession="X.1"):
         for entry in self.reference.seq_ids:
             DatabaseSequenceLink.objects.create(
-                sha256=entry["sha256"], length=entry["length"], accession="X.1",
+                sha256=entry["sha256"], length=entry["length"], accession=accession,
                 status=DatabaseSequenceLink.VERIFIED, detail="", checked_at=timezone.now())
+
+    def _page(self):
+        return self.client.get("/mutations/reference",
+                               {"experiment_id": self.experiment.id}).content.decode("utf-8")
+
+    def test_once_everything_is_matched_the_box_asks_only_for_an_assembly(self):
+        self._verify_all()
         response = self.client.post("/mutations/ncbi/match", data=json.dumps({
             "experiment_id": self.experiment.id, "accessions": "NC_000913.3"}),
             content_type="application/json")
         self.assertEqual(response.status_code, 400)
-        html = self.client.get("/mutations/reference",
-                               {"experiment_id": self.experiment.id}).content.decode("utf-8")
-        self.assertNotIn('name="accessions"', html)
+        html = self._page()
+        self.assertIn("Genome assembly:", html)
+        self.assertIn('placeholder="GCF_000005845.2"', html)
+
+    def test_an_assembly_named_after_everything_is_matched_is_recorded(self):
+        """A reference matched record by record can still be told its assembly, and that
+        downloads nothing: the members are read off the links already confirmed."""
+        from unittest import mock
+
+        self._verify_all()
+        records = [{"accession": "X.1", "length": entry["length"]}
+                   for entry in self.reference.seq_ids]
+        plan = ncbi_fetch.Plan("GCF_000005845", "assembly", records, assembly=self.ASSEMBLY)
+        with mock.patch("mutint_import.ncbi_fetch.resolve", return_value=[plan]), \
+                mock.patch("mutint_sample.ncbi.requests.get") as get:
+            response = self.client.post("/mutations/ncbi/match", data=json.dumps({
+                "experiment_id": self.experiment.id, "accessions": "GCF_000005845"}),
+                content_type="application/json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(get.call_count, 0)
+        self.assertEqual(response.json()["assemblies"][0]["seq_ids"],
+                         [entry["id"] for entry in self.reference.seq_ids])
+        self.assertEqual(DatabaseSequenceLink.objects.filter(
+            database=DatabaseSequenceLink.NCBI_ASSEMBLY).count(), 2)
+
+    def test_once_matched_and_in_an_assembly_the_box_is_refused_and_gone(self):
+        self._verify_all()
+        for entry in self.reference.seq_ids:
+            ncbi.record_assembly_member(entry["sha256"], entry["length"], self.ASSEMBLY, "X.1")
+        response = self.client.post("/mutations/ncbi/match", data=json.dumps({
+            "experiment_id": self.experiment.id, "accessions": "GCF_000005845.2"}),
+            content_type="application/json")
+        self.assertEqual(response.status_code, 400)
+        self.assertNotIn('name="accessions"', self._page())
+
+    def test_the_page_names_the_assembly_and_links_its_record(self):
+        self._verify_all()
+        first = self.reference.seq_ids[0]
+        ncbi.record_assembly_member(first["sha256"], first["length"], self.ASSEMBLY, "X.1")
+        html = self._page()
+        self.assertIn('href="https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000005845.2/"',
+                      html)
+        self.assertIn("ASM584v2", html)
+        self.assertIn("E. coli K-12", html)
+        # One of two: the line says which.
+        self.assertIn("1 of 2 sequences", html)
+        # The assembly's page, not a nucleotide one.
+        self.assertNotIn("nuccore/GCF_000005845.2", html)
+
+    def test_an_assembly_covering_every_sequence_says_all_of_them(self):
+        self._verify_all()
+        for entry in self.reference.seq_ids:
+            ncbi.record_assembly_member(entry["sha256"], entry["length"], self.ASSEMBLY, "X.1")
+        self.assertIn("all 2 sequences below", self._page())
 
 
 class StartAnExperimentFromThisReferenceTestCase(_Fixture):

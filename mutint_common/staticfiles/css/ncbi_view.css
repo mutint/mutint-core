@@ -118,3 +118,12 @@
     font-style: italic;
     margin-left: 6px;
 }
+
+/* The assembly the sequences belong to, above the Reference table: one line, its accession
+   linked to NCBI's assembly page, and which sequences it covers in grey after it. */
+.reference-assembly {
+    margin-bottom: 0.6em;
+}
+.reference-assembly .reference-muted {
+    color: #717171;
+}

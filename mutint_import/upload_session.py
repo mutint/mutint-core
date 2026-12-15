@@ -444,6 +444,11 @@ def _record_downloads(experiment, downloaded, user):
                 continue
             ncbi.record_downloaded(digest, entry["length"], entry["accession"],
                                    entry["detail"], user=user)
+            # Downloaded as one of an assembly's sequences: these bases are that assembly's
+            # by the same construction that makes them that record's.
+            if entry.get("assembly"):
+                ncbi.record_assembly_member(digest, entry["length"], entry["assembly"],
+                                            entry["accession"], user=user)
             # First typed wins: `downloaded` is in the order the accessions were resolved.
             stored.discard(digest)
     except Exception:

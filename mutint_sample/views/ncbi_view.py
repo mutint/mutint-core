@@ -134,8 +134,11 @@ def ncbi_match(request):
         return JsonResponse({"error": str(error)}, status=400)
     if not tokens:
         return JsonResponse({"error": "Enter one or more NCBI accessions."}, status=400)
-    if not any(contig["checkable"] and not contig["is_verified"]
-               for contig in ncbi.contig_states(experiment)):
+    # An assembly accession has something to do even when every sequence is already matched:
+    # it can say which assembly those matched sequences belong to.
+    names_assembly = any(accessions.kind(token) == accessions.ASSEMBLY for token in tokens)
+    if not (_has_matchable(ncbi.contig_states(experiment))
+            or (names_assembly and _lacks_assembly(experiment))):
         return JsonResponse(
             {"error": "Every sequence that can be checked is already matched."}, status=400)
 
@@ -146,8 +149,29 @@ def ncbi_match(request):
     records = [record for plan in plans for record in plan.records]
 
     result = ncbi.match_records(experiment, records, user=request.user)
+    # After the match, so a contig matched a moment ago counts as well as one matched before.
+    result["assemblies"] = []
+    for plan in plans:
+        if plan.assembly:
+            seq_ids = ncbi.record_assembly(experiment, plan.assembly, plan.records,
+                                           user=request.user)
+            if seq_ids:
+                result["assemblies"].append({"accession": plan.assembly["accession"],
+                                             "seq_ids": seq_ids})
     result["message"] = _match_message(result)
     return JsonResponse(result)
+
+
+def _has_matchable(contigs):
+    """Some contig could still be matched to a nucleotide record."""
+    return any(contig["checkable"] and not contig["is_verified"] for contig in contigs)
+
+
+def _lacks_assembly(experiment):
+    """Some confirmed contig is not yet known to belong to any assembly."""
+    in_assembly = {seq_id for assembly in ncbi.assemblies_for(experiment)
+                   for seq_id in assembly["seq_ids"]}
+    return bool(ncbi.verified_contig_names(experiment) - in_assembly)
 
 
 def _match_message(result):
@@ -155,13 +179,18 @@ def _match_message(result):
     page cannot word it differently."""
     matched = result["matched"]
     unmatched = result["unmatched"]
+    assemblies = result.get("assemblies") or []
     parts = []
     if matched:
         parts.append("Matched %s." % ", ".join(
             "%s to %s" % (hit["seq_id"], hit["accession"]) for hit in matched))
-    else:
+    elif not assemblies:
         parts.append("None of the records is the same length and sequence as an "
                      "unmatched sequence of this reference.")
+    for assembly in assemblies:
+        parts.append("%s %s part of assembly %s." % (
+            ", ".join(assembly["seq_ids"]),
+            "is" if len(assembly["seq_ids"]) == 1 else "are", assembly["accession"]))
     if unmatched:
         parts.append("%d sequence%s still unmatched: %s."
                      % (len(unmatched), "" if len(unmatched) == 1 else "s",
@@ -387,11 +416,14 @@ def reference_view(request):
         "total_length": format(sum(contig["length"] for contig in contigs), ",d"),
         "verified_count": sum(1 for contig in contigs if contig["is_verified"]),
         "may_check": _may_check(request.user, experiment),
-        # The match box is offered only while some contig could still be matched: once
-        # every checkable one is verified there is nothing a record could be matched to,
-        # and a box the endpoint would refuse is a dead end.
-        "has_matchable": any(contig["checkable"] and not contig["is_verified"]
-                             for contig in contigs),
+        # The match box is offered only while it has something to do: a contig that could
+        # still be matched, or a confirmed one whose assembly nobody has named yet. Once
+        # neither is true the endpoint refuses, and a box it would refuse is a dead end.
+        "has_matchable": _has_matchable(contigs) or _lacks_assembly(experiment),
+        # Which of the two the box is for. With every contig matched it can only name the
+        # assembly they belong to, and says so rather than asking for a record to match.
+        "assembly_only": not _has_matchable(contigs),
+        "assemblies": ncbi.assemblies_for(experiment),
         "topologies": [{"key": "circular", "label": reference_topology.LABELS[True]},
                        {"key": "linear", "label": reference_topology.LABELS[False]}],
         # One vocabulary for the Role column's menu and for what the endpoint accepts, so

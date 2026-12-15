@@ -89,13 +89,17 @@ class PageTestCase(_Roles):
         self.assertNotIn("reference-role-apply", html)
 
     def test_the_control_carries_its_own_csrf_token(self):
-        """The NCBI match box is gone once every contig is verified, and this control
-        still has to work then -- so it must not borrow its token."""
+        """The NCBI match box is gone once every contig is verified and its assembly known,
+        and this control still has to work then -- so it must not borrow its token."""
+        from mutint_sample import ncbi
+
         for entry in self.reference.seq_ids:
             DatabaseSequenceLink.objects.create(
                 sha256=entry["sha256"], length=entry["length"],
                 accession="NC_000913.3", status=DatabaseSequenceLink.VERIFIED,
                 detail="matches", checked_at=timezone.now())
+            ncbi.record_assembly_member(entry["sha256"], entry["length"],
+                                        {"accession": "GCF_000005845.2"}, "NC_000913.3")
 
         html = self._page().content.decode("utf-8")
         self.assertNotIn('name="accessions"', html)

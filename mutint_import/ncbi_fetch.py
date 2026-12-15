@@ -57,6 +57,12 @@ logger = logging.getLogger("mutint_import.ncbi_fetch")
 DATASETS_SEQUENCE_REPORTS = (
     "https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/%s/sequence_reports")
 
+#: What an assembly *is* -- its versioned accession, its name and its organism -- as opposed
+#: to what it is made of. One small request, asked once when the accession is resolved, so the
+#: Reference page can name the assembly without ever asking NCBI while it renders.
+DATASETS_DATASET_REPORT = (
+    "https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/%s/dataset_report")
+
 #: Reports per page. Datasets paginates, and a draft assembly runs to hundreds of scaffolds --
 #: see `_sequence_reports`, where not following the pages would be a silently partial genome.
 DATASETS_PAGE_SIZE = 1000
@@ -113,11 +119,14 @@ class Plan:
     anything is fetched.
     """
 
-    def __init__(self, typed, database, records, title=""):
+    def __init__(self, typed, database, records, title="", assembly=None):
         self.typed = typed
         self.kind = database
         self.records = [dict(record) for record in records]
         self.title = title
+        #: For an assembly, `{"accession", "name", "organism"}` as NCBI names it -- the
+        #: accession versioned even when the typed one was not. None for a nucleotide record.
+        self.assembly = dict(assembly) if assembly else None
         self.filename = _SAFE_NAME.sub("_", typed) + SUFFIX
 
     def __repr__(self):
@@ -139,12 +148,14 @@ class Plan:
     def as_dict(self):
         """The JSON-safe form stored on the upload session between create and finalize."""
         return {"typed": self.typed, "kind": self.kind, "title": self.title,
-                "filename": self.filename, "records": [dict(r) for r in self.records]}
+                "filename": self.filename, "records": [dict(r) for r in self.records],
+                "assembly": dict(self.assembly) if self.assembly else None}
 
     @classmethod
     def from_dict(cls, payload):
         plan = cls(payload.get("typed") or "", payload.get("kind") or "",
-                   payload.get("records") or [], payload.get("title") or "")
+                   payload.get("records") or [], payload.get("title") or "",
+                   assembly=payload.get("assembly"))
         # Honour the stored filename rather than recomputing it: the create-time refusal
         # promised the client that this exact name was free.
         if payload.get("filename"):
@@ -219,8 +230,13 @@ def _resolve_assembly(token):
     person asked for, so the accession recorded against a contig is the one they would find if
     they went looking. Either falls back to the other, because an assembly may list a sequence
     under only one of them.
+
+    **The assembly's own report is asked first**, because it answers an unversioned accession
+    (`GCF_000017985`) with the versioned one, and `sequence_reports` answers an unversioned
+    accession with nothing at all -- which read as "not a record" for an assembly that is.
     """
-    reports = _sequence_reports(token)
+    assembly = _assembly_report(token)
+    reports = _sequence_reports(assembly["accession"])
     if not reports:
         raise FetchError("%s is not a record in %s." % (token, database_name(token)))
     if len(reports) > MAX_SEQUENCES:
@@ -246,9 +262,42 @@ def _resolve_assembly(token):
             length = int(report.get("length") or 0)
         except (TypeError, ValueError):
             length = 0
-        records.append({"accession": accession, "length": length})
+        record = {"accession": accession, "length": length}
+        # The same sequence's accession in the other family, kept so a contig already
+        # confirmed as `U00096.3` is still recognised as the `NC_000913.3` a GCF_ lists.
+        other = (second or "").strip()
+        if other and other != accession:
+            record["other_accession"] = other
+        records.append(record)
 
-    return Plan(token, ASSEMBLY, records, title=token)
+    return Plan(token, ASSEMBLY, records, title=token, assembly=assembly)
+
+
+def _assembly_report(token):
+    """`{"accession", "name", "organism"}`: what NCBI calls the assembly `token` names.
+
+    **Best effort, unlike everything else in resolving.** The sequence reports have already
+    said what the assembly is made of, which is all an import or a match needs; this is the
+    line the Reference page shows about it. So an answer that cannot be had leaves the typed
+    accession and no name rather than refusing an import over a caption.
+    """
+    try:
+        payload = _datasets_json(DATASETS_DATASET_REPORT % _quote(token), {}, token)
+    except FetchError as error:
+        logger.info("no assembly report for %s: %s", token, error)
+        payload = {}
+    reports = payload.get("reports") or []
+    report = reports[0] if reports and isinstance(reports[0], dict) else {}
+    accession = str(report.get("accession") or "").strip()
+    if accession.split(".")[0].upper() != token.split(".")[0].upper():
+        # Not an answer about this assembly -- keep what was typed rather than file the
+        # contigs under some other accession.
+        accession = ""
+    return {
+        "accession": accession or token,
+        "name": str((report.get("assembly_info") or {}).get("assembly_name") or "").strip(),
+        "organism": str((report.get("organism") or {}).get("organism_name") or "").strip(),
+    }
 
 
 def _sequence_reports(token):
@@ -383,6 +432,9 @@ def download(staged_root, plans, report=None):
                 "accession": accession,
                 "length": length,
                 "detail": _detail(plan, accession, length),
+                # The assembly these bases were downloaded as part of, so the import records
+                # that too; None for a nucleotide accession typed on its own.
+                "assembly": plan.assembly if plan.kind == ASSEMBLY else None,
             })
         _check_every_record_arrived(plan, arrived)
     return downloaded
