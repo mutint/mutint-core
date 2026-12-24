@@ -577,6 +577,10 @@ def check(base_dir, channel=None, name=None):
     channel = state.get('channel', STABLE)
     state['checked_at'] = _now()
     state.pop('error', None)
+    # What the last update did is history the moment somebody asks what is next: left in
+    # place, the page's "Updated to ..." banner outlives the check and is merely reworded by
+    # the update that follows, so nothing marks that update as having happened.
+    state.pop('last_result', None)
 
     problems = blockers(base_dir)
     if problems:

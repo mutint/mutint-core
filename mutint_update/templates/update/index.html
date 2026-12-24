@@ -59,13 +59,13 @@
 
         {% if last_result and not requested %}
             {% if last_result.ok %}
-                <div class="alert alert-success">
+                <div class="alert alert-success" id="update-last-result">
                     {% if last_result_what %}Updated to <strong>{{ last_result_what }}</strong>.
                     {% else %}Updated.{% endif %}
                     {% if last_result.backup %}The database was backed up first.{% endif %}
                 </div>
             {% else %}
-                <div class="alert alert-warning">
+                <div class="alert alert-warning" id="update-last-result">
                     <strong>The update{% if last_result_what %} to {{ last_result_what }}{% endif %} did not run.</strong>
                     {{ last_result.detail }}
                 </div>
@@ -247,6 +247,10 @@
 
     checkButton.addEventListener("click", function () {
         busy(true, checkButton, "Checking…");
+        // The last update's banner goes the moment a new check starts (the server forgets
+        // it too), so the banner the next update writes appears rather than being reworded.
+        var lastResult = document.getElementById("update-last-result");
+        if (lastResult) { lastResult.remove(); }
         // mutintPostJson reads real status codes, so a 409 arrives as a rejection carrying
         // the sentence the server wrote rather than as a generic failure.
         mutintPostJson("{% url 'update_check' %}", {channel: channel.value})

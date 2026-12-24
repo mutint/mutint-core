@@ -661,6 +661,15 @@ class CheckTestCase(TestCase):
         self.assertIsNone(state["available"])
         self.assertIn("error", state)
 
+    def test_a_check_forgets_what_the_last_update_did(self):
+        """The page's "Updated to" banner is drawn from `last_result`; left past a check, the
+        next update only rewords it and nothing shows that update happening."""
+        update.write_state(self.base, {"last_result": {"ref": "main", "ok": True,
+                                                       "now": "abc12345"}})
+        update.check(self.base)
+
+        self.assertNotIn("last_result", update.read_state(self.base))
+
     def test_it_stores_the_channel_it_was_given(self):
         state = update.check(self.base, channel=update.MAIN)
 

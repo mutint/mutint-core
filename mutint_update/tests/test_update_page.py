@@ -293,6 +293,9 @@ class UpdatePageTestCase(TestCase):
 
         self.assertContains(response, "Updated to")
         html = response.content.decode("utf-8")
+        # The id the Check button's handler removes the banner by.
+        self.assertIn('id="update-last-result"', html)
+        self.assertIn('getElementById("update-last-result")', html)
         # The button is rendered either way and hidden by style, and its label is the same
         # either way, so the hiding style and the status sentence are what say whether the
         # page is offering anything. What fills the status box instead is not asserted here
