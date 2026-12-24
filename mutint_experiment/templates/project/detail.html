@@ -36,7 +36,7 @@
     {% endif %}
     <div class="row">
         <p class="project-intro">Click on an
-            <span class="mutint-experiment-name">experiment name</span>
+            <span class="mutint-experiment-name">experiment's name</span>
             to open it.</p>
         {% if can_edit %}
         <div class="btn-row" id="list-toolbar" style="margin-bottom: 1em;">
@@ -59,9 +59,10 @@
             <tr>
                 <th width="30"><input type="checkbox" class="mutint-select-all"
                            title="Select every row showing"></th>
-                <th>Exp Name</th>
+                <th>Experiment</th>
                 {% if show_publications %}<th>Publication</th>{% endif %}
-                <th>Date</th>
+                <th>Samples</th>
+                <th>Created</th>
                 <th>Stored data</th>
             </tr>
             </thead>
@@ -79,7 +80,8 @@
                         {% endfor %}
                     </td>
                     {% endif %}
-                    <td>{{ experiment.date }}</td>
+                    <td data-order="{{ experiment.sample_count }}">{{ experiment.sample_count }}</td>
+                    <td data-order="{{ experiment.date|date:'c' }}">{{ experiment.date }}</td>
                     <td data-order="{{ experiment.storage_bytes }}" title="{{ experiment.storage_bytes }} bytes">{{ experiment.storage_bytes|filesizeformat }}</td>
                 </tr>
             {% endfor %}

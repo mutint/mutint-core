@@ -6,9 +6,10 @@
  * Names are colored as the mutation matrix colors its sample columns -- by population (the
  * palette index of the population in order of first appearance), by treatment, or not -- and
  * that choice is Compare's own key, `mutation_matrix.color.<experiment>`, so it follows the
- * reader between the two pages. Rows come in the Overview's order (population, then time
- * point) or, where samples carry treatments, by treatment first; a light rule separates the
- * groups the order makes (populations only where some population has several samples). `counts.lump`, `counts.order` and `counts.hatch` are this page's.
+ * reader between the two pages. Rows come population, then timepoint (the Overview's order),
+ * or timepoint, then population; where samples carry treatments, either can be led by the
+ * treatment. A light rule separates the groups the order leads with, where some group has
+ * several rows. `counts.lump`, `counts.order` and `counts.hatch` are this page's.
  */
 (function () {
     "use strict";
@@ -49,7 +50,35 @@
             select.value = ok ? stored : fallback;
         }
         choose(colorSelect, prefs.get(colorKey, "population"), "population");
-        if (orderSelect) { choose(orderSelect, prefs.get("counts.order", "population"), "population"); }
+        choose(orderSelect, prefs.get("counts.order", "population"), "population");
+
+        /* The Order by menu as the template drew it, which is the by-sample menu. Lumped by
+           population there are no timepoints to order by, so the menu is rebuilt without them:
+           "population" and "treatment, then population", the two timepoint orders folded into
+           the ones they would equal. Rebuilt rather than hidden, because Safari ignores
+           `hidden` on an <option>. `orderChoice` is the reader's by-sample choice, kept
+           across a switch to population and back. */
+        var sampleOptions = Array.prototype.map.call(orderSelect.options, function (option) {
+            return { value: option.value, text: option.textContent };
+        });
+        var POPULATION_LABELS = { population: "population", treatment: "treatment, then population" };
+        var FOLD = { time: "population", treatment_time: "treatment" };
+        var orderChoice = orderSelect.value;
+        function effectiveOrder() {
+            return lump === "population" ? (FOLD[orderChoice] || orderChoice) : orderChoice;
+        }
+        function syncOrderMenu() {
+            orderSelect.textContent = "";
+            sampleOptions.forEach(function (o) {
+                var text = lump === "population" ? POPULATION_LABELS[o.value] : o.text;
+                if (!text) { return; }
+                var option = document.createElement("option");
+                option.value = o.value;
+                option.textContent = text;
+                orderSelect.appendChild(option);
+            });
+            orderSelect.value = effectiveOrder();
+        }
 
         function colorOf(bar) {
             if (colorSelect.value === "population") { return PALETTE[bar.palette % PALETTE.length]; }
@@ -60,36 +89,50 @@
             return null;
         }
         /* The rows in the chosen order, each with its label color and whether it starts a
-           group: a population (by sample, in population order), or a treatment. The server's
-           order is the Overview's, so ordering by treatment is a stable sort on it, samples
-           without a treatment last. */
+           group. The server sends the Overview's order -- population, then timepoint -- so
+           every other order is a stable sort on it by the keys it names: a treatment (none
+           last), then a timepoint (none last), with the server's order breaking ties. That
+           is what makes "timepoint, then population" keep populations in their own order
+           within a timepoint. A population's bar has no timepoint, so lumped by population
+           the timepoint key ties everywhere and only the treatment orders move anything. */
+        var ORDERS = {
+            population: { keys: [], group: "population" },
+            time: { keys: ["time_point"], group: "time_point" },
+            treatment: { keys: ["treatment"], group: "treatment" },
+            treatment_time: { keys: ["treatment", "time_point"], group: "treatment" }
+        };
+        function compareKey(x, y) {
+            var xNone = x === null || x === undefined || x === "";
+            var yNone = y === null || y === undefined || y === "";
+            if (xNone || yNone) { return xNone === yNone ? 0 : (xNone ? 1 : -1); }
+            return x < y ? -1 : (x > y ? 1 : 0);
+        }
         function bars() {
             var source = lump === "population" ? data.by_population : data.by_sample;
-            var byTreatment = orderSelect && orderSelect.value === "treatment";
+            var order = ORDERS[effectiveOrder()] || ORDERS.population;
             var rows = source.map(function (bar, i) { return { bar: bar, i: i }; });
-            if (byTreatment) {
-                rows.sort(function (a, b) {
-                    var ta = a.bar.treatment, tb = b.bar.treatment;
-                    if (ta !== tb) {
-                        if (!ta) { return 1; }
-                        if (!tb) { return -1; }
-                        return ta < tb ? -1 : 1;
-                    }
-                    return a.i - b.i;
-                });
-            }
-            // Population rules only where some population has several samples: with one sample
-            // each, a rule under every row separates nothing.
-            var seen = {}, repeated = false;
-            data.by_sample.forEach(function (bar) {
-                if (seen[bar.population]) { repeated = true; }
-                seen[bar.population] = true;
+            rows.sort(function (a, b) {
+                for (var k = 0; k < order.keys.length; k++) {
+                    var c = compareKey(a.bar[order.keys[k]], b.bar[order.keys[k]]);
+                    if (c) { return c; }
+                }
+                return a.i - b.i;
+            });
+            /* Rules between groups only where some group has several rows: with one row
+               each -- a population lumped by population, or one sample per population -- a
+               rule under every row separates nothing. */
+            var counts = {}, repeated = false;
+            rows.forEach(function (row) {
+                var key = String(row.bar[order.group]);
+                if (row.bar[order.group] === null || row.bar[order.group] === undefined) { return; }
+                counts[key] = (counts[key] || 0) + 1;
+                if (counts[key] > 1) { repeated = true; }
             });
             var previous = null;
             return rows.map(function (row) {
                 var bar = row.bar;
-                var group = byTreatment ? bar.treatment
-                    : (lump === "sample" && repeated ? bar.population : null);
+                var value = bar[order.group];
+                var group = repeated && value !== null && value !== undefined ? String(value) : null;
                 var out = { label: bar.label, n: bar.n, segments: bar.segments, color: colorOf(bar),
                             population: bar.population, time_point: bar.time_point, treatment: bar.treatment,
                             groupStart: group !== null && previous !== null && group !== previous };
@@ -102,6 +145,7 @@
                 axis: "count", hatch: hatchBox.checked, fontFamily: fontFamily, legend: !!withLegend });
         }
         function draw() {
+            syncOrderMenu();
             Array.prototype.forEach.call(root.querySelectorAll("[data-lump]"), function (button) {
                 button.classList.toggle("active", button.getAttribute("data-lump") === lump);
             });
@@ -126,12 +170,11 @@
             prefs.set(colorKey, colorSelect.value);
             draw();
         });
-        if (orderSelect) {
-            orderSelect.addEventListener("change", function () {
-                prefs.set("counts.order", orderSelect.value);
-                draw();
-            });
-        }
+        orderSelect.addEventListener("change", function () {
+            orderChoice = orderSelect.value;
+            prefs.set("counts.order", orderChoice);
+            draw();
+        });
 
         /* A row per bar in the order shown -- by sample its population, time point and
            treatment, by population its treatment -- its N, then each category's count and how

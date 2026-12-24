@@ -43,14 +43,16 @@
                 <option value="none">nothing</option>
             </select>
         </label>
-        {% if data.has_treatments %}
-        <label class="counts-control" title="The order of the rows">Order by:
+        <label class="counts-control" title="The order of the rows. Lumped by population there are no timepoints, so only population and treatment orders are offered">Order by:
             <select class="form-control" data-role="counts-order">
-                <option value="population">population and time point</option>
-                <option value="treatment">treatment, population and time point</option>
+                <option value="population">population, then timepoint</option>
+                <option value="time">timepoint, then population</option>
+                {% if data.has_treatments %}
+                <option value="treatment">treatment, then population, then timepoint</option>
+                <option value="treatment_time">treatment, then timepoint, then population</option>
+                {% endif %}
             </select>
         </label>
-        {% endif %}
         <label class="counts-check" title="Hatch the part of each bar that breseq predicts inactivates a gene">
             <input type="checkbox" data-role="counts-hatch"/> Hatch predicted inactivating
         </label>

@@ -152,15 +152,20 @@ class CountsPageTestCase(CountsFixture):
         self.assertIn('data-lump="population"', html)
         self.assertNotIn('data-count-axis', html)
 
-    def test_the_order_menu_and_treatment_coloring_need_a_treatment(self):
+    def test_the_treatment_orders_and_coloring_need_a_treatment(self):
         html = self.html().content.decode()
         self.assertIn('data-role="counts-color"', html)
-        self.assertNotIn('data-role="counts-order"', html)
+        self.assertIn('<option value="population">population, then timepoint</option>', html)
+        self.assertIn('<option value="time">timepoint, then population</option>', html)
+        self.assertNotIn('value="treatment_time"', html)
         self.assertNotIn('<option value="treatment">treatment</option>', html)
         self.other.treatment = "37C"
         self.other.save()
         html = self.html().content.decode()
-        self.assertIn('data-role="counts-order"', html)
+        self.assertIn('<option value="treatment">treatment, then population, then timepoint</option>',
+                      html)
+        self.assertIn('<option value="treatment_time">treatment, then timepoint, then population'
+                      '</option>', html)
         self.assertIn('<option value="treatment">treatment</option>', html)
 
     def test_the_sidebar_carries_the_entry(self):

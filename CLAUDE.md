@@ -237,8 +237,12 @@ they are here.** `BAR_CATEGORIES`, `bar_category`, `count_categories_payload` an
 
 **The colour menu shares Compare's key**, `mutation_matrix.color.<experiment>`, so colouring
 by treatment on either page holds on both. The view embeds that preference beside its own
-`counts.*` keys. `counts.order` (by treatment, then population) is offered only when some
-sample carries a treatment.
+`counts.*` keys. `counts.order` is population then timepoint (the server's order), timepoint
+then population, or -- only when some sample carries a treatment -- either led by the
+treatment. Each is a stable sort on the server's order, so ties keep population order.
+Lumped by population the script rebuilds the menu without the timepoint orders, folding each
+into the one it equals, and keeps the reader's by-sample choice for the switch back. It
+rebuilds rather than hides because Safari ignores `hidden` on an `<option>`.
 
 
 Migration numbers cited below (`mutint_sample.0010` and the like) predate the migration
@@ -1955,11 +1959,12 @@ renders its controls for editors only (below). Every write endpoint checks for i
 **`project/detail.html` is the way into a project's experiments, and carries no summary of
 the project** beyond its Description, a panel above everything else shown only when the
 project has one. It opens on the experiments table under one sentence -- *Click on an
-experiment name to open it* -- with **Edit project** and **Sharing** in the
+experiment's name to open it* -- with **Edit project** and **Sharing** in the
 table's button row after a gap, beside + New experiment and Delete selected. Edit
 project shows the project's fields and Sharing who has access. There
 is no Project column, since every row is this project. The Publication column is drawn only when some
-experiment in the project has a publication.
+experiment in the project has a publication. **Samples** counts every sample, the ancestor
+included, as the Samples page lists them, and **Created** is the experiment's date.
 
 **The experiment Overview leads with the same Description panel**, holding the experiment's
 `notes` column (the edit page labels it Description; the column keeps its name) and one

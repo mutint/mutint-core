@@ -80,7 +80,9 @@ def project_detail(request, pk):
         experiments = live(project.experiment_set.all())
         context = {
             "project": project,
-            "experiments": _attach_storage_bytes(experiments),
+            # Every sample, the ancestor included: the count the Samples page lists.
+            "experiments": _attach_storage_bytes(
+                experiments.annotate(sample_count=Count("population__sample"))),
             "can_edit": can_edit_project(request.user, project),
             "can_admin": can_admin_project(request.user, project),
             # The Publication column is drawn only when some experiment has one: a column
@@ -121,6 +123,7 @@ def experiment_detail(request, pk):
 # `purge_deleted` removes it for real once the retention window passes.
 
 from django.db import transaction
+from django.db.models import Count
 from django.http import Http404, JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_POST

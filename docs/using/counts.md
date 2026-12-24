@@ -32,9 +32,19 @@ Sample and population names are coloured as Compare colours its sample columns: 
 population (the default), by treatment where samples carry one, or not at all. The choice is
 the one Compare remembers for the experiment, so changing it on either page changes both.
 
-Rows come in the Overview's order: population, then time point. Where samples carry
-treatments, **Order by** can group them by treatment first. A light rule separates the
-groups.
+**Order by** puts rows in one of these orders:
+
+- population, then timepoint (the Overview's order, and the default);
+- timepoint, then population;
+- treatment, then population, then timepoint;
+- treatment, then timepoint, then population.
+
+The two treatment orders are offered only when some sample carries a treatment. A light rule
+separates the groups the order leads with.
+
+Lumped by population there are no timepoints, so the menu offers **population** and, with
+treatments, **treatment, then population**. A timepoint order you chose by sample shows as the
+one it equals, and comes back when you switch to Sample.
 
 ## Exporting
 

@@ -328,10 +328,10 @@ class ProjectDetailLeadsWithTheExperimentsTestCase(TestCase):
 
     def test_the_page_opens_on_the_sentence_and_the_table(self):
         content = self._html().split('id="mutint-content"')[1]
-        self.assertIn('<span class="mutint-experiment-name">experiment name</span>', content)
+        self.assertIn('<span class="mutint-experiment-name">experiment\'s name</span>', content)
         self.assertNotIn("project-summary", content)
         self.assertNotIn("Experiments in the Project", content)
-        self.assertLess(content.index("experiment name</span>"), content.index('id="exp_table"'))
+        self.assertLess(content.index("experiment's name</span>"), content.index('id="exp_table"'))
 
     def test_the_table_has_no_project_column(self):
         table = self._html().split('id="exp_table"')[1].split("</table>")[0]
@@ -346,8 +346,24 @@ class ProjectDetailLeadsWithTheExperimentsTestCase(TestCase):
         self.assertIn('id="project-description"', html)
         self.assertLess(html.index("thermal tolerance"), html.index('id="exp_table"'))
 
+    def test_each_row_counts_its_samples_beside_when_it_was_created(self):
+        from mutint_experiment.models import Experiment, Population
+        from mutint_sample.models import Sample
+
+        experiment = Experiment.objects.get(project=self.project)
+        population = Population.objects.create(experiment=experiment, name="1")
+        for time_point in (100, 200, 300):
+            Sample.objects.create(population=population, time_point=time_point, name="1",
+                                  source_name="1-%d-1-1" % time_point)
+        Experiment.objects.create(project=self.project, name="second")
+        table = self._html().split('id="exp_table"')[1].split("</table>")[0]
+        self.assertIn("<th>Samples</th>\n                <th>Created</th>", table)
+        self.assertNotIn("<th>Date</th>", table)
+        self.assertIn('<td data-order="3">3</td>', table)
+        self.assertIn('<td data-order="0">0</td>', table)
+
     def test_the_sentence_says_the_name_opens_the_experiment(self):
-        self.assertIn("experiment name</span>\n            to open it.", self._html())
+        self.assertIn("experiment's name</span>\n            to open it.", self._html())
 
     def test_the_publication_column_shows_only_when_an_experiment_has_one(self):
         def table():
