@@ -118,3 +118,78 @@ def size_change(record):
         return len(str(record.get("new_seq") or "")) - int(record.get("size") or 0)
     except (TypeError, ValueError, AttributeError):
         return 0
+
+
+#: The count plots' two bar widths: base substitutions are the narrow bar beside (or on)
+#: the wide bar every other kind of mutation makes, as the LTEE count figure draws them.
+#: mutint-recurrent's Count plots and core's Counts page both draw with these; they were
+#: recurrent's until the Counts page needed them, and plugins do not import each other.
+NARROW, WIDE = "narrow", "wide"
+BAR_GROUPS = ((NARROW, "Base substitutions"), (WIDE, "Other mutations"))
+
+#: The count plots' categories, `(key, words, group, color)`, in stacking order from the
+#: start of the bar -- the wide group first -- and so in reverse legend order. The colors are
+#: Okabe-Ito's eight plus grey and white, so the ten stay apart under the common colour-vision
+#: deficiencies; the hues follow that figure, with deletion black and small indel grey.
+#: White goes to the rarest category, inversions and conversions; every segment's outline is
+#: what draws it.
+BAR_CATEGORIES = (
+    ("mob", "Insertion sequence", WIDE, "#CC79A7"),
+    ("indel", "Indel or multibase substitution (≤ 50 bp)", WIDE, "#999999"),
+    ("large_deletion", "Deletion (> 50 bp)", WIDE, "#000000"),
+    ("large_insertion", "Insertion or amplification (> 50 bp)", WIDE, "#56B4E9"),
+    ("structural", "Other structural (INV, CON)", WIDE, "#FFFFFF"),
+    ("nonsense", "Nonsense", NARROW, "#D55E00"),
+    ("nonsynonymous", "Nonsynonymous", NARROW, "#0072B2"),
+    ("synonymous", "Synonymous", NARROW, "#009E73"),
+    ("noncoding", "RNA gene or pseudogene", NARROW, "#F0E442"),
+    ("intergenic", "Intergenic", NARROW, "#E69F00"),
+)
+
+_GLYPH_CATEGORIES = {
+    TOMBSTONE: "nonsense",
+    SQUARE: "nonsynonymous",
+    CIRCLE: "synonymous",
+    DIAMOND: "noncoding",
+    DIAMOND_DOWN: "intergenic",
+    TRAPEZOID: "large_deletion",
+    TRIANGLE: "indel",
+    TRIANGLE_DOWN: "indel",
+    BOWTIE: "mob",
+    TRAPEZOID_DOWN: "large_insertion",
+    PARALLELOGRAM: "structural",
+    BARBELL: "structural",
+}
+
+
+def bar_category(glyph, mutation_type=""):
+    """The count plots' category for a mutation, read off its glyph.
+
+    The glyph already decides a base substitution's class and an indel's size, so this is a
+    table. One exception: a SUB replacing like with like is drawn as the parallelogram, with
+    gene conversions, but is a multibase substitution here, in the indel category. breseq
+    sizes a SUB by its net change in length, so a length-keeping one is always small; a SUB
+    that changes the length has already taken an insertion's or a deletion's glyph."""
+    if mutation_type == "SUB" and glyph == PARALLELOGRAM:
+        return "indel"
+    return _GLYPH_CATEGORIES.get(glyph, "structural")
+
+
+def count_categories_payload():
+    """The categories and their two groups as a page's script reads them: `bar_categories`
+    in stacking order, `bar_groups` narrow first. Handed to `js/count_bars.js` with the bars,
+    so a page's colors and legend cannot drift from this table."""
+    return {
+        "bar_categories": [{"key": key, "words": words, "group": group, "color": color}
+                           for key, words, group, color in BAR_CATEGORIES],
+        "bar_groups": [{"key": key, "words": words} for key, words in BAR_GROUPS],
+    }
+
+
+def count_legend():
+    """The count plots' legend boxes: one per bar group, narrow (base substitutions) first,
+    each listing its categories in the reverse of stacking order, as the bar reads."""
+    return [{"title": words,
+             "entries": [{"words": w, "color": color}
+                         for _, w, g, color in reversed(BAR_CATEGORIES) if g == key]}
+            for key, words in BAR_GROUPS]

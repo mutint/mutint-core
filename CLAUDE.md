@@ -204,6 +204,42 @@ mutint-recurrent's until mutint-genome drew the same shapes on its rings; plugin
 import each other, which is what put them here. `SHADES` is here too, beside the glyphs it is
 drawn with, although the shade rule -- what a mutation does to a gene -- is recurrent's own.
 
+### Counts: an experiment's mutations by kind
+
+`/counts/` (`mutint_stats`, nav entry **Counts**) draws one horizontal bar per sample or per
+population, stacked by kind of mutation, in raw counts only. `mutint_stats/counts.py` is the
+derivation and `experiment_counts(experiment, view_filter)` the whole of it:
+
+- **Ancestor subtracted.** Samples come from `get_ordered_sample_queryset` and calls from
+  `calls_for_samples`, `present=True` only.
+- **The reader's filter applies**, through `filtered_mutation_call_queryset` and
+  `gene_is_filtered`. Unlike `/stats`, this page reads rows, so it filters like one.
+- **A population counts distinct mutations.** It takes the union of its samples' mutation
+  ids, so one mutation at five time points is one.
+- **The kind is recurrent's category**: `bar_category(glyph_for(...))`.
+  `size_change` reads the GenomeDiff record by its JSON path in `supplemental_data`, since
+  `Mutation.genome_diff` is a property and `values_list` cannot name it. "Inactivating"
+  means `genes_inactivated` names some gene.
+- **Each bar carries `population`, `treatment`, `time_point`, `palette` and
+  `treatment_palette`.** These are the mutation matrix's palette indexes for the same
+  sample. The page colours names and orders rows from them in the browser.
+
+**The categories and the drawer are shared with mutint-recurrent's Count plots, which is why
+they are here.** `BAR_CATEGORIES`, `bar_category`, `count_categories_payload` and
+`count_legend` sit in `mutint_common/glyphs.py`, which recurrent re-exports.
+`js/count_bars.js` (`window.mutintCountBars`) draws both pages' horizontal SVG:
+
+- `axis` is `count` or `percent`; this page passes `count` only;
+- `hatch`;
+- per-bar `color` and `groupStart`;
+- `legend`, for files;
+- `serialize` writes the XML declaration and puts Arial first.
+
+**The colour menu shares Compare's key**, `mutation_matrix.color.<experiment>`, so colouring
+by treatment on either page holds on both. The view embeds that preference beside its own
+`counts.*` keys. `counts.order` (by treatment, then population) is offered only when some
+sample carries a treatment.
+
 
 Migration numbers cited below (`mutint_sample.0010` and the like) predate the migration
 collapses of September 2026 and no longer name files; read them as history. The history has

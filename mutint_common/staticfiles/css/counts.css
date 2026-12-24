@@ -1,0 +1,28 @@
+/* The Counts page (mutint_stats/templates/counts.html). The legend boxes match
+   mutint-recurrent's Count plots, which draw with the same js/count_bars.js. */
+.counts-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 10px 0 4px; }
+.counts-control .btn-group { margin-left: 4px; }
+.counts-check { font-weight: normal; margin: 0; }
+label.counts-control { font-weight: normal; margin: 0; }
+.counts-control select { display: inline-block; width: auto; margin-left: 4px; }
+.counts-check input { margin-right: 4px; }
+.counts-legend { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 12px; }
+.counts-legend-box {
+    border: 1px solid #adb5bd; border-radius: 4px; padding: 4px 10px 6px; margin: 0;
+    line-height: 1.9; flex: 0 1 auto; min-width: 0;
+}
+.counts-legend-box legend {
+    width: auto; font-size: 14px; font-weight: bold; color: #495057; border: 0;
+    margin: 0; padding: 0 4px;
+}
+.counts-legend-box[hidden] { display: none; }
+.counts-legend-entry { margin-right: 14px; white-space: nowrap; }
+.counts-swatch {
+    display: inline-block; width: 14px; height: 14px; vertical-align: middle;
+    border: 1px solid #222; margin-right: 2px;
+}
+.counts-swatch-hatch {
+    background: repeating-linear-gradient(45deg, #fff 0 2px, #000 2px 3.5px, #fff 3.5px 5px);
+}
+.counts-plot { overflow-x: auto; max-width: 100%; }
+.mutint-count-bars { display: block; }

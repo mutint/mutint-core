@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% load static %}
+{% load view_filter %}
+{% comment %} The Counts page: one stacked horizontal bar per sample or per population, how
+   many mutations it carries and of which kinds. The bars arrive whole as JSON (`counts-data`,
+   both lumpings) from mutint_stats/counts.py; js/counts.js picks one and js/count_bars.js
+   draws it -- the drawer mutint-recurrent's Count plots use, so the categories, colors and
+   legend are the same. Raw counts only: there is deliberately no percent axis here. {% endcomment %}
+{% block title %}{{ experiment_name }} Counts{% endblock %}
+{% block scripts_and_style %}
+    <link rel="stylesheet" href="{% static 'css/counts.css' %}?v={{ asset_version }}">
+    <script src="{% static 'js/count_bars.js' %}?v={{ asset_version }}"></script>
+    <script src="{% static 'js/counts.js' %}?v={{ asset_version }}"></script>
+{% endblock %}
+{% block header %}{% include "experiment_header.html" with page="Counts" %}{% endblock %}
+{% block content %}
+<div id="counts-page" data-file-stem="{{ file_stem }}" data-experiment-id="{{ experiment_id }}"
+     data-authenticated="{{ authenticated|yesno:'1,0' }}"
+     data-preferences-url="{{ preferences_url }}">
+    {{ data|json_script:"counts-data" }}
+    {% if authenticated %}{{ preferences|json_script:"counts-prefs" }}{% endif %}
+
+    <p>How many mutations each sample carries, or each population across its samples (a
+        mutation found at several time points counts once), and of which kinds. Base
+        substitutions are the thinner bar continuing the thick one. The designated ancestor's
+        mutations are left out.</p>
+
+    {% view_filter_form %}
+    {% view_filter_summary %}
+
+    <div class="counts-controls">
+        <div class="counts-control" title="One bar per sample, or one per population counting its distinct mutations">
+            Lump by:
+            <div class="btn-group" role="group">
+                <button type="button" class="btn btn-default active" data-lump="sample">Sample</button>
+                <button type="button" class="btn btn-default" data-lump="population">Population</button>
+            </div>
+        </div>
+        <label class="counts-control" title="Color each name by its population or its treatment, as Compare colors its sample columns">Color samples by:
+            <select class="form-control" data-role="counts-color">
+                <option value="population">population</option>
+                {% if data.has_treatments %}<option value="treatment">treatment</option>{% endif %}
+                <option value="none">nothing</option>
+            </select>
+        </label>
+        {% if data.has_treatments %}
+        <label class="counts-control" title="The order of the rows">Order by:
+            <select class="form-control" data-role="counts-order">
+                <option value="population">population and time point</option>
+                <option value="treatment">treatment, population and time point</option>
+            </select>
+        </label>
+        {% endif %}
+        <label class="counts-check" title="Hatch the part of each bar that breseq predicts inactivates a gene">
+            <input type="checkbox" data-role="counts-hatch"/> Hatch predicted inactivating
+        </label>
+        <div class="counts-control">
+            Export plot:
+            <div class="btn-group" role="group">
+                <button type="button" class="btn btn-default" data-counts-export="csv">CSV</button>
+                <button type="button" class="btn btn-default" data-counts-export="svg">SVG</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="counts-legend">
+        {% for box in count_legend %}
+            <fieldset class="counts-legend-box">
+                <legend>{{ box.title }}</legend>
+                {% for entry in box.entries %}
+                    <span class="counts-legend-entry"><span class="counts-swatch" style="background: {{ entry.color }}"></span> {{ entry.words }}</span>
+                {% endfor %}
+            </fieldset>
+        {% endfor %}
+        <fieldset class="counts-legend-box" data-legend="hatch" hidden>
+            <legend>Mutation effect</legend>
+            <span class="counts-legend-entry"><span class="counts-swatch counts-swatch-hatch"></span> predicted to inactivate a gene</span>
+        </fieldset>
+    </div>
+
+    <div class="counts-plot" data-role="counts-plot"></div>
+    <p data-role="counts-empty" hidden>This experiment has no samples to count.</p>
+</div>
+{% endblock %}

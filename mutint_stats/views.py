@@ -136,3 +136,48 @@ def stats(request):
         context['err_message'] = str(e)
         return HttpResponse(template.render(context, request), content_type="text/html")
 
+
+
+def counts(request):
+    """The Counts page: an experiment's mutations by kind, per sample or per population, as
+    stacked horizontal bars. See `mutint_stats/counts.py` for what is counted."""
+    from django.shortcuts import render
+    from django.urls import reverse
+
+    from mutint_common.glyphs import count_legend
+    from mutint_common.preferences import get_preferences
+    from mutint_export.util import safe_filename
+    from mutint_filter.view_filter import get_view_filter
+    from mutint_stats.counts import experiment_counts
+
+    context = get_user_context(request.user)
+    try:
+        experiment = common.get_experiment(request)
+    except Experiment.DoesNotExist:
+        return common.no_experiment_selected(request, context, logger, "mutation counts")
+    except ValueError:
+        return render(request, "403.html", context, status=403)
+
+    user = request.user
+    authenticated = bool(user is not None and user.is_authenticated)
+    context.update(experiment.experiment_context())
+    context.update(get_experiment_context(experiment))
+    context.update({
+        "experiment": experiment,
+        "experiment_id": experiment.id,
+        "experiment_name": experiment.name,
+        "data": experiment_counts(experiment, get_view_filter(request, experiment.id)),
+        "count_legend": count_legend(),
+        # What a download is named by: the project and the experiment, never an id.
+        "file_stem": "%s_%s" % (safe_filename(experiment.project.name if experiment.project else ""),
+                                safe_filename(experiment.name)),
+        "authenticated": authenticated,
+        # The page's own choices, and how Compare colors this experiment's samples: the
+        # Color samples by menu here shares Compare's key, so the choice follows the reader.
+        "preferences": ({**get_preferences(user, "counts."),
+                         **get_preferences(user, "mutation_matrix.color.%d" % experiment.id)}
+                        if authenticated else {}),
+        "preferences_url": reverse("preferences"),
+    })
+    logger.info("counts page", extra=user_extra(request))
+    return render(request, "counts.html", context)
