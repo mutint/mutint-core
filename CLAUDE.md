@@ -200,7 +200,7 @@ columns and never a display string -- and `mutint_common/templates/glyphs/sprite
 `<symbol id="glyph-<name>">` sprite a page includes once and draws from with `<use>`. The
 symbols carry no paint; the referencing element decides. `GLYPHS` is the legend's order and
 `mutint_common/tests/test_glyphs.py` asserts every name has a symbol. They were
-mutint-recurrent's until mutint-circos drew the same shapes on its rings; plugins do not
+mutint-recurrent's until mutint-genome drew the same shapes on its rings; plugins do not
 import each other, which is what put them here. `SHADES` is here too, beside the glyphs it is
 drawn with, although the shade rule -- what a mutation does to a gene -- is recurrent's own.
 

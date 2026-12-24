@@ -9,7 +9,7 @@ Every name here is a `<symbol id="glyph-<name>">` in `templates/glyphs/sprite.ht
 page includes once and draws from with `<use href="#glyph-<name>">`; `GLYPHS` is the legend's
 order and the test that every glyph has a symbol. The symbols carry no paint of their own, so
 the page decides the fill. Two components draw them: mutint-recurrent's table and gene plots,
-and mutint-circos's rings. The rule and the sprite were mutint-recurrent's until the second
+and mutint-genome's rings. The rule and the sprite were mutint-recurrent's until the second
 user appeared; plugins do not import each other, so they live here.
 
 `SHADES` is mutint-recurrent's: its three words say what a mutation does to a gene, which
