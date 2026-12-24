@@ -30,7 +30,7 @@ TRIANGLE_DOWN = "triangle-down"   # small (<= 50 bp) insertion: widens upward
 BOWTIE = "bowtie"                 # mobile element insertion
 TRAPEZOID = "trapezoid"           # large (> 50 bp) deletion: narrows upward, as the triangle does
 TRAPEZOID_DOWN = "trapezoid-down" # large (> 50 bp) insertion or amplification: widens upward
-PARALLELOGRAM = "parallelogram"   # gene conversion or integration
+PARALLELOGRAM = "parallelogram"   # gene conversion, integration, or length-keeping SUB
 BARBELL = "barbell"               # inversion: two triangles pointing outward from a bar
 
 #: Every glyph with the words the legend shows beside it, in legend order.
@@ -45,7 +45,7 @@ GLYPHS = (
     (BOWTIE, "mobile element insertion"),
     (TRAPEZOID, "large deletion (> 50 bp)"),
     (TRAPEZOID_DOWN, "large insertion or amplification (> 50 bp)"),
-    (PARALLELOGRAM, "gene conversion or integration"),
+    (PARALLELOGRAM, "gene conversion, integration, or multibase substitution"),
     (BARBELL, "inversion"),
 )
 
@@ -56,7 +56,7 @@ GRAY = "gray"
 SHADES = (
     (SOLID, "predicted to inactivate the gene"),
     (OUTLINE, "no inactivation predicted"),
-    (GRAY, "in the promoter, or in the last 20% of the gene"),
+    (GRAY, "in the promoter"),
 )
 
 _SNP_GLYPHS = {
@@ -74,9 +74,12 @@ def glyph_for(mutation_type, snp_type, mutation_category, size_change=0):
 
     `size_change` is the net change in length and is read only for a SUB, which breseq
     classifies by its replaced span: a SUB that lengthens the genome is drawn as an
-    insertion, one that shortens it as a deletion, and one that replaces like with like as a
-    multi-base substitution (the square). A SNP with no functional class -- imported before
-    the reference was there -- is drawn as a square too, there being nothing better to say.
+    insertion, one that shortens it as a deletion, and one that replaces like with like -- of
+    any span: breseq sizes a SUB by its net change, so `mutation_category` calls every
+    length-keeping one small -- takes the parallelogram, lumped with gene conversion and integration: they are rare, and the
+    square must never draw one, being a nonsynonymous *base* substitution, which only a SNP
+    can be. A SNP with no functional class -- imported before the reference was there -- is
+    drawn as a square, there being nothing better to say.
 
     A deletion's shapes narrow upward at both sizes (triangle, trapezoid) and an
     insertion's widen upward (inverted triangle, inverted trapezoid), so size changes the
@@ -95,7 +98,7 @@ def glyph_for(mutation_type, snp_type, mutation_category, size_change=0):
             return TRAPEZOID_DOWN if large else TRIANGLE_DOWN
         if size_change < 0:
             return TRAPEZOID if large else TRIANGLE
-        return SQUARE
+        return PARALLELOGRAM
     if mutation_type == "MOB":
         return BOWTIE
     if mutation_type in ("CON", "INT"):
@@ -109,7 +112,7 @@ def size_change(record):
     """The net change in length a GenomeDiff record makes: its `new_seq` less its `size`.
 
     `glyph_for` reads it for a SUB alone. `record` is `Mutation.genome_diff`; 0 when the record
-    is missing or unreadable, which draws the SUB as the square.
+    is missing or unreadable, which draws the SUB as the parallelogram.
     """
     try:
         return len(str(record.get("new_seq") or "")) - int(record.get("size") or 0)

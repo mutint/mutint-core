@@ -40,7 +40,7 @@ class GlyphTestCase(SimpleTestCase):
         self.assertEqual(glyphs.BARBELL, glyph_for("INV", "", "inversion"))
 
     def test_a_substitution_is_drawn_by_its_net_change(self):
-        self.assertEqual(glyphs.SQUARE, glyph_for("SUB", "", "small_indel", 0))
+        self.assertEqual(glyphs.PARALLELOGRAM, glyph_for("SUB", "", "small_indel", 0))
         self.assertEqual(glyphs.TRIANGLE_DOWN, glyph_for("SUB", "", "small_indel", 3))
         self.assertEqual(glyphs.TRIANGLE, glyph_for("SUB", "", "small_indel", -3))
         self.assertEqual(glyphs.TRAPEZOID_DOWN, glyph_for("SUB", "", "large_substitution", 80))
