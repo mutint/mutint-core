@@ -83,6 +83,9 @@ def project_detail(request, pk):
             "experiments": _attach_storage_bytes(experiments),
             "can_edit": can_edit_project(request.user, project),
             "can_admin": can_admin_project(request.user, project),
+            # The Publication column is drawn only when some experiment has one: a column
+            # that is empty on every row is a column to read past.
+            "show_publications": experiments.filter(publication__isnull=False).exists(),
         }
         # The Storage block: sizes across the project, and the Clear buttons an editor gets.
         context.update(project_storage_context(experiments))

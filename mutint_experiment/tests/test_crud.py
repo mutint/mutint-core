@@ -308,18 +308,15 @@ class DeleteControlsTestCase(TestCase):
         self.assertIn("permission", html)
 
 
-class ProjectDetailIsReadOnlyTestCase(TestCase):
-    """The project page shows a project; it has never been able to change one.
+class ProjectDetailLeadsWithTheExperimentsTestCase(TestCase):
+    """The project page is the way into its experiments.
 
-    The summary was four editable <input>s inside a <form> that posted nowhere, so
-    anything typed was silently discarded on reload -- and two of them even shared
-    name="user".
+    It opens on the experiments table under one sentence saying the name is the link, with
+    Edit project and Sharing in the table's button row. There is no summary of the project
+    above it, and no Project column, every row being this project.
     """
 
     def setUp(self):
-        # Via the view because the page under test is the one the view lands on. Direct
-        # creation is fine for access now -- `set_primary_owner` is what `project_create`
-        # calls, and `Project.user` alone already reads as owner.
         self.user = User.objects.create(username="owner", email="o@e.com", is_active=True)
         self.client.force_login(self.user)
         created = self.client.post(
@@ -329,21 +326,46 @@ class ProjectDetailIsReadOnlyTestCase(TestCase):
     def _html(self):
         return self.client.get("/project/%d/" % self.project.id).content.decode()
 
-    def test_the_summary_has_no_inputs(self):
-        summary = self._html().split('id="exp_table"')[0]
-        for field in ('id="name"', 'id="date"', 'id="user"', 'id="public"'):
-            self.assertNotIn(field, summary)
+    def test_the_page_opens_on_the_sentence_and_the_table(self):
+        content = self._html().split('id="mutint-content"')[1]
+        self.assertIn('<span class="mutint-experiment-name">experiment name</span>', content)
+        self.assertNotIn("project-summary", content)
+        self.assertNotIn("Experiments in the Project", content)
+        self.assertLess(content.index("experiment name</span>"), content.index('id="exp_table"'))
 
-    def test_it_still_shows_the_values(self):
+    def test_the_table_has_no_project_column(self):
+        table = self._html().split('id="exp_table"')[1].split("</table>")[0]
+        self.assertNotIn("<th>Project</th>", table)
+        self.assertNotIn("mutint-project-name", table)
+
+    def test_a_description_is_shown_above_the_table_and_none_shows_nothing(self):
+        self.assertNotIn('id="project-description"', self._html())
+        self.project.description = "Clones from the thermal tolerance experiment."
+        self.project.save()
         html = self._html()
-        self.assertIn("Project Name", html)
-        self.assertIn("Created Date", html)
-        self.assertIn("Owner Name", html)
-        self.assertIn("Is public?", html)
-        self.assertIn("P", html)
+        self.assertIn('id="project-description"', html)
+        self.assertLess(html.index("thermal tolerance"), html.index('id="exp_table"'))
 
-    def test_is_public_reads_as_words_not_a_python_bool(self):
-        self.assertIn("<dd>No</dd>", self._html())
+    def test_the_sentence_says_the_name_opens_the_experiment(self):
+        self.assertIn("experiment name</span>\n            to open it.", self._html())
+
+    def test_the_publication_column_shows_only_when_an_experiment_has_one(self):
+        def table():
+            return self._html().split('id="exp_table"')[1].split("</table>")[0]
+        self.assertNotIn("<th>Publication</th>", table())
+        from mutint_bibliome.models import Publication
+        Publication.objects.create(experiment=self.project.experiment_set.get(),
+                                   url="https://doi.org/10.1/x", title="A paper")
+        self.assertIn("<th>Publication</th>", table())
+        self.assertIn('<a href="https://doi.org/10.1/x">A paper</a>', table())
+
+    def test_edit_and_sharing_follow_new_and_delete(self):
+        toolbar = self._html().split('id="list-toolbar"')[1].split("</div>")[0]
+        order = [toolbar.index(s) for s in (
+            "+ New experiment", 'id="delete-selected"',
+            'href="/project/%d/edit/"' % self.project.id,
+            'href="/project/%d/access/"' % self.project.id)]
+        self.assertEqual(sorted(order), order)
 
 
 class NewExperimentControlTestCase(TestCase):
@@ -802,18 +824,6 @@ class ProjectEditTestCase(TestCase):
         self.client.logout()
         html = self.client.get("/project/%d/" % self.project.id).content.decode()
         self.assertNotIn('href="/project/%d/edit/"' % self.project.id, html)
-
-    def test_the_summary_shows_what_the_edit_page_can_change(self):
-        """Description and status were editable-but-never-displayed before. A save that
-        changes one has to be visible somewhere, or it reads as having done nothing."""
-        self.client.post("/project/%d/update/" % self.project.id,
-                         {"name": "P", "description": "words about it",
-                          "status": "completed"})
-
-        html = self.client.get("/project/%d/" % self.project.id).content.decode()
-        summary = html.split('id="exp_table"')[0]
-        self.assertIn("words about it", summary)
-        self.assertIn("Completed", summary)
 
     def test_saving_changes_the_project(self):
         response = self.client.post(

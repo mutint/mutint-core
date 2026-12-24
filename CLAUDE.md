@@ -1916,9 +1916,19 @@ GET page that checks permission itself, a `@require_POST` JSON endpoint that che
 The three edit pages gate on `can_edit_experiment`; the Samples page gates on *viewing* and
 renders its controls for editors only (below). Every write endpoint checks for itself.
 
-The project summary on `project/detail.html` **stays read-only**; editing did not go
-back into it. It shows `description` and `status` as well: a save has to be visible somewhere
-or it reads as having done nothing.
+**`project/detail.html` is the way into a project's experiments, and carries no summary of
+the project** beyond its Description, a panel above everything else shown only when the
+project has one. It opens on the experiments table under one sentence -- *Click on an
+experiment name to open it* -- with **Edit project** and **Sharing** in the
+table's button row after a gap, beside + New experiment and Delete selected. Edit
+project shows the project's fields and Sharing who has access. There
+is no Project column, since every row is this project. The Publication column is drawn only when some
+experiment in the project has a publication.
+
+**The experiment Overview leads with the same Description panel**, holding the experiment's
+`notes` column (the edit page labels it Description; the column keeps its name) and one
+*Publication:* line per publication. Each part shows only when it has content, and the panel
+shows only when one of them does.
 
 **Changing a sample's identity never writes a number.** A coordinate is
 `(population, time_point, label)`, and **half of it is on the sample and half is not**: the

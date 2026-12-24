@@ -18,66 +18,38 @@
 
 {% block content %}
 
-    {% comment %} Read-only: nothing here posts anywhere, and there is no edit view behind it.
-       These were editable text inputs, which invited changes that were silently
-       discarded on reload. Two of the three even shared name="user". {% endcomment %}
-    {% comment %} No `.container` here. A container centers itself with auto margins and
-       takes a fixed width per breakpoint, so nesting one inside a row inset this whole
-       block 40px from the experiments table below it -- which is why the Edit button did
-       not line up with anything. {% endcomment %}
-    <div class="row">
-        <div>
-            <dl class="project-summary">
-                <dt>Project Name</dt>
-                <dd>{{ project.name }}</dd>
-                <dt>Created Date</dt>
-                <dd>{{ project.date_str }}</dd>
-                <dt>Owner Name</dt>
-                <dd>{{ project.owner }}</dd>
-                <dt>Status</dt>
-                <dd>{{ project.get_status_display }}</dd>
-                <dt>Is public?</dt>
-                <dd>{{ project.is_public|yesno:"Yes,No" }}</dd>
-                {% comment %} Both of these were editable once and shown never. They are
-                   editable again on /edit/, so a save that changed one has to be visible
-                   somewhere -- otherwise it reads as having done nothing. {% endcomment %}
-                <dt>Description</dt>
-                <dd>{{ project.description|default:"&mdash;" }}</dd>
-            </dl>
-            <div class="btn-row">
-            {% if can_edit %}
-            <a class="btn btn-default"
-               href="/project/{{ project.id }}/edit/">Edit project</a>
-            {% endif %}
-            {% if can_admin %}
-            <a class="btn btn-default"
-               href="/project/{{ project.id }}/access/">Sharing</a>
-            {% endif %}
-            </div>
-        </div>
+    {% comment %} The experiments table is the page: a project is opened to reach one of
+       its experiments, so the table comes first, under one sentence saying the name is
+       the way in. No summary of the project above it -- Edit project shows every field
+       and Sharing every grant, and both sit in the button row. No Project column either:
+       every row is this project.
+
+       Deleting is here as well as on the installation-wide list, because this is where
+       somebody stands when they decide an experiment should go. Gated on `can_edit`
+       (project write); a *locked* experiment still refuses from the endpoint and is named
+       in #del-error. {% endcomment %}
+    {% if project.description %}
+    <div class="panel panel-default" id="project-description">
+        <div class="panel-heading">Description</div>
+        <div class="panel-body">{{ project.description|linebreaks }}</div>
     </div>
-
+    {% endif %}
     <div class="row">
-        <br>
-        <h4>Experiments in the Project</h4>
-        {% comment %} Deleting from here, and not only from the installation-wide list:
-           this is the page that shows a project's experiments in context, so it is where
-           somebody is standing when they decide one of them should go.
-
-           Gated on `can_edit` -- project write -- rather than on being signed in, as the
-           flat list is: that list spans projects and cannot tell, while this page knows
-           exactly one. An experiment that is *locked* still refuses from the endpoint and
-           is named in #del-error, because the lock lives on the experiment and only the
-           experiment can answer for it. {% endcomment %}
-        {% comment %} The row sits above the table's own control row (DataTables' Export
-           menu and search box among it, which a reader gets) and renders only for someone
-           who can edit, the only reader it holds a button for. {% endcomment %}
+        <p class="project-intro">Click on an
+            <span class="mutint-experiment-name">experiment name</span>
+            to open it.</p>
         {% if can_edit %}
         <div class="btn-row" id="list-toolbar" style="margin-bottom: 1em;">
             <a class="btn btn-primary"
                href="/experiment/new/?project={{ project.id }}">+ New experiment</a>
             <button type="button" class="btn btn-danger" id="delete-selected">
                 &minus; Delete selected</button>
+            <a class="btn btn-default" style="margin-left: 2em;"
+               href="/project/{{ project.id }}/edit/">Edit project</a>
+            {% if can_admin %}
+            <a class="btn btn-default"
+               href="/project/{{ project.id }}/access/">Sharing</a>
+            {% endif %}
         </div>
         <div id="del-error" style="color: #a00; margin-bottom: 1em;"></div>
         {% endif %}
@@ -88,8 +60,7 @@
                 <th width="30"><input type="checkbox" class="mutint-select-all"
                            title="Select every row showing"></th>
                 <th>Exp Name</th>
-                <th>Project</th>
-                <th>Publication</th>
+                {% if show_publications %}<th>Publication</th>{% endif %}
                 <th>Date</th>
                 <th>Stored data</th>
             </tr>
@@ -101,14 +72,13 @@
                     <td>
                         <a href="/experiment/{{ experiment.id }}" class="mutint-experiment-name">{{ experiment.name }}</a>
                     </td>
-                    <td>
-                        <a href="/project/{{ experiment.project.id }}" class="mutint-project-name">{{ experiment.project.name }}</a>
-                    </td>
+                    {% if show_publications %}
                     <td>
                         {% for pub in experiment.publication_set.all %}
                             <a href="{{ pub.url }}">{{ pub.title }}</a>
                         {% endfor %}
                     </td>
+                    {% endif %}
                     <td>{{ experiment.date }}</td>
                     <td data-order="{{ experiment.storage_bytes }}" title="{{ experiment.storage_bytes }} bytes">{{ experiment.storage_bytes|filesizeformat }}</td>
                 </tr>
