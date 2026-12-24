@@ -204,6 +204,21 @@ mutint-recurrent's until mutint-genome drew the same shapes on its rings; plugin
 import each other, which is what put them here. `SHADES` is here too, beside the glyphs it is
 drawn with, although the shade rule -- what a mutation does to a gene -- is recurrent's own.
 
+### Every SVG export has a PNG beside it
+
+`js/svg_png.js` (`window.mutintSvgToPng(svgText, filename)`) is loaded from `base.html`, so
+core's pages and every plugin's have it with nothing to include. It rasterises **the very text
+the SVG download writes**, so the two files cannot disagree, and no page draws a PNG of its own.
+It uses mutint-phylogeny's size rule: the longer side is aimed at 1400 px, never shrunk below
+actual size. It is then capped at 16 000 px a side and 16 million px in all, because Safari
+refuses a larger canvas and a whole mutation matrix can be one. The background is white,
+since a PNG keeps transparency.
+
+Offered on Counts, the mutation matrix's Export tab (*Graphical table (PNG)*, a remembered
+`format` choice), and in mutint-recurrent (table, count plots, each gene plot) and
+mutint-genome. mutint-phylogeny had its own PNG first and keeps it, since it also follows the
+on-screen zoom. **An SVG export added later should offer PNG through this helper.**
+
 ### Counts: an experiment's mutations by kind
 
 `/counts/` (`mutint_stats`, nav entry **Counts**) draws one horizontal bar per sample or per
@@ -728,6 +743,12 @@ is true, and it is the same refusal `Unreachable` exists for -- a reader told th
 date when nobody has looked is worse off than one told nobody has looked. A stored `error` is
 about that same check and goes too; blockers are recomputed on every render and come back on
 their own.
+
+**A check forgets what the last update did, in the other direction.** `check()` drops
+`last_result`, and the Check button's handler removes the *Updated to* banner as it starts.
+Left in place, that banner survived the check and the update after it only reworded it, so
+nothing on the page marked the new update as having happened. Removed, it is absent until an
+update writes a new one, and then it appears.
 
 **Install stages; it does not update.** The mechanism, the channels and the refusals all live
 in `mutint_common/update.py` and are described under **Updating in place** in the suite

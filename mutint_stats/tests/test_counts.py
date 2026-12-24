@@ -148,6 +148,8 @@ class CountsPageTestCase(CountsFixture):
         self.assertIn('id="counts-data"', html)
         self.assertIn("js/count_bars.js", html)
         self.assertIn("js/counts.js", html)
+        self.assertIn('data-counts-export="png"', html)
+        self.assertIn("js/svg_png.js", html)
         self.assertIn("<legend>Base substitutions</legend>", html)
         self.assertIn('data-lump="population"', html)
         self.assertNotIn('data-count-axis', html)

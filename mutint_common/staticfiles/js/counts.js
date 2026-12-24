@@ -198,14 +198,21 @@
             window.mutintCountBars.download("\ufeff" + lines.join("\n") + "\n",
                                             "counts_" + lump + "_" + fileStem + ".csv", "text/csv;charset=utf-8");
         }
+        function fileSvg() {
+            return window.mutintCountBars.serialize(svg(window.mutintCountBars.FILE_FONT_FAMILY, true));
+        }
         function exportSvg() {
-            var node = svg(window.mutintCountBars.FILE_FONT_FAMILY, true);
-            window.mutintCountBars.download(window.mutintCountBars.serialize(node),
-                                            "counts_" + lump + "_" + fileStem + ".svg", "image/svg+xml");
+            window.mutintCountBars.download(fileSvg(), "counts_" + lump + "_" + fileStem + ".svg",
+                                            "image/svg+xml");
+        }
+        // The SVG file's own text, rasterised (js/svg_png.js), so the two cannot differ.
+        function exportPng() {
+            window.mutintSvgToPng(fileSvg(), "counts_" + lump + "_" + fileStem + ".png");
         }
         Array.prototype.forEach.call(root.querySelectorAll("[data-counts-export]"), function (button) {
             button.addEventListener("click", function () {
-                if (button.getAttribute("data-counts-export") === "csv") { exportCsv(); } else { exportSvg(); }
+                var kind = button.getAttribute("data-counts-export");
+                if (kind === "csv") { exportCsv(); } else if (kind === "png") { exportPng(); } else { exportSvg(); }
             });
         });
 

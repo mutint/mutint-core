@@ -578,7 +578,7 @@ class PartialTestCase(_Fixture):
                 ("rows", "filtered", ["Filtered mutations", "All mutations"]),
                 ("columns", "visible", ["Visible columns", "All columns"]),
                 ("format", "csv", ["Text table (CSV)", "Formatted table (HTML)",
-                                   "Graphical table (SVG)"])):
+                                   "Graphical table (SVG)", "Graphical table (PNG)"])):
             with self.subTest(menu=role):
                 self.assertIn('<select class="form-control" data-role="export-%s">' % role, export)
                 self.assertIn('<option value="%s" selected>' % default, export)

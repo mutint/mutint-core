@@ -270,6 +270,11 @@
         var stem = (container.getAttribute("data-csv-title") || "mutations") +
             (options.rows === "all" ? "" : "_showing");
         var text;
+        if (options.format === "png") {
+            // The SVG drawing, rasterised (js/svg_png.js): the same figure as the SVG file.
+            window.mutintSvgToPng(window.mutationMatrixSvg(dt, table, options), stem + ".png");
+            return;
+        }
         if (options.format === "svg") {
             text = window.mutationMatrixSvg(dt, table, options);
         } else {

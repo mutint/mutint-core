@@ -52,4 +52,6 @@ one it equals, and comes back when you switch to Sample.
 time point and treatment. By population, each row has its treatment. Then come *N*, and for
 each kind of mutation its count and how many of those are predicted to inactivate a gene.
 
-**SVG** writes the plot with its legend drawn in, ready for Illustrator or Inkscape.
+**SVG** writes the plot with its legend drawn in, ready for Illustrator or Inkscape. **PNG**
+is the same picture as an image, about 1400 pixels on its longer side, for a slide or a
+document.

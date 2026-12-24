@@ -105,7 +105,7 @@
     var SHOW_KEY = "mutation_matrix.show";
     var EXPORT_KEY = "mutation_matrix.export";
     var EXPORT_CHOICES = { rows: ["filtered", "all"], columns: ["visible", "all"],
-                           format: ["csv", "html", "svg"] };
+                           format: ["csv", "html", "svg", "png"] };
     var OPTIONS_KEY = "mutation_matrix.options";
     var WIDTHS_KEY = "mutation_matrix.widths";
     // How many rows a page shows -- "Show N entries" -- remembered like every other choice, so
