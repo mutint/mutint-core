@@ -79,7 +79,7 @@ class BrandingTestCase(TestCase):
         whole installation is what clicking the site's own name asks for and two entries
         three rows apart said the same thing twice.
 
-        Unbranded, the element renders with the word **Dashboard** in it. That is not a name
+        Unbranded, the element renders with the word **Overview** in it. That is not a name
         this deployment has acquired: it is the label of a link, and the four things
         `CLAUDE.md` says a deployment adds -- a name, a version, a logo, an institution --
         are each still absent. What is not acceptable is the third option, where an unbranded
@@ -89,18 +89,18 @@ class BrandingTestCase(TestCase):
 
         self.assertIn("navbar-brand", content)
         self.assertIn("/dashboard", content)
-        self.assertIn("Dashboard", content)
+        self.assertIn("Overview", content)
 
     @override_settings(MUTINT_BRANDING=BRANDED)
     def test_a_branded_deployment_puts_its_own_name_in_that_link(self):
-        """The fallback is a fallback: branded, the word Dashboard does not appear."""
+        """The fallback is a fallback: branded, the word Overview does not appear."""
         content = self.client.get(INTERNAL_PAGE).content.decode()
         brand = content[content.index("navbar-brand"):]
         brand = brand[:brand.index("</a>")]
 
         self.assertIn("/dashboard", content)
         self.assertIn("MutInt", brand)
-        self.assertNotIn("Dashboard", brand)
+        self.assertNotIn("Overview", brand)
 
     @override_settings(MUTINT_BRANDING={})
     def test_no_deployment_logo_by_default(self):
@@ -263,13 +263,13 @@ class BrandAreaTestCase(TestCase):
         self.assertIn("Entirely Ours", content)
 
     @override_settings(TEMPLATES=_core_templates_only(), MUTINT_BRANDING={})
-    def test_core_still_falls_back_to_the_word_dashboard(self):
+    def test_core_still_falls_back_to_the_word_overview(self):
         """Unbranded, the brand element still renders -- otherwise the dashboard is
         reachable from nowhere at all."""
         brand = self._brand()
 
         self.assertIn("/dashboard", brand)
-        self.assertIn("Dashboard", brand)
+        self.assertIn("Overview", brand)
 
 
 class HeadInjectionTestCase(TestCase):

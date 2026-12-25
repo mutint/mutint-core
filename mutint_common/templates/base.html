@@ -106,12 +106,11 @@
         <div class="sidebar" style="width: max-content" id="sidebar">
             <div class="navbar-header">
                 {% comment %} The deployment's name, and where clicking it leads -- by default
-                   the dashboard, which is an inventory of the whole installation and so is
-                   what clicking a site's own name is asking for. It had a sidebar entry three
-                   rows below this as well, saying the same thing twice.
+                   the Overview, which is an inventory of the whole installation and so is
+                   what clicking a site's own name is asking for.
 
                    A deployment that points its brand somewhere else instead -- MutInt sends
-                   it to the source repository -- leaves the dashboard reachable from nowhere,
+                   it to the source repository -- leaves the Overview reachable from nowhere,
                    which is why `mutint_dashboard` puts its nav entry back when
                    MUTINT_BRANDING names a `url`.
 
@@ -217,6 +216,9 @@
                                and the URL, which predate the wording.
                                {% endcomment %}
                             {% if user.is_superuser %}
+                                <li>
+                                    <a href="{% url 'storage' %}">Storage</a>
+                                </li>
                                 <li>
                                     <a href="{% url 'update' %}">Update</a>
                                 </li>

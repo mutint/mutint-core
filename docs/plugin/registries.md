@@ -24,7 +24,7 @@ holds core's five import types. A plugin is just another caller.
 | [`context_registry`](../reference/context_registry.md) | a callable | adds to the experiment views' context |
 | [`panel_registry`](../reference/panel_registry.md) | a template and a context callable | draws your panel on the experiment Overview |
 | [`annotator_registry`](../reference/annotator_registry.md) | a panel of options and a callable | draws the panel on the reference tabs of the Import page, and runs the callable on the reference after it lands |
-| [`storage_registry`](../reference/storage_registry.md) | a label and a measure, optionally a clear | counts your files on the dashboard and the Overview, and offers a Clear button |
+| [`storage_registry`](../reference/storage_registry.md) | a label and a measure, optionally a clear | counts your files on the Edit pages and Manage > Storage, and offers a Clear button |
 | [`read_step_registry`](../reference/read_step_registry.md) | a step on a sample's reads, and its stage | offers it as a checkbox wherever reads are analysed, and a producer runs it before predicting mutations |
 | [`sample_link_registry`](../reference/sample_link_registry.md) | a callable returning links | draws them in the box at the top of a sample's page |
 | [`job_link_registry`](../reference/job_link_registry.md) | a task and a callable returning two links | puts "back to where it was started" and "see the result" on that task's job log pages |

@@ -189,7 +189,7 @@ links, storage kinds, job lists, the Import page's messages -- so a new label na
 needs nothing. Safe text passes untouched, because a name inside an attribute must not grow
 a tag. Where markup cannot go -- `<title>`, a tooltip, an `<option>`, a sweetalert confirm, a
 log or a CSV -- the name stays upright. Inside text that is already italic (the
-dashboard's and Overview's footnotes) it stays as it is, since italic within italic reads as
+Overviews' footnotes) it stays as it is, since italic within italic reads as
 nothing.
 
 ### The mutation glyphs are shared
@@ -591,7 +591,7 @@ mutint-core knows the content of:
   `mutint_experiment.views.projects` on `TemplateDoesNotExist`. Rendered in place, not
   redirected, so `/` stays `/`.
 - `templates/branding/footer.html` — the "hosted and maintained by…" footer, included by the
-  dashboard and About pages. Core ships it **empty**.
+  Overview and About pages. Core ships it **empty**.
 
 More generally, `TEMPLATES['DIRS']` now leads with the project's `templates/` dir and
 `STATICFILES_DIRS` with its `staticfiles/`, so a deployment overrides any core template or asset
@@ -618,8 +618,8 @@ that took the version off the watermark. MutInt does exactly this; ALEdb sets no
 and still reads `ALEdb v2.0.0`.
 
 **`url` moves the brand's link, and `mutint_dashboard` notices.** That app registers no nav
-entry precisely because the brand leads to the dashboard; a deployment pointing the brand
-elsewhere -- MutInt sends it to the source repository -- would leave the dashboard reachable
+entry precisely because the brand leads to the Overview; a deployment pointing the brand
+elsewhere -- MutInt sends it to the source repository -- would leave the Overview reachable
 from nowhere. So it registers one **when `MUTINT_BRANDING` names a `url`**, which is
 self-correcting in both directions rather than a rule somebody has to remember.
 
@@ -632,10 +632,10 @@ and About gives every installed component's rather than the platform's alone.
 `test_branding.test_the_watermark_carries_no_version` pins it.
 
 **`navbar-brand` renders unbranded too, and links to `/dashboard`.** It is the only route to
-the dashboard -- `mutint_dashboard` registers no nav entry, because an inventory of the whole
+the Overview -- `mutint_dashboard` registers no nav entry, because an inventory of the whole
 installation is what clicking a site's own name asks for. Unbranded the element carries the
-word **Dashboard**: the label of a link rather than a name this deployment has acquired. An
-unbranded checkout that rendered no brand at all would leave the dashboard reachable from
+word **Overview**: the label of a link rather than a name this deployment has acquired. An
+unbranded checkout that rendered no brand at all would leave the Overview reachable from
 nowhere.
 
 ### Versioning
@@ -1249,7 +1249,33 @@ column the ensuing rebuild writes**: `ensure_fresh` cannot raise, so a rebuild s
 before the column existed would log a `FieldError` into `last_error` and leave the page stale
 indefinitely -- the quiet failure the registry's isolation deliberately trades for.
 
-#### The dashboard applies no filter
+#### The Overview is what the installation holds
+
+`/dashboard` (`mutint_dashboard`; the address and the app keep that name) is headed
+**Overview**. From the top: tiles, the first two linking to the project and experiment lists;
+one bar of every mutation by category; the ring of organisms; and the map of experiments.
+
+**Two audiences are mixed on it, and the line between them is what names something.** The tiles
+and the bar are totals over the whole installation for every reader. The ring and the map name
+experiments, so `mutint_dashboard/composition.py` builds them from `get_all_user_exps` alone,
+and the page says how many of the total they show.
+
+**The bar is `count_bar.html`, one template on three pages**: here, the project page and an
+experiment's Overview. `mutint_stats.counts.count_bar` takes `{category: n}` and the categories
+are the Counts page's, so a color means one thing everywhere. N is distinct mutations with a
+present call in a live experiment, the ancestor's subtracted. Here the counts are stored, by
+`rebuild_mutation_counts`; the other two pages count per request and apply no reader's filter.
+
+**The ring and the map are `js/overview_plots.js`, from one list.** The color is the genus in
+both: seven validated slots go to the genera with the most experiments, in fixed order, and the
+rest share grey. Some slots are under 3:1 on white, so names are printed on the marks and the
+table beside the ring lists every experiment with its numbers. A rank nobody knows leaves its
+place in the ring empty rather than moving the next one inward.
+
+**What the store holds is `/storage/`**, in the Manage menu, for superusers only: it is about
+running the machine, and it counts files of experiments a reader may not see.
+
+#### The Overview applies no filter
 
 It is an inventory of what the installation **holds**. An experiment's frequency cutoff or
 ignored-gene list is one person's view of one experiment, and a site-wide total computed
@@ -1349,10 +1375,10 @@ everything as `unannotated`. `FUNCTIONAL_CHANGE_TYPE_LIST` is `snp_type`'s vocab
 the mutation tables' SNP type column shows the raw value the buckets are counted from.
 
 `mutint_sample/functional_change.py` owns the vocabulary and the rule; `mutint_sample/views/common.py`
-re-exports both so no importer changed. Four things about it are load-bearing:
+re-exports both so no importer changed. Three things about it are load-bearing:
 
-- **`nonsense` is in the vocabulary**, because the annotator writes it; the dashboard counts
-  carry a column for it.
+- **`nonsense` is in the vocabulary**, because the annotator writes it; the count bars
+  have a category for it.
 - **A compound resolves to its most severe token.** `annotator.py:508` joins one value per
   overlapping gene, so `nonsynonymous|synonymous` is one base in two reading frames. The order
   of `FUNCTIONAL_CHANGE_TYPE_LIST` *is* the hierarchy — `nonsense > nonsynonymous > synonymous >
@@ -1363,18 +1389,8 @@ re-exports both so no importer changed. Four things about it are load-bearing:
   DEL, INS, MOB, AMP, SUB and INV is `unannotated`. `annotation['gene_position']` could
   recover them, but it answers a different question (which feature it sits in, not what it did
   to a protein), and many non-SNPs are `coding`, a word with no bucket on this axis.
-- **`_count_in_sql` groups rather than matching.** `values('mutation__snp_type').annotate(...)`,
-  then resolve each distinct value in Python. Summing per-group distinct counts is *exact*
-  because the group key is a column of `Mutation` reached by a forward FK, so every call
-  of a mutation lands in one group. Group by anything reached through a reverse or m2m relation
-  and the sums silently exceed the true distinct count.
 
-**Both pages render these counts, and they agree**: one bucket per mutation, so the
-functional-change sums equal the mutation count, while the *type* sums stay lower because an
-unknown type is dropped rather than bucketed. A count no template reads sits at zero
-unnoticed, which is why every count pushed into a context has a reader.
-
-#### The dashboard excludes what has been deleted
+#### The Overview excludes what has been deleted
 
 `rebuild_mutation_counts` and `rebuild_sample_counts` exclude soft-deleted rows, and the two
 delete views mark the aggregates stale by name -- removing one experiment cannot make another's
@@ -1681,22 +1697,6 @@ template would give the form a second opinion about what a MOB needs. The nine o
 are exactly the three-letter keys — `GenomeDiff.read` classifies by type-string length, which
 is also why `Mutation.mutation_type` is `max_length=3`.
 
-**Values survive a type change because they are keyed by the spec's field name.** The spec
-already uses one name for one meaning, so `new_seq` is the same box in SNP, SUB and INS and
-`size` in the six types that have it: switching type hides and shows rows and repopulates them
-from a single `values` object, and a field the new type does not use keeps its value rather
-than being cleared. The only translation beyond same-name is that SNP → SUB fills a blank
-`size` with 1, because a SNP *is* a one-base SUB and the commonest widening of a call should
-not fail for an empty field. A multi-base `new_seq` carried into SNP is *not* truncated —
-validation names the problem instead of silently discarding what was typed.
-
-**Validation is four stages and the order is load-bearing** (`validation.py`): shape, then the
-no-ops that need no sequence (an AMP to one copy — refused even with no reference stored, since
-nothing about it depends on one), then contig and bounds from `ReferenceSequences.seq_ids`
-(which carries a `length` per contig, so no file is opened), then the sequence no-ops. Only
-that last stage loads the reference, which is why `load_references` is a *callable* and why
-`SEQUENCE_CHECKED_TYPES` exists: a DEL's validity never depends on which bases it removes, and
-loading parses the whole genome. Stage 4 must never run before stage 3 —
 **Four types also have optional keys**, in `validation.OPTIONAL_FIELDS`: a CON's `strand`; an
 INT's `strand`, `mediated`, `mediated_strand`, `mob_region` and `delete`; an AMP's `mediated`,
 `mediated_strand` and `mob_region`; a MOB's `ins_start`, `ins_end`, `del_start`, `del_end` and
@@ -1724,6 +1724,22 @@ those alone moves no key, so `plan_restore` compares records as well as counting
 (`history.moved_snapshot`): the VCF export writes a stored line verbatim, and that line names
 the mutation being left. Deletes and restores snapshot the whole container.
 
+**Values survive a type change because they are keyed by the spec's field name.** The spec
+already uses one name for one meaning, so `new_seq` is the same box in SNP, SUB and INS and
+`size` in the six types that have it: switching type hides and shows rows and repopulates them
+from a single `values` object, and a field the new type does not use keeps its value rather
+than being cleared. The only translation beyond same-name is that SNP → SUB fills a blank
+`size` with 1, because a SNP *is* a one-base SUB and the commonest widening of a call should
+not fail for an empty field. A multi-base `new_seq` carried into SNP is *not* truncated —
+validation names the problem instead of silently discarding what was typed.
+
+**Validation is four stages and the order is load-bearing** (`validation.py`): shape, then the
+no-ops that need no sequence (an AMP to one copy — refused even with no reference stored, since
+nothing about it depends on one), then contig and bounds from `ReferenceSequences.seq_ids`
+(which carries a `length` per contig, so no file is opened), then the sequence no-ops. Only
+that last stage loads the reference, which is why `load_references` is a *callable* and why
+`SEQUENCE_CHECKED_TYPES` exists: a DEL's validity never depends on which bases it removes, and
+loading parses the whole genome. Stage 4 must never run before stage 3 —
 `LoadedReferenceSequences.get_sequence_1` slices a plain string, so an over-long end returns a short
 one and a start of 0 returns the wrong bases, both without raising.
 
@@ -4289,7 +4305,7 @@ All apps use the `mutint_*` namespace. Key apps:
   (`mutint_bibliome.publication.set_dois`); `Experiment.doi`, a space-separated string that
   never agreed with this table, is gone and its DOIs were migrated into rows. (The `/bibliome/`
   page was a hard-coded ALEdb bibliography and is gone.)
-- **`mutint_dashboard/`** — Dashboard views and timeline events.
+- **`mutint_dashboard/`** — The Overview at `/dashboard`, its stored counts, and Manage > Storage.
 - **`mutint_accounts/`** — The auth slot's only occupant: Django's built-in login/logout, no enforcement. Swap in any other auth app by changing `INSTALLED_APPS`.
 - **`mutint_jobs/`** — `/jobs/`: background work, who asked for it, and stopping it. One
   model, `Job`, which stores no status of its own. See **Seeing and stopping background
@@ -4355,7 +4371,7 @@ Creation and deletion are nested under the objects they act on:
   the project list's and **Delete experiment** on `/stats`, and it still says an
   administrator can restore the row until it is purged, because that is true; what is not
   true is that the person who clicked can. **Leaving a project** types `LEAVE`, because only
-  somebody who administers it can let you back in, and the Storage panel's **Clear** types
+  somebody who administers it can let you back in, and **Clear** on the Edit pages' Stored data types
   `CLEAR`, because the files are gone short of a re-import. The word names the action rather
   than being `DELETE` everywhere, so the dialog cannot be answered by reflex. (Deleting a
   project or an experiment was a plain accept for a while, on the reasoning that a soft
@@ -4481,9 +4497,9 @@ each sample (`store.sample_reads_dir`) so a curation check can analyse them agai
 **Sizes are stored rows, and that is the whole reason it is a registry and not a walk.**
 `StorageUsage` (in `mutint_common`, beside `DerivedDataState`, because the kinds are any
 component's) is one row per experiment per kind, written by the `storage` rebuilder like any
-other derived data: the import path runs it, the Overview's panel and the dashboard
+other derived data: the import path runs it, the experiment's Edit page and `/storage/`
 `ensure_measured` it, and `request_remeasure` marks it. A breseq report is thousands of files
-per sample and the dashboard sums the installation, so this is exactly the "genuinely
+per sample and `/storage/` sums the installation, so this is exactly the "genuinely
 expensive" case the rebuild registry's docstring reserves storing for.
 
 **The rows are only as honest as the remeasures, and two are easy to forget.** Coverage is
@@ -4491,22 +4507,23 @@ built by a task after the import's rebuild already measured the experiment, so `
 marks it again -- without that every BigWig is missing from the total. A plugin whose
 files change after the import it triggered has the same problem and the same answer.
 Anything that writes or removes under the store must say so, and `request_remeasure`
-narrows with `only=`, so it does not recount the dashboard's mutations.
+narrows with `only=`, so it does not recount the Overview's mutations.
 
 **A kind measures the filesystem indexed by the rows, never the flags and never a listing.**
 `bam_stored` says a BAM was stored, not that it still is; a `listdir` counts what nobody owns.
-What nobody owns is the dashboard's `storage_unattributed` line, a site-scoped rebuild in
+What nobody owns is `/storage/`'s unattributed line, `storage_unattributed`, a site-scoped rebuild in
 `mutint_dashboard` over abandoned staging and the directories `./mutint delete` leaves --
-it hard-deletes rows and touches no file -- and it is reported so the dashboard's total is
+it hard-deletes rows and touches no file -- and it is reported so that page's total is
 the whole store, with no button, because nothing in the database can say what it is.
 
 **Clearing asks `can_edit_experiment`**, at `/experiment/<pk>/storage/clear/`; the project
 endpoint asks it per experiment and is partial by design, skipping and naming the locked
 ones, as `access/bulk/` reports what it refused. `clear_alignments` flips `bam_stored` and
 `coverage_stored` *together*, or `./mutint coverage` tries to derive from a BAM that is gone
-on every run. The Overview's Storage panel is registered through `panel_registry` from
-`mutint_experiment.apps` -- core's first use of its own seam -- and `./mutint storage` is the
-shell counterpart, which clears a locked experiment the way `./mutint import` writes to one.
+on every run. The tables and their buttons are under the form on **Edit experiment** and
+**Edit project**, where the person who may clear them is already standing; a locked experiment
+has no Edit page, so it shows none. `./mutint storage` is the shell counterpart, which clears a
+locked experiment the way `./mutint import` writes to one.
 
 ### Serving breseq's report, which is the only HTML we did not write
 
@@ -4698,6 +4715,14 @@ matching one:
   that wrote it first, two rows of one sample can therefore both say `1`, and breseq's reader
   refuses a file whose ids are not unique. Found by `gdtools APPLY`ing a real export, which
   is the check `breseq --apply-check` runs on every curation check.
+- **`before=` and `within=` name another line by id**, so they are renumbered with the ids.
+  Each call keeps what its own file said as `gd_links`, as mutation pks, because the shared
+  record holds the ids of whichever file wrote it first. `targets` lists every row the entry
+  has been in that sample, and the export takes the newest one present, so a link survives
+  its target being edited onto another row, restored, or swept and recreated
+  (`gd_import.repoint_links`). One whose target the sample no longer
+  carries is left out: `gdtools APPLY` refuses a file naming a line it does not have. Calls
+  imported without that record export the ids as written until they are re-imported.
 - **The VCF export upserts one `##SAMPLE=<ID=<column>,sample=,population=,time_point=,
   sample_type=>` line** for the sample's column -- the spec's own per-column metadata and the
   line `vcf_import.metadata_for` reads first. Rewritten in place when the file already has
@@ -4705,6 +4730,26 @@ matching one:
   `#CHROM` line names the column after the sample too, so a projection of a multi-sample
   file is re-importable as the sample it is. `_structured_fields` parses `key="a, b"` now,
   which the `csv` reader it used did not: a quote after `=` is not a quoted field to it.
+
+### An experiment has an organism
+
+`Experiment.organism` is a name and `Experiment.lineage` its phylum, genus, species and strain,
+as `[{"rank", "name"}, ...]`. On the experiment because the reference is.
+`mutint_import/organism.py` is the whole of it.
+
+**`fill` names it only when nobody has**, from what is already stored: the reference's own
+`region` rows, then the NCBI assembly it was matched to, then a population's `species` and
+`strain`. It is called wherever one of those lands -- `install_annotation`,
+`run_post_processing`, an accession import and an NCBI match -- and cannot raise, because the
+import it follows is already done. A person's entry on the Edit page is never replaced.
+
+**The ranks are asked of NCBI Taxonomy, by a job, and only the name is sent.** A GenBank lineage
+does not say which of its names is the phylum. An unregistered strain is asked for again by its
+first two words. No answer costs only the phylum: `ranks_of` reads genus and species off the
+name, and the ring borrows the phylum of another experiment of the same genus.
+
+`./mutint organisms` lists them and `--fill` names the blanks. The archive carries both fields,
+and one without them changes nothing on import.
 
 ### An experiment travels as an archive
 
@@ -4715,14 +4760,6 @@ VCF per sample -- VCF where the sample arrived as one, since that export is verb
 (`/import/archive/<id>/export`, `can_view_project`, 404 without a reference); mutint-api
 serves the same bytes for a public experiment. It carries mutations and the reference and
 nothing derived from reads: alignments, coverage and the report are gigabytes, and every
-- **`before=` and `within=` name another line by id**, so they are renumbered with the ids.
-  Each call keeps what its own file said as `gd_links`, as mutation pks, because the shared
-  record holds the ids of whichever file wrote it first. `targets` lists every row the entry
-  has been in that sample, and the export takes the newest one present, so a link survives
-  its target being edited onto another row, restored, or swept and recreated
-  (`gd_import.repoint_links`). One whose target the sample no longer
-  carries is left out: `gdtools APPLY` refuses a file naming a line it does not have. Calls
-  imported without that record export the ids as written until they are re-imported.
 analysis reads the mutations. Writer and reader sit in one module, as `vcf_import` and
 `vcf_export` do, so the two halves cannot disagree about a key.
 

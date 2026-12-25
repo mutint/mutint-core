@@ -194,7 +194,7 @@ to a `User` or a `UserGroup`, on a **project**. Nothing below the project is own
 cannot see it.
 
 **Derived state.** `DerivedDataState` tracks what is stale, `InstallationCounts` holds the
-dashboard's site-wide totals. Both are described in
+main Overview's site-wide totals. Both are described in
 [Models and derived data](derived-data.md).
 
 ## What is not here

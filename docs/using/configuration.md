@@ -227,5 +227,5 @@ is mutint-core's attribution and renders on every deployment, and links to
 every installed component.
 
 The name at the top of the sidebar — whatever `MUTINT_BRANDING['name']` says, or the word
-**Dashboard** when there is no branding — links to `/dashboard`, the installation's inventory
-of projects, experiments, samples and mutations. There is no separate sidebar entry for it.
+**Overview** when there is no branding — links to `/dashboard`, the installation's inventory
+of projects, experiments, organisms and mutations. There is no separate sidebar entry for it.

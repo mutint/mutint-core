@@ -11,7 +11,12 @@ from .roles import ROLE_WRITE
 from mutint_common.logger import user_extra
 from mutint_common.util import get_user_context
 from mutint_common.storage_registry import bytes_by_experiment
-from mutint_experiment.storage_views import project_storage_context
+from mutint_experiment.ancestor import exclude_all_ancestry
+from mutint_experiment.storage_views import (
+    experiment_storage_context, project_storage_context,
+)
+from mutint_sample.models import MutationCall
+from mutint_stats.counts import category_counts, count_bar
 import logging
 
 logger = logging.getLogger(__name__)
@@ -89,8 +94,8 @@ def project_detail(request, pk):
             # that is empty on every row is a column to read past.
             "show_publications": experiments.filter(publication__isnull=False).exists(),
         }
-        # The Storage block: sizes across the project, and the Clear buttons an editor gets.
-        context.update(project_storage_context(experiments))
+        context["count_bar"] = count_bar(category_counts(exclude_all_ancestry(
+            MutationCall.objects.filter(sample__population__experiment__in=experiments))))
         # After the permission check, so the 403 below never names the project. This is what
         # puts the project's bolded row in the sidebar with no experiment selected.
         context.update(project.project_context())
@@ -518,6 +523,7 @@ def project_edit(request, pk):
         return render(request, "403.html", context, status=403)
 
     context.update({"project": project, "statuses": Project.PROJECT_STATUS})
+    context.update(project_storage_context(live(project.experiment_set.all())))
     context.update(project.project_context())
     return render(request, "project/edit.html", context)
 
@@ -548,6 +554,7 @@ def experiment_edit(request, pk):
         # disagree is named rather than silently split. See mutint_experiment/treatments.py.
         "treatments": treatments.treatments_in_use(experiment),
         "mixed_populations": treatments.mixed_populations(experiment),
+        **experiment_storage_context(experiment),
     })
     return render(request, "experiment/edit.html", context)
 
@@ -644,6 +651,10 @@ def experiment_update(request, pk):
     experiment.project = project
     experiment.save(update_fields=["name", "notes", "project"])
     set_dois(experiment, request.POST.get("doi") or "")
+    named = (request.POST.get("organism") or "").strip()
+    if "organism" in request.POST and named != experiment.organism:
+        from mutint_import.organism import name_organism
+        name_organism(experiment, named, user=request.user)
     return JsonResponse({"experiment_id": experiment.id,
                          "experiment": experiment.name,
                          "project_id": project.id if project else None})

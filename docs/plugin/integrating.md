@@ -187,10 +187,10 @@ register_storage_kind(self, key='my_plugin_caches', label='My plugin caches',
 ```
 
 If your component writes files under `store.component_dir`, register a kind so they are
-counted: the dashboard's total is meant to be the whole store, and an experiment's Overview
+counted: the total on Manage > Storage is meant to be the whole store, and an experiment's Edit page
 lists every kind beside its size. `measure` walks the files **your rows point at** -- never
 the store itself, which would count directories nothing owns. Pass a `clear` callable to get
-a Clear button beside the kind on the Overview and the project page; it must remove the files
+a Clear button beside the kind on the experiment and project Edit pages; it must remove the files
 *and* correct whatever rows say they exist. Leave it `None` for data that has a better way to
 be freed. And consider not keeping the files at all: mutint-breseq was going to register its
 run directories and instead made every run delete its reads and output when it ends, however

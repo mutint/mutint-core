@@ -1,187 +1,66 @@
 {% extends 'base.html' %}
-{% block title %}Dashboard{% endblock %}
+{% load static %}
+{% load humanize %}
+{% block title %}Overview{% endblock %}
+{% block header %}Overview{% endblock %}
 {% block scripts_and_style %}
-    <style>
-
-        .chart div {
-            font: 15px sans-serif;
-            background-color: steelblue;
-            text-align: right;
-            padding: 5px;
-            margin: 1px;
-            color: white;
-        }
-
-        .axis path,
-        .axis line {
-            fill: none;
-            stroke: black;
-            shape-rendering: crispEdges;
-        }
-
-        .axis text {
-            font-family: sans-serif;
-            font-size: 12px;
-        }
-    </style>
-    {% load static %}
-    {#    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/4.2.2/d3.min.js"></script>#}
+    <link rel="stylesheet" href="{% static 'css/overview.css' %}?v={{ asset_version }}">
+    <script defer src="{% static 'js/overview_plots.js' %}?v={{ asset_version }}"></script>
 {% endblock %}
-<br>
-{% block header %}Dashboard{% endblock %}
 {% block content %}
-    <div class="row">
-        <div class="col-md-10">
-            <div class="panel panel-default">
-                <div class="panel-heading">
-                    <h3 class="panel-title">Total Mutation Counts</h3>
-                </div>
-                <table class="table">
-                    <tbody>
-                    <tr>
-                        <td>Projects</td>
-                        <td>{{ count_dict.project }}</td>
-                    </tr>
-                    <tr>
-                        <td>Experiments</td>
-                        <td>{{ count_dict.experiment }}</td>
-                    </tr>
-                    <tr>
-                        <td>Populations</td>
-                        <td>{{ count_dict.population }}</td>
-                    </tr>
-                    <tr>
-                        <td>Time points</td>
-                        <td>{{ count_dict.time_point }}</td>
-                    </tr>
-                    <tr>
-                        <td>Samples</td>
-                        <td>{{ count_dict.sample }}</td>
-                    </tr>
-                    <tr>
-                        <td>Unique Mutations</td>
-                        <td>{{ unique_total }}</td>
-                    </tr>
-                    <tr>
-                        <td>Total Mutations</td>
-                        <td>{{ call_total }}</td>
-                    </tr>
-                    </tbody>
-                </table>
-            </div>
+    <div class="overview-tiles">
+        <a class="overview-tile overview-tile-project" href="/project/">
+            <span class="overview-number">{{ count_dict.project|intcomma }}</span>
+            <span class="overview-word">Project{{ count_dict.project|pluralize }}</span>
+            {% if openable_projects < count_dict.project %}<span class="overview-note">{{ openable_projects|intcomma }} you can open</span>{% endif %}
+        </a>
+        <a class="overview-tile overview-tile-experiment" href="/experiment/">
+            <span class="overview-number">{{ count_dict.experiment|intcomma }}</span>
+            <span class="overview-word">Experiment{{ count_dict.experiment|pluralize }}</span>
+            {% if openable_experiments < count_dict.experiment %}<span class="overview-note">{{ openable_experiments|intcomma }} you can open</span>{% endif %}
+        </a>
+        <div class="overview-tile"><span class="overview-number">{{ count_dict.population|intcomma }}</span>
+            <span class="overview-word">Population{{ count_dict.population|pluralize }}</span></div>
+        <div class="overview-tile"><span class="overview-number">{{ count_dict.time_point|intcomma }}</span>
+            <span class="overview-word">Time point{{ count_dict.time_point|pluralize }}</span></div>
+        <div class="overview-tile"><span class="overview-number">{{ count_dict.sample|intcomma }}</span>
+            <span class="overview-word">Sample{{ count_dict.sample|pluralize }}</span></div>
+        <div class="overview-tile"><span class="overview-number">{{ mutation_total|intcomma }}</span>
+            <span class="overview-word">Mutation{{ mutation_total|pluralize }}</span></div>
+    </div>
 
-            {% comment %} What the store holds. The per-kind rows are the sum of every live
-               experiment's Storage panel; the two lines under them are what that sum leaves
-               out -- experiments deleted and not yet purged, and files nothing points at.
-               Sizes are stored rows, measured when the files change, so this page is not a
-               walk of the store; see mutint_common/storage_registry.py. {% endcomment %}
-            <div class="panel panel-default" id="storage-panel">
-                <div class="panel-heading">
-                    <h3 class="panel-title">Stored Data</h3>
-                </div>
-                <table class="table">
-                    <tbody>
-                    {% for key, label, size in storage_kinds %}
-                    <tr data-kind="{{ key }}">
-                        <td>{{ label }}</td>
-                        <td title="{{ size }} bytes">{{ size|filesizeformat }}</td>
-                    </tr>
-                    {% endfor %}
-                    <tr>
-                        <td><b>Total in live experiments</b></td>
-                        <td title="{{ storage_total }} bytes"><b>{{ storage_total|filesizeformat }}</b></td>
-                    </tr>
-                    <tr>
-                        <td>Awaiting purge (deleted experiments)</td>
-                        <td title="{{ storage_awaiting_purge }} bytes">{{ storage_awaiting_purge|filesizeformat }}</td>
-                    </tr>
-                    <tr>
-                        <td>Unattributed (staging and orphaned directories)</td>
-                        <td title="{{ storage_unattributed }} bytes">{{ storage_unattributed|filesizeformat }}</td>
-                    </tr>
-                    <tr>
-                        <td>Database</td>
-                        <td title="{{ storage_database }} bytes">{{ storage_database|filesizeformat }}</td>
-                    </tr>
-                    </tbody>
-                </table>
-                <div style="padding: 0 15px 10px 15px">
-                    <small><i>
-                        {% if storage_unmeasured %}{{ storage_unmeasured }} experiment{{ storage_unmeasured|pluralize }}
-                        could not be measured; <code>./mutint rebuild --list</code> says why.{% endif %}
-                        Each experiment's Overview has the same table for that experiment,
-                        with a Clear button per kind; <code>./mutint storage --list</code>
-                        prints it for every experiment.
-                    </i></small>
-                </div>
-            </div>
+    <h2>Mutations</h2>
+    {% include "count_bar.html" %}
 
-            <div class="panel panel-default">
-                <div class="panel-heading">
-                    <h3 class="panel-title">Mutation Type Counts</h3>
-                </div>
-                <table class="table">
-                    <thead>
-                    <tr>
-                        <th>Mutation Type</th>
-                        <th>Total Mutations</th>
-                        <th>Unique Mutations</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for label, total, unique in type_rows %}
-                    <tr>
-                        <td>{{ label }}</td>
-                        <td>{{ total }}</td>
-                        <td>{{ unique }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="panel panel-default">
-                <div class="panel-heading">
-                    <h3 class="panel-title">Functional Change Counts</h3>
-                </div>
-                {% comment %}
-                These six columns have existed on both count models since they were added and
-                were rendered nowhere, so the numbers were written and never read -- which is
-                how `synonymous` and `nonsynonymous` sat at zero without anyone noticing.
-
-                Column order is Total then Unique, matching the table above it. The Overview
-                puts them the other way round; match the neighbour, not the other page.
-
-                Rows are in severity order, matching FUNCTIONAL_CHANGE_TYPE_LIST, because that
-                order is what resolves a mutation found in two overlapping genes.
-                {% endcomment %}
-                <table class="table">
-                    <thead>
-                    <tr>
-                        <th>Functional Change</th>
-                        <th>Total Mutations</th>
-                        <th>Unique Mutations</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for label, total, unique in change_rows %}
-                    <tr>
-                        <td>{{ label }}</td>
-                        <td>{{ total }}</td>
-                        <td>{{ unique }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-                <div style="padding: 0 15px 10px 15px">
-                    <small><i>breseq reports functional change for substitutions only, so
-                        deletions, insertions and mobile-element insertions count as
-                        Unannotated here.</i></small>
-                </div>
+    {% if composition %}
+    {% comment %} Both plots are js/overview_plots.js, from one list. The list beside the ring
+       names every experiment with its numbers, which makes it the table of both. {% endcomment %}
+    <div id="overview-plots">
+        {{ composition|json_script:"overview-data" }}
+        <h2>Organisms</h2>
+        {% if openable_experiments < count_dict.experiment %}
+        <p>The two plots below show the {{ openable_experiments|intcomma }}
+            experiment{{ openable_experiments|pluralize }} you can open.</p>
+        {% endif %}
+        <div class="overview-controls">Size by:
+            <div class="btn-group" role="group">
+                <button type="button" class="btn btn-default active" data-size="mutations" aria-pressed="true">Mutations</button>
+                <button type="button" class="btn btn-default" data-size="samples" aria-pressed="false">Samples</button>
+                <button type="button" class="btn btn-default" data-size="experiments" aria-pressed="false">Experiments</button>
             </div>
         </div>
+        <div class="overview-organisms">
+            <div class="overview-ring" data-role="ring"></div>
+            <div class="overview-list" data-role="list" aria-live="polite"></div>
+        </div>
+        <div class="overview-legend" data-role="legend"></div>
 
+        <h2>Experiments</h2>
+        <p>Each block is an experiment, as large as the number of mutations it has. Click one to open it.</p>
+        <div class="overview-map" data-role="map"></div>
+        <p data-role="empty-experiments" hidden></p>
     </div>
+    {% endif %}
 
     <hr>
     <div class="container">

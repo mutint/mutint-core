@@ -78,3 +78,19 @@ def build_coverage(context, sample_id):
     tally = coverage.build_for(sample)
     logger.info("coverage built for sample %s", sample_id)
     return str(tally) if tally is not None else None
+
+
+@task
+def look_up_lineage(experiment_id):
+    """Ask NCBI Taxonomy where an experiment's organism sits.
+
+    Skipping it costs a phylum on the Overview's ring, and `./mutint organisms --fill` asks
+    again. A failure to reach NCBI is raised, so the job page says so.
+    """
+    from mutint_experiment.models import Experiment
+    from mutint_import import organism
+
+    experiment = Experiment.objects.filter(pk=experiment_id).first()
+    if experiment is None or not experiment.organism:
+        return None
+    return organism.store_lineage(experiment)

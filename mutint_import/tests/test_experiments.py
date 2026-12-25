@@ -121,13 +121,13 @@ class ImportCommandTestCase(TestCase):
         It used to ask the needle plot for that answer, which core can no longer do: the plot
         is the mutint-needle component and is not installed here. The Overview's counts are the
         same question asked of something core owns."""
-        from mutint_stats.util import get_experiment_summary
+        from mutint_sample.util import get_evolved_call_queryset
+        from mutint_stats.counts import category_counts
 
         self.upload()
         experiment = Experiment.objects.get()
 
-        summary = get_experiment_summary(experiment.id)
-        self.assertTrue(sum(summary.mutation_type_counts.values()))
+        self.assertTrue(category_counts(get_evolved_call_queryset(experiment.id)))
 
     def test_importing_twice_adds_to_the_same_experiment(self):
         """`--experiment-id` is the web's form and the one to prefer, because the name-based

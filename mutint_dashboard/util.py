@@ -1,8 +1,7 @@
 from mutint_dashboard.models import InstallationCounts
-from mutint_sample.models import MutationCall
-from mutint_sample.functional_change import (
-    FUNCTIONAL_CHANGE_TYPE_LIST, functional_change_bucket,
-)
+from collections import Counter
+
+from mutint_sample.models import Mutation, MutationCall
 from mutint_sample.views.common import MUTATION_TYPE_LIST, UNANNOTATED
 from mutint_experiment.ancestor import (exclude_all_ancestry,
                                        exclude_ancestor_samples)
@@ -109,94 +108,62 @@ def rebuild_sample_counts():
                            "sample": sample_count}})
 
 
-def _live_call_rows():
-    """Every call the installation still has, as `(mutation_id, type, snp_type)`.
+def live_calls():
+    """Every call the installation still has, ancestors subtracted.
 
-    **The dashboard applies no filter, deliberately.** It is an inventory of what the
-    installation holds, and an experiment's frequency cutoff or ignored-gene list is one
-    person's view of one experiment -- a site-wide total computed through it answers a question
-    nobody asked, and could not be computed at all once filtering is per-user, since a shared
-    table cannot be keyed by user. It used to call `filter_mutation_calls`, which in the
-    dev database made the stored total 73,857 where the installation holds 74,859.
-
-    Tuples rather than model instances, and that is what the filter's removal buys: filtering
-    needed the gene column parsed per row, so the rows had to be built -- every one of them
-    joined across six tables and carrying two JSONFields. Counting needs three columns.
-    `rebuild_after_structural_change` refuses to run this rebuild at all because it "pulls
-    every MutationCall in the database into Python", and that is the sentence this is
-    meant to stop being true.
-
-    The third column is `snp_type`, breseq's own functional class, and used to be
-    `protein_change` -- a rendered display string that contains none of the words being looked
-    for. See `mutint_sample.functional_change`.
+    **The Overview applies no filter, deliberately.** It is an inventory of what the
+    installation holds, and a frequency cutoff or ignored-gene list is one person's view of one
+    experiment: a shared table cannot be keyed by reader. The designated ancestors *are*
+    subtracted, because an ancestor is a fact about the dataset, and counting the starting line
+    as evolution inflates the number this page exists to report. One exclusion covers every
+    experiment -- see `exclude_all_ancestry` for why that is safe.
     """
-    queryset = MutationCall.objects.filter(
+    return exclude_all_ancestry(MutationCall.objects.filter(
         **{"%s__deleted_at__isnull" % _EXPERIMENT_PATH: True,
-           "%s__project__deleted_at__isnull" % _EXPERIMENT_PATH: True})
-
-    # The designated ancestors *are* subtracted, unlike the reader's filter above. A frequency
-    # cutoff is one person's view of one experiment; an ancestor is a fact about the dataset,
-    # and counting the starting line as evolution inflates the headline number this page
-    # exists to report. One exclusion for every experiment at once -- see
-    # `exclude_all_ancestry` for why that is safe rather than merely cheap.
-    queryset = exclude_all_ancestry(queryset)
-
-    return queryset.values_list("mutation_id", "mutation__mutation_type",
-                                "mutation__snp_type").iterator(chunk_size=2000)
+           "%s__project__deleted_at__isnull" % _EXPERIMENT_PATH: True}))
 
 
 def rebuild_mutation_counts():
-    mut_count_dict = {mut_type: 0 for mut_type in MUTATION_TYPE_LIST}
-    mut_func_change_type_dict = {t: 0 for t in FUNCTIONAL_CHANGE_TYPE_LIST}
-    call_count_dict = {mut_type: 0 for mut_type in MUTATION_TYPE_LIST}
-    call_func_change_type_dict = {t: 0 for t in FUNCTIONAL_CHANGE_TYPE_LIST}
+    """The `mutation_calls` and `unique_mutations` rows.
 
-    # "Unique" is distinct mutations, so each id is bucketed the first time it is seen. This
-    # was a `{id: mutation}` dict of model instances (`get_mutations_from_calls`);
-    # a set of ids is the same answer without the rows.
+    Tuples rather than model instances: counting needs two columns, and a `MutationCall` built
+    whole is joined across six tables and carries two JSONFields.
+
+    `type` is keyed by the vocabulary token and an unknown type is bucketed, so the types add
+    up to the total. `category` is what the page's bar draws, and `experiment` is each
+    experiment's share: a `Mutation` belongs to one experiment, so those add up as well.
+    """
+    from mutint_stats.counts import categorized
+
+    call_types = Counter({mut_type: 0 for mut_type in MUTATION_TYPE_LIST})
+    unique_types = Counter(call_types)
     seen = set()
     call_total = 0
-    for mutation_id, mutation_type, snp_type in _live_call_rows():
+    for mutation_id, mutation_type in live_calls().values_list(
+            "mutation_id", "mutation__mutation_type").iterator(chunk_size=2000):
         call_total += 1
         bucket = _mutation_type_bucket(mutation_type)
-        change = functional_change_bucket(snp_type)
-        call_count_dict[bucket] += 1
-        call_func_change_type_dict[change] += 1
+        call_types[bucket] += 1
         if mutation_id not in seen:
             seen.add(mutation_id)
-            mut_count_dict[bucket] += 1
-            mut_func_change_type_dict[change] += 1
+            unique_types[bucket] += 1
 
-    # Two upserts, storing the dicts exactly as they were just built.
-    #
-    # **An eighteen-branch `if/elif` chain stood here**, plus roughly thirty-four one-column
-    # `UPDATE` statements, translating `'SNP'` into `single_base_substitution` and so on for
-    # each of two models. All of it existed to spread these four dicts across columns. Keying
-    # the payload by the vocabulary token deletes the translation from the write path -- and
-    # deletes a bug with it: the chain had eight branches for a nine-entry list, so the
-    # `unannotated` type bucket was counted here and then dropped on the floor, which is why
-    # the displayed types did not add up to the total. They do now.
-    #
-    # `type` and `functional_change` are nested rather than merged because both vocabularies
-    # contain a token spelled `unannotated`, meaning "no type we know" and "no SNP class we
-    # know" respectively. Flattened, one would silently overwrite the other.
-    for name, totals, types, changes in (
-            (InstallationCounts.MUTATION_CALLS, call_total,
-             call_count_dict, call_func_change_type_dict),
-            (InstallationCounts.UNIQUE_MUTATIONS, len(seen),
-             mut_count_dict, mut_func_change_type_dict)):
-        InstallationCounts.objects.update_or_create(
-            name=name,
-            defaults={"data": {"total": totals,
-                               "type": types,
-                               "functional_change": changes}})
+    categories, experiments = Counter(), Counter()
+    for experiment_id, category in categorized(
+            Mutation.objects.filter(pk__in=live_calls().values("mutation_id"))):
+        categories[category] += 1
+        experiments[str(experiment_id)] += 1
+
+    for name, data in (
+            (InstallationCounts.MUTATION_CALLS, {"total": call_total, "type": call_types}),
+            (InstallationCounts.UNIQUE_MUTATIONS,
+             {"total": len(seen), "type": unique_types,
+              "category": categories, "experiment": experiments})):
+        InstallationCounts.objects.update_or_create(name=name, defaults={"data": data})
 
 
 def _mutation_type_bucket(mutation_type):
-    """The type, or UNANNOTATED for one outside the vocabulary.
-
-    Bucketed, unlike the Overview, which drops such a mutation from every type count.
-    """
+    """The type, or UNANNOTATED for one outside the vocabulary."""
     if mutation_type in MUTATION_TYPE_LIST:
         return mutation_type
     return UNANNOTATED

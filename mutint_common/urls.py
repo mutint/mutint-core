@@ -14,6 +14,8 @@ def get_core_urlpatterns():
     """
     from django.apps import apps as django_apps
 
+    from mutint_dashboard.views import storage
+
     _auth_cfg = next(
         (cfg for cfg in django_apps.get_app_configs() if getattr(cfg, 'auth_app', False)),
         None,
@@ -22,6 +24,7 @@ def get_core_urlpatterns():
     urlpatterns = [
         re_path(r'^', include('mutint_home.urls')),
         re_path(r'^dashboard', include('mutint_dashboard.urls')),
+        re_path(r'^storage/$', storage, name='storage'),
         re_path(r'^admin/', admin.site.urls),
     ]
 

@@ -1,4 +1,4 @@
-"""The dashboard's Stored Data panel: totals, awaiting purge, unattributed."""
+"""Manage > Storage: totals, awaiting purge, unattributed."""
 
 import os
 import shutil
@@ -25,7 +25,8 @@ class DashboardStorageTestCase(TestCase):
         patcher = override_settings(MUTINT_STORE_DIR=self.store)
         patcher.enable()
         self.addCleanup(patcher.disable)
-        self.user = User.objects.create(username="dash", email="d@e.com", is_active=True)
+        self.user = User.objects.create(username="dash", email="d@e.com", is_active=True,
+                                        is_superuser=True)
         breseq_fixture.write_sample(self.drop, "s1", bam_bytes=b"B" * 4096)
         breseq_folder.import_breseq_folders(
             self.drop, project_name="P", experiment_name="e", owner_name="dash")
@@ -33,13 +34,13 @@ class DashboardStorageTestCase(TestCase):
         self.client.force_login(self.user)
 
     def test_the_total_counts_the_imported_alignment(self):
-        html = self.client.get("/dashboard").content.decode()
+        html = self.client.get("/storage/").content.decode()
         self.assertIn('id="storage-panel"', html)
         self.assertIn("Total in live experiments", html)
         self.assertIn("KB", html)
 
     def test_a_deleted_experiment_moves_to_awaiting_purge(self):
-        self.client.get("/dashboard")
+        self.client.get("/storage/")
         self.experiment.soft_delete(self.user)
         from mutint_dashboard.views import storage_context
         context = storage_context()
@@ -64,7 +65,7 @@ class DashboardStorageTestCase(TestCase):
         from mutint_common.storage_registry import database_bytes
         size = database_bytes()
         self.assertGreater(size, 0)
-        html = self.client.get("/dashboard").content.decode()
+        html = self.client.get("/storage/").content.decode()
         self.assertIn("<td>Database</td>", html)
         self.assertIn('title="%d bytes"' % size, html)
 
@@ -72,3 +73,15 @@ class DashboardStorageTestCase(TestCase):
         with override_settings(MUTINT_STORE_DIR=os.path.join(self.store, "nowhere")):
             rebuild_storage_unattributed()
         self.assertEqual(0, counts(InstallationCounts.STORAGE_UNATTRIBUTED)["total"])
+
+    def test_it_is_for_superusers(self):
+        """Its numbers cover every project, so nobody else gets the page or its menu entry."""
+        self.assertContains(self.client.get("/about"), 'href="/storage/"')
+        self.client.logout()
+        self.assertEqual(403, self.client.get("/storage/").status_code)
+        self.client.force_login(User.objects.create(username="plain", is_active=True))
+        self.assertEqual(403, self.client.get("/storage/").status_code)
+        self.assertNotContains(self.client.get("/about"), 'href="/storage/"')
+
+    def test_the_overview_has_no_storage(self):
+        self.assertNotContains(self.client.get("/dashboard"), "Stored data")

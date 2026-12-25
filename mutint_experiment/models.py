@@ -118,6 +118,11 @@ class Experiment(SoftDeleteMixin):
     notes = models.TextField(**blank_field)
     project = models.ForeignKey(Project, default=None, **blank_field, on_delete=models.DO_NOTHING)
 
+    #: What it is of, as a name, and `[{"rank", "name"}, ...]` from phylum to strain. Per
+    #: experiment because the reference is. See mutint_import/organism.py.
+    organism = models.CharField(max_length=300, blank=True, default="")
+    lineage = models.JSONField(default=list, blank=True)
+
     # --- the lock ---------------------------------------------------------------------
     #
     # Shaped like SoftDeleteMixin above: the timestamp *is* the flag, and there is no

@@ -156,6 +156,7 @@
     {% comment %} The experiment's own words (the `notes` column, labelled Description on
        the edit page) and its publications. Each part shows only when it has something in
        it, and the panel shows only when one part does: "Publication: None" said nothing. {% endcomment %}
+    {% if experiment.organism %}<p id="experiment-organism">Organism: {{ experiment.organism|italicize }}</p>{% endif %}
     {% if notes or pub_qryset %}
     <div class="panel panel-default" id="experiment-description">
         <div class="panel-heading">Description</div>
@@ -167,6 +168,9 @@
         </div>
     </div>
     {% endif %}
+    <h2>Mutations</h2>
+    {% include "count_bar.html" %}
+
     <div class="row">
         <div class="col-sm-6 col-md-4">
             <div class="panel panel-default">
@@ -196,147 +200,6 @@
                     </tr>
                     </tbody>
                 </table>
-            </div>
-        </div>
-        <div class="col-sm-6 col-md-4">
-            <div class="panel panel-default">
-                <div class="panel-heading">
-                    <h3 class="panel-title">Mutation counts</h3>
-                </div>
-                <table class="table">
-                    <thead>
-                    <tr>
-                        <th>Mutation Type</th>
-                        <th>Unique</th>
-                        <th>Total</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <tr>
-                        <td>Single Base Substitutions</td>
-                        <td>{{ mutation_type_count_dict.SNP }}</td>
-                        <td>{{ call_type_count_dict.SNP }}</td>
-                    </tr>
-                    <tr>
-                        <td>Multiple Base Substitutions</td>
-                        <td>{{ mutation_type_count_dict.SUB }}</td>
-                        <td>{{ call_type_count_dict.SUB }}</td>
-                    </tr>
-                    <tr>
-                        <td>Deletions</td>
-                        <td>{{ mutation_type_count_dict.DEL }}</td>
-                        <td>{{ call_type_count_dict.DEL }}</td>
-                    </tr>
-                    <tr>
-                        <td>Insertions</td>
-                        <td>{{ mutation_type_count_dict.INS }}</td>
-                        <td>{{ call_type_count_dict.INS }}</td>
-                    </tr>
-                    <tr>
-                        <td>Mobile Element Insertions</td>
-                        <td>{{ mutation_type_count_dict.MOB }}</td>
-                        <td>{{ call_type_count_dict.MOB }}</td>
-                    </tr>
-                    <tr>
-                        <td>Amplifications</td>
-                        <td>{{ mutation_type_count_dict.AMP }}</td>
-                        <td>{{ call_type_count_dict.AMP }}</td>
-                    </tr>
-                    <tr>
-                        <td>Gene Conversions</td>
-                        <td>{{ mutation_type_count_dict.CON }}</td>
-                        <td>{{ call_type_count_dict.CON }}</td>
-                    </tr>
-                    <tr>
-                        <td>Inversions</td>
-                        <td>{{ mutation_type_count_dict.INV }}</td>
-                        <td>{{ call_type_count_dict.INV }}</td>
-                    </tr>
-                    <tr>
-                        <td><b>Total</b></td>
-                        <td><b>{{ mutation_sum }}</b></td>
-                        <td><b>{{ mutation_call_sum }}</b></td>
-                    </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-        <div class="col-sm-6 col-md-4">
-            <div class="panel panel-default">
-                <div class="panel-heading">
-                    <h3 class="panel-title">Functional change counts</h3>
-                </div>
-                {% comment %}
-                These four context keys have been supplied by the view for a long time and read
-                by nothing, so the numbers were computed and thrown away. They are also counted
-                from breseq's `snp_type` now rather than from the rendered `protein_change`
-                string, which contained none of these words.
-
-                This table's Total equals the experiment's mutation count while the one beside
-                it does not, and the difference is deliberate: a mutation whose *type* is
-                outside MUTATION_TYPE_LIST is dropped from every type bucket, whereas every
-                mutation gets a functional-change bucket, falling through to Unannotated. Two
-                adjacent tables with different totals otherwise read as a bug.
-
-                Rows are in severity order, matching FUNCTIONAL_CHANGE_TYPE_LIST, because that
-                order is what resolves a mutation found in two overlapping genes.
-                {% endcomment %}
-                <table class="table">
-                    <thead>
-                    <tr>
-                        <th>Functional Change</th>
-                        <th>Unique</th>
-                        <th>Total</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    <tr>
-                        <td>Nonsense</td>
-                        <td>{{ protein_change_type_count_dict.nonsense }}</td>
-                        <td>{{ call_protein_change_type_count_dict.nonsense }}</td>
-                    </tr>
-                    <tr>
-                        <td>Nonsynonymous</td>
-                        <td>{{ protein_change_type_count_dict.nonsynonymous }}</td>
-                        <td>{{ call_protein_change_type_count_dict.nonsynonymous }}</td>
-                    </tr>
-                    <tr>
-                        <td>Synonymous</td>
-                        <td>{{ protein_change_type_count_dict.synonymous }}</td>
-                        <td>{{ call_protein_change_type_count_dict.synonymous }}</td>
-                    </tr>
-                    <tr>
-                        <td>Noncoding</td>
-                        <td>{{ protein_change_type_count_dict.noncoding }}</td>
-                        <td>{{ call_protein_change_type_count_dict.noncoding }}</td>
-                    </tr>
-                    <tr>
-                        <td>Pseudogene</td>
-                        <td>{{ protein_change_type_count_dict.pseudogene }}</td>
-                        <td>{{ call_protein_change_type_count_dict.pseudogene }}</td>
-                    </tr>
-                    <tr>
-                        <td>Intergenic</td>
-                        <td>{{ protein_change_type_count_dict.intergenic }}</td>
-                        <td>{{ call_protein_change_type_count_dict.intergenic }}</td>
-                    </tr>
-                    <tr>
-                        <td>Unannotated</td>
-                        <td>{{ protein_change_type_count_dict.unannotated }}</td>
-                        <td>{{ call_protein_change_type_count_dict.unannotated }}</td>
-                    </tr>
-                    <tr>
-                        <td><b>Total</b></td>
-                        <td><b>{{ protein_change_sum }}</b></td>
-                        <td><b>{{ call_protein_change_sum }}</b></td>
-                    </tr>
-                    </tbody>
-                </table>
-                <div style="padding: 0 15px 10px 15px">
-                    <small><i>breseq reports functional change for substitutions only, so
-                        deletions, insertions and mobile-element insertions count as
-                        Unannotated here.</i></small>
-                </div>
             </div>
         </div>
     </div>

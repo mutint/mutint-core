@@ -26,3 +26,6 @@ label.counts-control { font-weight: normal; margin: 0; }
 }
 .counts-plot { overflow-x: auto; max-width: 100%; }
 .mutint-count-bars { display: block; }
+.count-bar { margin-bottom: 20px; }
+.count-bar-n { color: #666; white-space: nowrap; }
+.count-bar .counts-legend-entry { display: inline-block; white-space: normal; }

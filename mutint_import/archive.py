@@ -125,6 +125,8 @@ def _manifest_and_files(experiment):
             "name": experiment.name,
             "date": experiment.date.isoformat() if experiment.date else None,
             "notes": experiment.notes or "",
+            "organism": experiment.organism,
+            "lineage": experiment.lineage,
             "ancestor": ancestor_file,
         },
         "reference": {
@@ -352,7 +354,10 @@ def apply_manifest(experiment, manifest, imported, user=None):
         experiment.name = described["name"]
     if "notes" in described:
         experiment.notes = described.get("notes") or ""
-    experiment.save(update_fields=["name", "notes"])
+    if described.get("organism"):
+        experiment.organism = str(described["organism"])[:300]
+        experiment.lineage = described.get("lineage") or []
+    experiment.save(update_fields=["name", "notes", "organism", "lineage"])
 
     for described_population in manifest.get("populations") or []:
         if not described_population.get("name"):

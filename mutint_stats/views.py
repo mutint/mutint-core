@@ -3,12 +3,12 @@ from django.http import HttpResponse, Http404, HttpResponseForbidden
 from django.template import loader
 from django.utils.safestring import mark_safe
 from django.conf import settings
-from mutint_sample.util import get_ordered_sample_queryset
+from mutint_sample.util import get_evolved_call_queryset, get_ordered_sample_queryset
 from mutint_sample.views import common
 from mutint_stats.util import count_per_population,\
-    get_experiment_summary,\
     get_sample_info_list
 from mutint_common.util import get_user_context
+from mutint_stats.counts import category_counts, count_bar
 import logging
 from mutint_common.context_registry import get_experiment_context
 from mutint_common.panel_registry import render_overview_panels
@@ -58,15 +58,6 @@ def stats(request):
 
         sample_info_list = get_sample_info_list(sample_queryset)
 
-        # One row, not every MutationCall in the experiment. `get_experiment_summary`
-        # rebuilds it first if anything has marked it stale, so the first view after an
-        # import, a sample renumber or a filter change pays for the recomputation and every
-        # view after it does not. See mutint_common/rebuild_registry.py.
-        summary = get_experiment_summary(experiment.id)
-        mutation_type_count_dict = summary.mutation_type_counts
-        call_type_count_dict = summary.call_type_counts
-        protein_change_type_count_dict = summary.protein_change_counts
-        call_protein_change_type_count_dict = summary.call_protein_change_counts
         template = loader.get_template(STATS_TEMPLATE)
 
         # Whatever the installed components put on this page under what it owns itself.
@@ -81,20 +72,12 @@ def stats(request):
                         # carries one: a column of blanks on every experiment says nothing.
                         "treatment_names": treatment_names,
                         "experiment_id": experiment_id,
-                        "protein_change_type_count_dict": protein_change_type_count_dict,
-                        "protein_change_sum": sum(protein_change_type_count_dict.values()),
-                        "call_protein_change_type_count_dict": call_protein_change_type_count_dict,
-                        "call_protein_change_sum": sum(call_protein_change_type_count_dict.values()),
-                        "mutation_type_count_dict": mutation_type_count_dict,
-                        "mutation_sum": sum(mutation_type_count_dict.values()),
-                        "call_type_count_dict": call_type_count_dict,
-                        "mutation_call_sum": sum(call_type_count_dict.values()),
+                        # Unfiltered: this page summarizes what the experiment holds, as the
+                        # installation's Overview does, and is not a set of rows to read.
+                        "count_bar": count_bar(category_counts(
+                            get_evolved_call_queryset(experiment.id))),
                         "sample_info_list": sample_info_list,
                         "panels": panels,
-                        # `seq_color_set` and `protein_types` stood here and are gone with the
-                        # color machinery in mutint_sample.views.common: a palette and a vocabulary
-                        # for a chart that was never built, and which no template has ever read.
-                        # The functional-change counts below are rendered as a table instead.
                         "population_counts": population_counts,
                         "population_count": population_count,
                         "time_point_count": time_point_count,

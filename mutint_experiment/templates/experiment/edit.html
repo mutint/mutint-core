@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Edit {{ experiment.name }}{% endblock %}
 {% block header %}Edit experiment{% endblock %}
+{% block scripts_and_style %}
+    {# mutint_crud.js draws the typed confirmation with it. #}
+    <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
+{% endblock %}
 {% block content %}
     <div class="container" style="margin-left: 0; padding-left: 0; max-width: 46em;">
         {% csrf_token %}
@@ -23,6 +28,14 @@
                 {% endfor %}
             </select>
             <small class="help-block">Moving an experiment moves its samples and mutations with it.</small>
+        </div>
+
+        <div class="form-group">
+            <label for="ee-organism">Organism</label>
+            <input type="text" class="form-control" id="ee-organism" maxlength="300"
+                   value="{{ experiment.organism }}" placeholder="Escherichia coli B str. REL606">
+            <small class="help-block">Genus, species and strain. The Overview's tree is drawn from it;
+                NCBI Taxonomy is asked where the name belongs.</small>
         </div>
 
         <div class="form-group">
@@ -81,6 +94,9 @@
                href="/experiment/{{ experiment.id }}/samples/?edit=1">Edit samples &raquo;</a>
         </div>
         <div id="ee-error" style="color: #a00; margin-top: 1em;"></div>
+
+        <h4 style="margin-top: 3em;">Stored data</h4>
+        {% include "experiment/_storage_panel.html" %}
     </div>
 
 <script type="text/javascript">
@@ -93,6 +109,7 @@
             name: document.getElementById("ee-name").value,
             project: project ? project.value : "",
             doi: document.getElementById("ee-doi").value,
+            organism: document.getElementById("ee-organism").value,
             notes: document.getElementById("ee-notes").value
         }).then(function () {
             window.location.href = "/stats?experiment_id={{ experiment.id }}";

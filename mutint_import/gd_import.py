@@ -1006,5 +1006,9 @@ def run_post_processing(experiment):
     all, and a plugin hook that raised took the whole import down with it."""
     from mutint_common.rebuild_registry import request_rebuild, run_rebuilds
 
+    from mutint_import import organism
+
+    # A results folder brings its own reference, and this is where every import ends.
+    organism.fill(experiment)
     request_rebuild(experiment.id, reason='experiment data imported')
     run_rebuilds(experiment.id)

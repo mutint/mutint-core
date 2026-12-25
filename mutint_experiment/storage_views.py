@@ -1,9 +1,7 @@
-"""Clearing stored data, and the Storage panel that offers it.
+"""Clearing stored data, and the tables that offer it on the Edit pages.
 
-Two endpoints and one panel context. The endpoints are `@require_POST` JSON views that
-check permission themselves, the shape every write under `/experiment/` and `/project/`
-takes; the panel is registered on the Overview through `panel_registry` from
-`mutint_experiment.apps`, which makes core its own first user of that seam.
+Two endpoints and two page contexts. The endpoints are `@require_POST` JSON views that check
+permission themselves, the shape every write under `/experiment/` and `/project/` takes.
 
 **Clearing asks `can_edit_experiment`, never `can_edit_project`.** Removing a sample's BAM
 is a write everybody sees, so a locked experiment refuses it -- and a predicate handed the
@@ -88,29 +86,27 @@ def project_storage_clear(request, pk):
                          "skipped": skipped, "freed_bytes": freed})
 
 
-def storage_panel_context(experiment, request):
-    """Context for the Storage panel on the Overview.
+def experiment_storage_context(experiment):
+    """What `experiment_edit` adds: this experiment's sizes, per kind.
 
-    The reader closes the gap: `ensure_measured` rebuilds a stale row before it is shown,
-    and cannot raise. `storage_stale` is therefore true only when that rebuild *failed*, and
-    the panel says so rather than showing a 0 as though it were measured.
+    The reader closes the gap: `ensure_measured` rebuilds a stale row before it is shown, and
+    cannot raise. `storage_stale` is therefore true only when that rebuild *failed*, and the
+    page says so rather than showing a 0 as though it were measured.
     """
     ensure_measured(experiment.id)
     rows = usage_for(experiment)
     return {
-        "experiment": experiment,
         "storage_rows": rows,
         "storage_total": sum(row["bytes"] for row in rows),
-        "storage_can_edit": can_edit_experiment(request.user, experiment),
         "storage_stale": is_stale(STORAGE_REBUILD, experiment.id),
     }
 
 
 def project_storage_context(experiments):
-    """What `project_detail` adds: sizes across the project's live experiments.
+    """What `project_edit` adds: sizes across the project's live experiments.
 
-    Deliberately no `ensure_measured` loop here. The Overview and the dashboard are the
-    readers that pay for a measurement; a project page walking every experiment's report
+    Deliberately no `ensure_measured` loop here. An experiment's Edit page and the
+    Storage page are the readers that pay for a measurement; a project page walking every experiment's report
     tree on the first view after an import is the cost this table exists to avoid. What it
     does say is how many experiments the numbers do not yet cover.
     """

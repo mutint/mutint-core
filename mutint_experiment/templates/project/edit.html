@@ -1,6 +1,11 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Edit {{ project.name }}{% endblock %}
 {% block header %}Edit project{% endblock %}
+{% block scripts_and_style %}
+    {# mutint_crud.js draws the typed confirmation with it. #}
+    <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
+{% endblock %}
 {% block content %}
     {% comment %} A page rather than inputs in the project summary. The summary was
        editable once, inside a form that posted nowhere, so everything typed into it was
@@ -46,6 +51,8 @@
             <a class="btn btn-default" href="/project/{{ project.id }}/">Cancel</a>
         </div>
         <div id="pe-error" style="color: #a00; margin-top: 1em;"></div>
+
+        {% include "project/_storage.html" %}
     </div>
 
 <script type="text/javascript">

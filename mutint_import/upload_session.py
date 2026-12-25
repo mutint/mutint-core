@@ -41,7 +41,7 @@ from mutint_common.annotator_registry import (
     clean_selections,
     run_annotators,
 )
-from mutint_import import accessions, import_lock, ncbi_fetch, reference_store
+from mutint_import import accessions, import_lock, ncbi_fetch, organism, reference_store
 from mutint_import.import_lock import ImportInProgress
 from mutint_import.models import (
     STATE_FAILED,
@@ -451,6 +451,7 @@ def _record_downloads(experiment, downloaded, user):
                                             entry["accession"], user=user)
             # First typed wins: `downloaded` is in the order the accessions were resolved.
             stored.discard(digest)
+        organism.fill(experiment, user=user)
     except Exception:
         logger.exception("could not record NCBI provenance for experiment %s",
                          getattr(experiment, "id", None))

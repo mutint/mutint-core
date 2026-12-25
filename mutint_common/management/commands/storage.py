@@ -4,8 +4,8 @@
     ./mutint storage 4                        one experiment's kinds
     ./mutint storage --clear alignments 4     remove that kind's files for experiment 4
 
-The shell counterpart of the Storage panel on an experiment's Overview and the Stored Data
-panel on the dashboard. It exists because "disk full" is met at a shell, beside
+The shell counterpart of the Stored data table on an experiment's Edit page and of
+Manage > Storage. It exists because "disk full" is met at a shell, beside
 `purge_deleted` and `coverage`, which are shell-only for the same reason.
 
 **`--clear` does not honour the experiment lock.** The lock guards the web, and management

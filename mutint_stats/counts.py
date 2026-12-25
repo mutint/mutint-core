@@ -32,7 +32,11 @@ Computed on each request and stored nowhere: it reads three or four columns per 
 tuples, the pattern the Overview's counts use.
 """
 
-from mutint_common.glyphs import bar_category, count_categories_payload, glyph_for, size_change
+from collections import Counter
+
+from mutint_common.glyphs import (
+    bar_category, count_categories_payload, count_legend, glyph_for, size_change,
+)
 from mutint_filter.util import filtered_mutation_call_queryset, gene_is_filtered
 from mutint_sample.models import Mutation
 from mutint_sample.mutation_matrix import PALETTE_SIZE, palette_indexes
@@ -113,3 +117,54 @@ def experiment_counts(experiment, view_filter=None):
 
     return {"by_sample": by_sample, "by_population": by_population,
             "has_treatments": bool(treatments), **count_categories_payload()}
+
+
+# --- one bar for a whole set of mutations ---------------------------------------------------
+
+_RECORD = "supplemental_data__%s__%s" % (Mutation.COMPONENT, Mutation.GENOME_DIFF)
+
+
+def categorized(mutations):
+    """`(experiment id, category)` for each row of a `Mutation` queryset.
+
+    The categories are the Counts page's. Two keys of the GenomeDiff record rather than all of
+    it, and no annotation: this runs over every mutation in the installation, and a bar with
+    no hatching has no use for either.
+    """
+    rows = mutations.order_by().values_list(
+        "experiment_id", "mutation_type", "snp_type", "mutation_category",
+        _RECORD + "__size", _RECORD + "__new_seq")
+    for experiment_id, mutation_type, snp_type, category, size, new_seq in rows.iterator(
+            chunk_size=2000):
+        glyph = glyph_for(mutation_type, snp_type, category,
+                          size_change({"size": size, "new_seq": new_seq}))
+        yield experiment_id, bar_category(glyph, mutation_type)
+
+
+def category_counts(calls):
+    """`{category: distinct mutations}` behind a queryset of calls."""
+    mutations = Mutation.objects.filter(pk__in=calls.order_by().values("mutation_id"))
+    return dict(Counter(category for _, category in categorized(mutations)))
+
+
+def count_bar(counts):
+    """What `count_bar.html` draws from `{category: n}`: one bar stretched to 100%.
+
+    The legend carries each category's number and share, so it is also the bar as text, and
+    lists only the categories that are there.
+    """
+    total = sum(counts.values())
+    payload = count_categories_payload()
+    words = {entry["words"]: entry["key"] for entry in payload["bar_categories"]}
+    legend = []
+    for box in count_legend():
+        entries = [dict(entry, n=counts[words[entry["words"]]],
+                        percent=100.0 * counts[words[entry["words"]]] / total)
+                   for entry in box["entries"] if counts.get(words[entry["words"]])]
+        if entries:
+            legend.append({"title": box["title"], "entries": entries})
+    return {"n": total, "legend": legend,
+            "data": {"bars": [{"label": "", "n": total,
+                               "segments": {key: {"all": n, "inactivating": 0}
+                                            for key, n in counts.items()}}],
+                     **payload}}

@@ -1,96 +1,73 @@
+import logging
 import time
+
 from django.shortcuts import render
 
-from mutint_sample.views import common
-from django.utils.safestring import mark_safe
-from mutint_common.util import get_user_context
-from mutint_experiment.models import Experiment, Project, live
+from mutint_common.logger import join_extras, user_extra
 from mutint_common.rebuild_registry import ensure_fresh
 from mutint_common.storage_registry import (
     UNATTRIBUTED_REBUILD, bytes_by_kind, database_bytes, ensure_measured,
     stale_experiment_ids,
 )
+from mutint_common.util import get_user_context
+from mutint_dashboard.composition import composition
 from mutint_dashboard.models import InstallationCounts
 from mutint_dashboard.util import counts
-from mutint_sample.functional_change import (
-    FUNCTIONAL_CHANGE_LABELS, FUNCTIONAL_CHANGE_TYPE_LIST,
-)
+from mutint_experiment.models import Experiment, Project, live
+from mutint_experiment.utils import get_all_user_exps, get_user_projects
 from mutint_sample.views.common import MUTATION_TYPE_LABELS, MUTATION_TYPE_LIST
-from mutint_common.logger import user_extra, join_extras
-import logging
-
-DEFAULT_IGNORED_MUTATIONS = "[]"
-DASHBOARD_TEMPLATE = "dashboard/dashboard.html"
-__author__ = 'pphaneuf'
+from mutint_stats.counts import count_bar
 
 logger = logging.getLogger(__name__)
 
 
 def dashboard(request):
-    logger.info("populating dashboard", extra=user_extra(request))
+    """The installation's Overview: how much there is, and what kinds of mutation.
 
-    try:
-        start_time = time.time()
-        # The lazy half of the rebuild contract, and this is the page it was written for: a
-        # global filter edit marks every experiment stale and rebuilds nothing, because
-        # recomputing the installation inside the request that edited a form is exactly what
-        # marking exists to avoid. So the first view after it pays, once, and every view
-        # after that is free. `ensure_fresh` no-ops when fresh and cannot raise.
-        ensure_fresh('sample_counts')
-        ensure_fresh('mutation_counts')
-
-        general_count_dict = get_general_count_dict()
-        storage = storage_context()
-        calls = counts(InstallationCounts.MUTATION_CALLS)
-        unique = counts(InstallationCounts.UNIQUE_MUTATIONS)
-
-        general_count_dict['observed'] = calls.get('total', 0)
-        general_count_dict['unique'] = unique.get('total', 0)
-
-        context = get_user_context(request.user)
-        context.update({"count_dict": general_count_dict,
-                        "call_total": calls.get('total', 0),
-                        "unique_total": unique.get('total', 0),
-                        # Ordered `(label, total, unique)` rows, built here rather than
-                        # spelled out per row in the template. The template used to hardcode
-                        # thirty-five attribute paths and every label beside them, so a
-                        # renamed column emptied a cell in silence -- Django renders an
-                        # unknown attribute as "". Driving both tables off the vocabularies
-                        # means a token that exists is shown and one that does not cannot be
-                        # asked for.
-                        "type_rows": type_rows(calls, unique),
-                        "change_rows": _rows(FUNCTIONAL_CHANGE_TYPE_LIST,
-                                             FUNCTIONAL_CHANGE_LABELS,
-                                             calls, unique, 'functional_change')})
-        context.update(storage)
-        logger.info("dashboard performance", extra=join_extras(user_extra(request), {"time taken": time.time() - start_time}))
-
-        return render(request, DASHBOARD_TEMPLATE, context, content_type="text/html")
-
-    except Exception as e:
-        logger.exception(e, extra = user_extra(request))
-
-
-def _rows(vocabulary, labels, calls, unique, section):
-    """`(label, total, unique)` per token, in vocabulary order.
-
-    Order is the vocabulary's own, which for functional change is severity order -- the same
-    order that resolves a mutation found in two overlapping genes, so the table reads the way
-    the bucketing works.
+    The totals are the installation's, whoever is reading. The two that link to a list also
+    say how many the reader can open, where that is fewer, because the list shows only those.
     """
-    call_section = calls.get(section) or {}
-    unique_section = unique.get(section) or {}
-    return [(labels[token], call_section.get(token, 0), unique_section.get(token, 0))
-            for token in vocabulary]
+    start_time = time.time()
+    # The lazy half of the rebuild contract: marking the totals stale is cheap and recounting
+    # them is not, so the first view after a change pays once. Cannot raise.
+    ensure_fresh('sample_counts')
+    ensure_fresh('mutation_counts')
+
+    unique = counts(InstallationCounts.UNIQUE_MUTATIONS)
+    context = get_user_context(request.user)
+    context.update({
+        "count_dict": get_general_count_dict(),
+        "mutation_total": unique.get("total", 0),
+        "openable_projects": live(get_user_projects(request.user)).count(),
+        "openable_experiments": get_all_user_exps(request.user).count(),
+        "composition": composition(request.user),
+        "count_bar": count_bar(unique.get("category") or {}),
+    })
+    response = render(request, "dashboard/dashboard.html", context)
+    logger.info("dashboard performance", extra=join_extras(
+        user_extra(request), {"time taken": time.time() - start_time}))
+    return response
+
+
+def storage(request):
+    """Manage > Storage: what the store holds across the installation. Superusers only, the
+    gate its menu entry has."""
+    context = get_user_context(request.user)
+    if not request.user.is_superuser:
+        return render(request, "403.html", context, status=403)
+    context.update(storage_context())
+    return render(request, "dashboard/storage.html", context)
 
 
 def type_rows(calls, unique):
-    """The mutation-type rows, shared with a deployment's splash page.
+    """`(label, total, unique)` per mutation type, for a deployment's splash page.
 
-    Public because `mutint_home` renders the same table. Two copies of these bindings is what
-    left the splash showing nine blank cells when the context key was renamed under it.
+    `mutint_home` hands it to `home/splash.html`, which core does not ship; nothing in core
+    renders it.
     """
-    return _rows(MUTATION_TYPE_LIST, MUTATION_TYPE_LABELS, calls, unique, 'type')
+    calls, unique = calls.get("type") or {}, unique.get("type") or {}
+    return [(MUTATION_TYPE_LABELS[token], calls.get(token, 0), unique.get(token, 0))
+            for token in MUTATION_TYPE_LIST]
 
 
 def get_general_count_dict():
@@ -108,10 +85,10 @@ def get_general_count_dict():
 
 
 def storage_context():
-    """The Storage panel: what the store holds, and how much of it is accounted for.
+    """The Storage page: what the store holds, and how much of it is accounted for.
 
-    Measures every live experiment whose sizes are stale before summing, the way the
-    Overview measures one -- this page is an inventory of the installation, and a total that
+    Measures every live experiment whose sizes are stale before summing, as an experiment's
+    Edit page measures one -- this page is an inventory of the installation, and a total that
     silently leaves out the experiments imported since the last view is not one. The first
     view after this feature ships therefore walks every experiment once;
     `./mutint rebuild --all --only storage` pays that from a shell instead.

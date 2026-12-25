@@ -143,60 +143,47 @@ class ProjectEndpointTestCase(StorageViewTestCase):
         self.assertTrue(self.bam_exists())
 
 
-class PanelTestCase(StorageViewTestCase):
+class EditPageTestCase(StorageViewTestCase):
+    """The tables are on the Edit pages, which are for whoever may use their buttons."""
 
-    def stats(self):
-        return self.client.get("/stats?experiment_id=%d" % self.experiment.id, follow=True)
+    def pages(self):
+        return ("/project/%d/edit/" % self.project.id, "/experiment/%d/edit/" % self.experiment.id)
 
-    def test_the_panel_is_on_the_overview_with_a_clear_button_for_an_editor(self):
+    def test_both_edit_pages_have_the_table_and_its_buttons(self):
         self.client.force_login(self.owner)
-        html = self.stats().content.decode()
-        self.assertIn('id="storage-table"', html)
-        self.assertIn("Alignments and coverage", html)
-        self.assertIn('class="btn btn-danger btn-xs storage-clear"', html)
-        # The script is inside the panel body, which the page renders inside its content
-        # block; a script outside a block is discarded silently, hence asserting it.
-        self.assertIn("mutintConfirmTypedClear", html)
+        for page in self.pages():
+            with self.subTest(page=page):
+                html = self.client.get(page).content.decode()
+                self.assertIn('id="storage-table"', html)
+                self.assertIn("Alignments and coverage", html)
+                self.assertIn('class="btn btn-danger btn-xs storage-clear"', html)
+                # What the button asks with, and what draws the asking.
+                self.assertIn("mutintConfirmTypedClear", html)
+                self.assertIn("sweetalert.min.js", html)
 
-    def test_a_reader_sees_sizes_and_no_button(self):
+    def test_the_pages_for_reading_have_neither(self):
+        self.client.force_login(self.owner)
+        for page in ("/project/%d/" % self.project.id,
+                     "/stats/?experiment_id=%d" % self.experiment.id):
+            with self.subTest(page=page):
+                html = self.client.get(page).content.decode()
+                self.assertNotIn('id="storage-table"', html)
+                self.assertNotIn("storage-clear", html)
+
+    def test_a_reader_gets_neither_page(self):
         self.client.force_login(self.reader)
-        html = self.stats().content.decode()
-        self.assertIn('id="storage-table"', html)
-        self.assertNotIn("storage-clear", html)
+        for page in self.pages():
+            self.assertEqual(403, self.client.get(page).status_code, page)
 
-    def test_a_locked_experiment_offers_no_button_to_its_owner(self):
-        self.experiment.lock(self.owner)
-        self.client.force_login(self.owner)
-        html = self.stats().content.decode()
-        self.assertIn('id="storage-table"', html)
-        self.assertNotIn("btn-xs storage-clear", html)
-
-    def test_the_panel_measures_a_stale_experiment(self):
+    def test_the_experiment_page_measures_a_stale_experiment(self):
         from mutint_common.models import StorageUsage
         from mutint_common.storage_registry import request_remeasure
         StorageUsage.objects.filter(experiment=self.experiment).delete()
         request_remeasure(self.experiment.id)
         self.client.force_login(self.owner)
-        self.stats()
+        self.client.get(self.pages()[1])
         self.assertTrue(StorageUsage.objects.filter(
             experiment=self.experiment, kind=storage.ALIGNMENTS, bytes__gte=2000).exists())
-
-
-class ProjectPageTestCase(StorageViewTestCase):
-
-    def test_the_project_page_has_the_block_and_the_column(self):
-        self.client.force_login(self.owner)
-        html = self.client.get("/project/%d/" % self.project.id).content.decode()
-        self.assertIn('id="storage-table"', html)
-        self.assertIn("Clear in every experiment", html)
-        self.assertIn("<th>Stored data</th>", html)
-
-    def test_a_reader_gets_the_sizes_and_no_buttons(self):
-        self.client.force_login(self.reader)
-        html = self.client.get("/project/%d/" % self.project.id).content.decode()
-        self.assertIn('id="storage-table"', html)
-        # The script that binds the buttons is on the page either way; the buttons are not.
-        self.assertNotIn("btn-xs storage-clear", html)
 
 
 class ColumnTestCase(StorageViewTestCase):

@@ -2,8 +2,8 @@
    clicking that leads.
 
    mutint-core ships this rendering `MUTINT_BRANDING`'s name and version, and falling back to
-   the word **Dashboard** -- because core carries no branding, and without something here the
-   dashboard would be reachable from nowhere. `Dashboard` is the label of a link rather than
+   the word **Overview** -- because core carries no branding, and without something here the
+   page would be reachable from nowhere. `Overview` is the label of a link rather than
    an invented product name, which is the thing mutint-core is careful not to have.
 
    A deployment with a logo, a different link target or a different layout has two ways in,
@@ -24,5 +24,5 @@
              alt="{{ branding.brand_logo_alt|default:branding.name }}">
     {% elif branding.name or branding.version %}
         {{ branding.name }} {{ branding.version }}
-    {% else %}Dashboard{% endif %}
+    {% else %}Overview{% endif %}
 </a>

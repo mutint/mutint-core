@@ -1,13 +1,13 @@
-{% comment %} The body of the Storage panel on the Overview -- the page draws the heading.
-   Registered through panel_registry from mutint_experiment.apps; the context comes from
-   storage_views.storage_panel_context. Sizes are stored rows, measured on this render if
-   they were stale; see mutint_common/storage_registry.py. {% endcomment %}
+{% comment %} An experiment's stored data on its Edit page, which draws the heading. The
+   context is storage_views.storage_context; sizes are stored rows, measured on this render if
+   they were stale -- see mutint_common/storage_registry.py. No gate here: the page refuses
+   anybody who cannot edit the experiment, a locked one included. {% endcomment %}
 <table class="table" id="storage-table" style="width: auto; min-width: 40%;">
     <thead>
     <tr>
-        <th>Stored data</th>
+        <th>Kind</th>
         <th style="text-align: right;">Size</th>
-        {% if storage_can_edit %}<th></th>{% endif %}
+        <th></th>
     </tr>
     </thead>
     <tbody>
@@ -15,7 +15,6 @@
     <tr data-kind="{{ row.key }}">
         <td title="{{ row.description }}">{{ row.label|italicize }}</td>
         <td style="text-align: right;" title="{{ row.bytes }} bytes">{{ row.bytes|filesizeformat }}</td>
-        {% if storage_can_edit %}
         <td>
             {% if row.clearable %}
             <button type="button" class="btn btn-danger btn-xs storage-clear"
@@ -26,13 +25,12 @@
             <small style="color: #666;">measured only</small>
             {% endif %}
         </td>
-        {% endif %}
     </tr>
     {% endfor %}
     <tr>
         <td><b>Total</b></td>
         <td style="text-align: right;" title="{{ storage_total }} bytes"><b>{{ storage_total|filesizeformat }}</b></td>
-        {% if storage_can_edit %}<td></td>{% endif %}
+        <td></td>
     </tr>
     </tbody>
 </table>
@@ -47,7 +45,6 @@
     are the data. Clearing removes files only; the samples and their mutations stay.
 </small>
 <div id="storage-error" style="color: #a00; margin-top: 0.5em;"></div>
-{% if storage_can_edit %}
 <script type="text/javascript">
 (function () {
     "use strict";
@@ -64,8 +61,6 @@
                     window.mutintPost("/experiment/" + experimentId + "/storage/clear/",
                                       {kind: kind})
                         .then(function () {
-                            // The browser links and the sample menu change with the flags,
-                            // so the whole page is re-rendered rather than one cell.
                             window.location.reload();
                         })
                         .catch(function (err) {
@@ -77,4 +72,3 @@
     });
 })();
 </script>
-{% endif %}

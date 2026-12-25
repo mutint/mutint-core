@@ -324,7 +324,7 @@ def install_annotation(experiment, gff3_text, sequences, actor="", allow_rename=
     lock; this takes none** -- a request already holds it through `finalize_upload`, and a
     task takes it through `import_lock.hold_waiting`.
     """
-    from mutint_import import gd_import
+    from mutint_import import gd_import, organism
     from mutint_sample.models import ReferenceSequences
 
     before = (ReferenceSequences.objects.filter(experiment=experiment)
@@ -332,6 +332,7 @@ def install_annotation(experiment, gff3_text, sequences, actor="", allow_rename=
     reference, created = reference_store.establish_or_check(
         experiment, gff3_text, sequences, update_annotation=True,
         allow_rename=allow_rename, actor=actor)
+    organism.fill(experiment)
     if created or reference.gff3_sha256 == before:
         return reference, created
 

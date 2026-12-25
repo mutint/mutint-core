@@ -21,7 +21,11 @@
  *   hatchWords   what the hatching means, in the tooltips and a file's legend.
  *   legend       draws the legend in, under the axis. A downloaded file wants it; on a page
  *                the legend is HTML boxes above the drawing.
+ *   plotWidth    the width of the plot itself, in pixels (520).
  *   fontFamily   named on the root, so the node on the page is also the file a reader saves.
+ *
+ * An element with `data-count-bar="<id of a json_script>"` is drawn by this file on its own,
+ * as wide as it is: that is `count_bar.html`, one bar in percent.
  *
  * `serialize(svg)` is that file's bytes, and `download(text, name, type)` saves them.
  */
@@ -31,7 +35,7 @@
     var NS = "http://www.w3.org/2000/svg";
     var FONT = 13, SMALL = 12;
     var ROW = 28, WIDE_H = 18, NARROW_H = 10;
-    var PLOT_W = 520;
+    var DEFAULT_PLOT_W = 520;
     var STROKE = "#222", GRID = "#e3e3e3";
     var SWATCH = 14;
     var FONT_FAMILY = "Helvetica, Arial, sans-serif";
@@ -87,6 +91,7 @@
 
     function draw(bars, payload, options) {
         options = options || {};
+        var PLOT_W = options.plotWidth || DEFAULT_PLOT_W;
         var percent = options.axis === "percent";
         var hatchWords = options.hatchWords || DEFAULT_HATCH_WORDS;
         var categories = payload.bar_categories || [];
@@ -260,4 +265,29 @@
 
     window.mutintCountBars = { draw: draw, serialize: serialize, download: download,
                                FILE_FONT_FAMILY: FILE_FONT_FAMILY };
+
+    function mount(node) {
+        var data = JSON.parse(document.getElementById(node.getAttribute("data-count-bar")).textContent);
+        var drawn = 0;
+        function render() {
+            var room = node.clientWidth;
+            if (!room || room === drawn) { return; }
+            drawn = room;
+            // What the drawing needs beside the plot: its left margin and the N column.
+            var beside = 22 + 24 + Math.max(textWidth(String(data.bars[0].n)), textWidth("N", FONT + 1, "italic"));
+            node.textContent = "";
+            node.appendChild(draw(data.bars, data, { axis: "percent",
+                plotWidth: Math.max(200, Math.min(1000, Math.floor(room - beside - 2))) }));
+        }
+        render();
+        window.addEventListener("resize", render);
+    }
+    function mountAll() {
+        Array.prototype.forEach.call(document.querySelectorAll("[data-count-bar]"), mount);
+    }
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", mountAll);
+    } else {
+        mountAll();
+    }
 }());

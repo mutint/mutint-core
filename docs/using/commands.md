@@ -42,6 +42,17 @@ its plugins ship.
 data it exists to demonstrate is genuinely computed rather than fixtured. Each dataset ships a
 README stating the expected answer.
 
+### Organisms
+
+```bash
+./mutint organisms            # each experiment's organism
+./mutint organisms --fill     # name the blanks from stored data, and look up missing ranks
+```
+
+The Overview groups experiments by organism. An import names it when the reference says what it
+is; otherwise type it on **Edit experiment**. `--fill` never replaces a name, and sends only the
+organism's name to NCBI Taxonomy.
+
 ## Background work and housekeeping
 
 ```bash
@@ -55,7 +66,7 @@ README stating the expected answer.
 ## Derived data
 
 Most pages compute what they show when you look at it. What is still stored and rebuilt when
-the mutations change is the dashboard's installation-wide totals and whatever the installed
+the mutations change is the Overview's installation-wide totals and whatever the installed
 plugins register.
 
 ```bash

@@ -29,7 +29,7 @@ from mutint_experiment.permissions import (
     accessible_projects, can_edit_experiment, can_view_project,
 )
 from mutint_experiment.roles import ROLE_WRITE
-from mutint_import import (accessions, import_lock, ncbi_fetch, reference_export,
+from mutint_import import (accessions, import_lock, ncbi_fetch, organism, reference_export,
                            reference_roles, reference_topology)
 from mutint_sample import ncbi
 from mutint_sample.breseq_report import build_rows, is_mixed
@@ -158,6 +158,7 @@ def ncbi_match(request):
             if seq_ids:
                 result["assemblies"].append({"accession": plan.assembly["accession"],
                                              "seq_ids": seq_ids})
+    organism.fill(experiment, user=request.user)
     result["message"] = _match_message(result)
     return JsonResponse(result)
 

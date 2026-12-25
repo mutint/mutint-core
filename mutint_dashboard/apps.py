@@ -29,7 +29,7 @@ class DashboardConfig(AppConfig):
         from mutint_common.nav_registry import MAIN_SECTION, register_nav_item
 
         if getattr(settings, "MUTINT_BRANDING", {}).get("url"):
-            register_nav_item('Dashboard', url='/dashboard', section=MAIN_SECTION)
+            register_nav_item('Overview', url='/dashboard', section=MAIN_SECTION)
 
         # Site-scoped and last: both count rows across every experiment, so they are only
         # right once each experiment's own derived data is. Registered separately rather than
@@ -38,14 +38,14 @@ class DashboardConfig(AppConfig):
         # provably nothing about a mutation count, and `rebuild_after_structural_change` has
         # always refused to pay for the second. `only=` is how that refusal is now expressed.
         register_rebuilder('sample_counts', rebuild_sample_counts, scope=SITE_SCOPE,
-                           label='Dashboard sample counts', priority=PRIORITY_AGGREGATE)
+                           label='Overview sample counts', priority=PRIORITY_AGGREGATE)
         # This declared `inputs={INPUT_MUTATIONS}` so that a filter edit -- which marked every
         # experiment's derived data at once -- would not mark the most expensive rebuild there
         # is. Nothing can edit a filter for anybody but themselves now, so there is no such
         # edit and no vocabulary left to say it with. The dashboard still applies no filter, for
         # the reason `_live_call_rows` gives.
         register_rebuilder('mutation_counts', rebuild_mutation_counts, scope=SITE_SCOPE,
-                           label='Dashboard mutation counts', priority=PRIORITY_AGGREGATE)
+                           label='Overview mutation counts', priority=PRIORITY_AGGREGATE)
         # Bytes in the store nothing owns. Named by the storage registry's constant rather
         # than spelled here, because `request_remeasure` marks it from core and from every
         # plugin that moves files, and two spellings would mean one of them marks nothing.
