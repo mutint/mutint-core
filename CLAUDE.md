@@ -1115,7 +1115,7 @@ design. Mutation primary keys are stored as bare integers, with no foreign key a
 prunes them, in mutint-phylogeny's `branch_mutations` JSON -- whose
 docstring says *"ids do not move"*, and which is not on the
 rebuild hook -- and in every exported CSV's "Mut ID" column. Deleting a Mutation and letting a
-re-import recreate it through `gd_import`'s seven-field `get_or_create` would mint a new pk for
+re-import recreate it would mint a new pk for
 the same biological mutation and quietly invalidate all of it. Removing only the sample's
 call changes nothing any stored id means.
 
@@ -1139,7 +1139,7 @@ snapshot** of the row (`call`) and of its mutation's identity (`mutation_identit
 - **`mutation_identity` exists because the Mutation row may not outlive the log.**
   `mutint_import.experiments._delete_all_orphaned_mutations` hard-deletes any Mutation with
   no MutationCall, and runs after an experiment delete -- so removing a mutation's last
-  call makes it eligible for a sweep triggered by something else entirely. The snapshot is the exact `get_or_create` key plus `supplemental_data` and
+  call makes it eligible for a sweep triggered by something else entirely. The snapshot is the allele key, the columns, `supplemental_data` and
   `annotation`,
   which is enough to put it back indistinguishable from an imported row. `mutint_import` needed
   no edit for this, and `test_restore.SweptMutationTestCase` is what pins it.
@@ -1311,8 +1311,8 @@ cannot name a gene inside it. A reader typing `thrA,thrB` without the space meet
 thing, since `_gene_tuple` parses with the same function.
 
 `GENE_LIST_SPLIT` (`,\s*`) accepts both. **The writer is deliberately not corrected**, and
-that is the load-bearing part: `gene` is one of the seven fields
-`Mutation.objects.get_or_create` keys on, so re-joining a range's names with `", "` would
+that is the load-bearing part: `gene` is one of the fields an experiment
+without allele keys matches on, so re-joining a range's names with `", "` would
 change the stored string for every range mutation and fork all of them on the next import. The
 column holds two spellings and the reader takes both.
 
@@ -1467,6 +1467,56 @@ elements into the genome browser, which would fight a click meaning "select", an
 handed rows that have been through `filter_mutation_calls` while this page must show what is
 stored.
 
+### One allele is one row, wherever a caller put it
+
+An indel in a repeat can be written at several positions that give the same genome. breseq
+shifts it right in consensus mode, older versions did not in polymorphism mode, and VCF shifts
+it left, so matching on the position written stores one deletion as two mutations: ancestor
+subtraction misses it, and Compare, Counts and the tree count it twice.
+
+**`mutint_import/allele.py` gives every record one placement and one key**, from the record and
+the reference alone, and `mutint_import/identity.py` finds the row holding a key. The importer
+and the editor both go through them, so a typed indel lands on the row an imported one has.
+
+- **SNP, SUB, INS and DEL are compared as sequence**: shared bases are trimmed and a pure
+  insertion or deletion is rolled to its **rightmost** equivalent position. A SUB that changes
+  less than it spells is reduced to what it changes. MOB, AMP, INV, CON and INT assert a
+  mechanism and are keyed by their own fields, so none ever merges with an INS.
+- **The reference alone decides.** breseq backs an indel off from the sample's next mutation;
+  copying that would make the key depend on what else the sample holds.
+- **`within`, `no_normalize`, `mediated` and `between` pin a record**, and `within` is in the key.
+- **`no_normalize=1` is how a person keeps two alike indels apart**, to say one deletion happened
+  twice on a tree: write them at two positions and mark the one that is off the standard
+  position. The Curate form offers it on INS, DEL and SUB, and leaves it off. The mark is
+  deliberately not in the key: LTEE files mark one deletion in one sample of a population and
+  not in the others, at one position, and that is one mutation. A file with no mark says
+  nothing, so its indels are placed and `gd_import._placement_notes` names in the import report
+  each one that joined a row written elsewhere.
+- **An insertion written as several lines** (`insert_position` 1, 2, 3) stays together: 2 and up
+  are in the key, and `place_all` pins the first when the file has the rest. Current breseq links
+  the columns and writes one INS; older files, and a run whose columns were not all accepted,
+  still have pieces.
+- Nothing rolls across the origin of a circular contig.
+
+**The `Mutation` is the placed allele and the `MutationCall` keeps what its caller wrote.** The
+`.gd` export writes the call's own record, and the pileup opens at the call's own position,
+where the reads show the gap. A call from a VCF keeps its VCF line for that, and its record is
+placed like the `Mutation`'s: the record is our conversion, so its `.gd` says what breseq would.
+A call that moves to another mutation or is copied drops that
+record and exports the mutation's. `reference_rename` rewrites both, and recomputes the key of a
+CON or INT, the only ones that name a contig.
+
+**A sample can hold two calls of one mutation**, when one file wrote it at two positions. The
+export numbers the second line past every pk, since gdtools refuses a repeated id, and per-sample
+counts are of distinct mutations.
+
+**An experiment matches by key or by columns, never both.** `identity.references_for_keys` asks
+for a readable reference and no observed mutation without a key. One loaded before keys existed
+therefore keeps matching on the six columns until it is emptied and imported again, and so does
+one with no reference. This is why every record gets *some* key and why
+`history.keyed_identity` gives one to a logged identity that has none before restoring it: a
+single unkeyed mutation turns keys off for its experiment.
+
 ### Editing a mutation, in every sample or in some of them
 
 `/curate/edit?mutation_id=<pk>` opens the Add form prefilled from the mutation's
@@ -1502,7 +1552,7 @@ are stored as bare integers, with no foreign key, in mutint-phylogeny's `branch_
 every exported CSV, and nothing refreshes them.
 
 **The last three paths are one call, and it is the one that was already there.**
-`history.mutation_for_identity` `get_or_create`s on the six `MUTATION_KEY_FIELDS` -- which *is*
+`history.mutation_for_identity` looks a mutation up the way the importer does -- which *is*
 "the existing row if these values name one, a new row otherwise", asked once rather than
 branched on -- and `apply_edits(removals=..., additions=...)` moves the calls.
 `_resolve_mutation` uses the same function to put a swept mutation back, so there is one
@@ -1511,7 +1561,7 @@ definition of how a `Mutation` is minted from an identity.
 **A restore across a subset change reuses the original row**, which is the opposite of what a
 restore across a whole-set change does and is not arranged -- it falls out. The row never moved,
 so `_resolve_mutation` finds it still holding the old identity and hands the call straight
-back to the same primary key. On the whole-set path the row *has* moved, so `get_or_create` from
+back to the same primary key. On the whole-set path the row *has* moved, so the lookup from
 the logged identity finds nothing and mints one; see below.
 
 **A merge is allowed and is not announced as one.** What the result names is the *samples*: a chosen sample that already carries the target gets the removal
@@ -1532,8 +1582,8 @@ on, and only when that row was minted by this request -- one that was already th
 it has.
 
 **The calls are logged as removed and re-added, and that is not bookkeeping.** The
-edit log is keyed on `(sample_id, mutation_key, source)` and `mutation_key` is derived from
-the six `MUTATION_KEY_FIELDS`. Move a Mutation without saying so and `live_state` starts
+edit log is keyed on `(sample_id, mutation_key, source)` and `mutation_key` is the allele key, or
+the six `MUTATION_KEY_FIELDS` without one. Move a Mutation without saying so and `live_state` starts
 computing a different key than every earlier entry recorded, with no edit set for
 `state_after` to undo -- so "restore to before the edit" would silently leave the edit in
 place. `KIND_EDIT` labels the *edit set*; its rows stay `OP_ADD` and `OP_REMOVE`, so
@@ -1554,7 +1604,7 @@ and `state_after` would read the edit as having changed nothing.
 
 Two refusals, before anything is written:
 
-- **A change that changes nothing.** Checked on the six key fields *and* the stored record, because the
+- **A change that changes nothing.** Checked on the key *and* the stored record, because the
   record can move without the identity -- a MOB's `strand`, say -- and that is a real change to
   what `to_gd_line()` writes.
 - **A sample that does not carry the mutation.** `target_sample_ids` is scoped to the samples
@@ -1562,7 +1612,7 @@ Two refusals, before anything is written:
   not reach past what the page offered, and there is nothing to change in a sample that does not
   have it. An **absent or empty** list means every carrying sample.
 
-Two rows sharing the six-field `get_or_create` key is still a state `gd_import` cannot produce,
+Two rows sharing a key is still a state `gd_import` cannot produce,
 and this still cannot reach it: `mutation_for_identity` joins the existing row rather than
 minting a second.
 
@@ -1571,7 +1621,7 @@ still exists. That is a consequence of reusing the row: a restore to before an e
 holding the old identity and a row that has since become something else, and handing the calls
 back by pk would restore them onto the *edited* mutation while reporting success.
 
-So **a restore to before a whole-set edit mints a new Mutation row** -- `get_or_create` from the
+So **a restore to before a whole-set edit mints a new Mutation row** -- the lookup from the
 logged identity finds nothing matching and creates it, leaving the edited row with no
 calls, as a swept mutation would be. It is the one place an edit does not preserve the
 pk, and making it do so would mean `state_after` replaying mutation-level state, which nothing
@@ -1684,8 +1734,8 @@ it flattens the notation and an exported line says `frequency=0.839314286`. The 
 verbatim in content, not in bytes.
 
 The sharp edge that comes with those wrappers: **`str()` on one returns the source text**, and
-`synthesize_sequence_change` formats parsed values into `sequence_change`, which is one of the
-seven fields `Mutation.objects.get_or_create` keys on. Left alone, `size=42` and `size=0042`
+`synthesize_sequence_change` formats parsed values into `sequence_change`, which an
+experiment without allele keys matches on. Left alone, `size=42` and `size=0042`
 would have become two rows for one mutation. `gd_import._plain` coerces numerics first, and a
 test imports the same mutation spelled both ways and asserts one row.
 
@@ -1724,7 +1774,7 @@ type, where breseq may refuse it.
 **An AMP's and a MOB's optional keys are in the record and not in `sequence_change`**, so rows
 already stored keep their identity. Two consequences. One row holds one set of them, so an add
 or a partial edit that would land on a row with a different set is refused
-(`_refuse_other_details`) rather than quietly answered by `get_or_create`. And a change to
+(`_refuse_other_details`) rather than quietly answered by the lookup. And a change to
 those alone moves no key, so `plan_restore` compares records as well as counting calls.
 
 **A call that moves keeps its links and drops the rest of its `supplemental_data`**
@@ -1765,7 +1815,7 @@ a hand-entered mutation has to be indistinguishable from an imported one. Three 
 that:
 
 - `sequence_change` comes from `gd_import.synthesize_sequence_change`, which stopped being
-  private for this. It is one of the seven fields `Mutation.objects.get_or_create` keys on, so
+  private for this. An experiment without allele keys matches on it, so
   a second rule for it would fork the mutation the next time the same call was imported.
 - the record carries **no `id`** — `to_gd_line()` falls back to the row's own pk, and a record
   built before its row exists has no id to give — and **no `frequency`**, which is
@@ -1780,8 +1830,8 @@ existed", which is a different thing.
 
 **A trap this shook out, left alone deliberately.** `get_annotated_gene_list(None)` stringifies
 its argument, so `gd_import` has always written the literal string `"None"` into `Mutation.gene`
-for a mutation with no annotation. This path reproduces it, because `gene` is part of the
-get_or_create key and writing `""` here would fork every unannotated mutation on re-import.
+for a mutation with no annotation. This path reproduces it, because `gene` is matched on
+where there is no allele key and writing `""` here would fork every unannotated mutation on re-import.
 Fixing it means changing both paths at once plus a data migration, and is its own change.
 
 ### There is one filter, and it belongs to the reader
@@ -4210,8 +4260,9 @@ All apps use the `mutint_*` namespace. Key apps:
   import and a web drop produce identical rows:
   - `gd_import.py` parses with the external `genomediff` package (`GenomeDiff.read`) and is
     the one place mutations are stored. Each record is kept verbatim in
-    `Mutation.supplemental_data["mutint_core"]["genome_diff"]` and round-tripped back out by
-    `Mutation.to_gd_line()` (`mutint_sample/models.py`) for `gdtools APPLY`. `to_gd_line`
+    `MutationCall.supplemental_data["mutint_core"]["genome_diff"]` and round-tripped back out by
+    `MutationCall.to_gd_line()` (`mutint_sample/models.py`) for `gdtools APPLY`; the shared
+    `Mutation` holds it placed -- see **One allele is one row**. `to_gd_line`
     splats every key of what it reads, which is why the column is namespaced by component:
     a plugin keeps its own import records beside core's without them landing in an emitted
     `.gd` -- see `Mutation.supplemental_data` for what belongs there and what does not.
@@ -4619,7 +4670,7 @@ is the point of serving it here rather than from the plugin.
 mutation still arrives as GenomeDiff, because **the records go to
 `gd_import._database_gd_mutations`, the same function the `.gd` path uses**. That is what makes
 "GenomeDiff is the anchor format" true rather than aspirational: `synthesize_sequence_change`,
-the seven-field `get_or_create`, the `"None"`-gene trap, annotation and `_coerce_frequency` are
+the lookup by allele key, the `"None"`-gene trap, annotation and `_coerce_frequency` are
 shared by construction. A site called by breseq and the same site called by GATK are one row
 because one function decides.
 
@@ -4639,16 +4690,20 @@ Five we diverge from, each with a test named for its reason:
 | `ACGT -> TGCA` | dropped with a warning | `SUB size=4` |
 | `ACGTAA -> TTT` | `DEL 203 3` | `SUB size=6 new_seq=TTT` |
 | `A -> TCGT` | `INS TCGT` | `SUB size=1 new_seq=TCGT` |
-| `AAA -> AA` | `DEL 102` | `DEL 100` -- left-aligned |
+| `AAA -> AA` | `DEL 102` | converted as `DEL 100`, then stored at the right end of the run |
 | `T -> G,A` | **fatal, whole file abandoned** | split per allele, genotype chooses |
 | REF disagreeing with the reference | imported silently | refused, naming the likely cause |
 
 **Trimming before classifying is the load-bearing part.** Common suffix, then common prefix,
 advancing the position -- `bcftools norm` semantics except the anchor base goes entirely,
 because GenomeDiff needs none. Suffix-before-prefix does two jobs: it keeps `AT -> AGT` an
-insertion rather than a substitution, and it **left-aligns** an indel in a homopolymer.
-`start_position` and `sequence_change` are both `get_or_create` fields, so getting either wrong
-forks one mutation into two rather than merely mislabeling it.
+insertion rather than a substitution, and it **left-aligns** an indel within the bases the line
+gives. `allele.place` then moves the record to the rightmost position in the reference, and `vcf_export._regenerate`
+writes a line with no stored original the way `bcftools norm` leaves it: trimmed, leftmost and
+anchored, on the base after where the first base of the contig goes. `no_normalize` does not hold
+it back: `INFO` carries `NO_NORMALIZE=<GenomeDiff position>`, which the importer reads to put the
+indel back there with its mark, so a split made by hand survives a VCF. A bare `NO_NORMALIZE`
+means the position the line gives, and one the indel cannot be at is reported and ignored.
 
 **Four classification rules, not five.** SNP, INS (REF empty), DEL (ALT empty), and SUB for
 everything else -- `SUB` replaces `size` reference bases with `new_seq` and **the two lengths
@@ -4682,7 +4737,7 @@ An INS becomes a MOB only when exactly one annotated repeat family -- read from
 family -- matches the inserted sequence end to end on one strand, and `duplication_size` is
 *measured* from the flanking sequence rather than assumed. Ambiguity is silence. A wrong MOB is
 worse than an honest INS: it asserts a mechanism the data may not support, and because it lands
-in the same `get_or_create` key it forks the row against every other import of the same call.
+in the same allele key it forks the row against every other import of the same call.
 
 **Both exports check `can_view_project`**, and each has a test that fails without the check.
 

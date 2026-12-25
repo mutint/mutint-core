@@ -9,8 +9,8 @@ The unit of change is an `mutint_sample.MutationCall` -- one sample's call of on
 mutation -- and **never an `mutint_sample.Mutation`**. That distinction is load-bearing. Mutation
 primary keys are stored as bare integers, with no foreign key and no pruning, in
 mutint-phylogeny's `branch_mutations` JSON and in every exported CSV's "Mut ID" column.
-Deleting a Mutation and letting a later re-import recreate it through `gd_import`'s
-seven-field `get_or_create` would mint a new pk for the same biological mutation and quietly
+Deleting a Mutation and letting a later re-import recreate it through `gd_import`
+would mint a new pk for the same biological mutation and quietly
 invalidate all of that. Removing only the sample's call of it changes nothing any
 stored id means.
 
@@ -106,8 +106,8 @@ class MutationEdit(models.Model):
     hard-deletes any Mutation with no MutationCall, and it runs after an experiment delete --
     so removing a mutation's last call makes it eligible for a sweep triggered by something
     else entirely. (Deleting a sample, `mutint_experiment.samples.delete_samples`, removes
-    the mutations only it observed, and cascades its own edit rows with it.) `mutation_identity` carries the exact
-    seven-field `get_or_create` tuple `gd_import` dedups on, plus `supplemental_data` and
+    the mutations only it observed, and cascades its own edit rows with it.) `mutation_identity` carries
+    what `gd_import` matches on -- the allele key and the columns -- plus `supplemental_data` and
     `annotation`,
     which is enough to put the row back indistinguishable from an imported one. It is also
     exactly what the copy path needs, so one helper serves both.

@@ -3,7 +3,7 @@
 **GenomeDiff is the anchor format.** A VCF import is not a second kind of mutation: it
 produces exactly the records the `.gd` path produces, hands them to the same
 `gd_import._database_gd_mutations`, and therefore lands on the same `Mutation` rows through
-the same seven-field `get_or_create`. A site called by breseq and the same site called by GATK
+the same lookup. A site called by breseq and the same site called by GATK
 must be one row, and the way to guarantee that is to have one place that decides what a
 mutation *is*.
 
@@ -93,12 +93,11 @@ def trim(position, ref, alt):
     is what it is. Trimming the *shared* end first is what keeps an insertion from being read
     as a replacement.
 
-    And it is what **left-aligns** an indel in a repeat. `AAA -> AA` at 100 is a deletion of
-    one A, and which A is unknowable; the convention is the leftmost. Suffix-first gives
-    `DEL 100`, prefix-first gives `DEL 102`. Both produce the same sequence and only one
-    agrees with every other tool, which matters because `start_position` is one of the seven
-    fields `Mutation.objects.get_or_create` keys on -- the same deletion reported by two
-    callers must not become two rows.
+    And it is what **left-aligns** an indel within the alleles the line gives. `AAA -> AA` at
+    100 is a deletion of one A, and which A is unknowable; VCF's convention is the leftmost, so
+    this answers `DEL 100`. That is the record the call keeps. The `Mutation` sits at the
+    *rightmost* equivalent position, breseq's convention, which takes the reference to find and
+    is `allele.place`'s job at import -- so the same deletion from two callers is one row.
 
     The result may be `("", "")` for a variant that says nothing (`REF == ALT`); the caller
     refuses those rather than storing a mutation that changes nothing, which is the same rule
@@ -411,6 +410,33 @@ def _check_alleles(ref, alt):
     if not _PLAIN_BASES.match(ref or "") or not _PLAIN_BASES.match(alt or ""):
         raise LineProblem("REF/ALT contain characters that are not plain bases: %s -> %s"
                           % (ref, alt))
+
+
+#: The INFO key for a mutation a person keeps where it is, GenomeDiff's `no_normalize=1`. A
+#: VCF line puts an indel at its leftmost position and a mark alone would lose where it was
+#: kept, so the value is that position, one per ALT.
+KEPT_AT = "NO_NORMALIZE"
+KEPT_AT_HEADER = (
+    '##INFO=<ID=%s,Number=A,Type=Integer,Description="GenomeDiff position this mutation is '
+    'kept at, separate from the same change written elsewhere (no_normalize=1)">' % KEPT_AT)
+
+
+def kept_at(line, allele_index):
+    """The `NO_NORMALIZE` value for one ALT: a position, True for a bare flag, or None.
+
+    A bare flag is what somebody marking a file by hand would write, and means the position
+    the line gives. Raises `LineProblem` for a value that is no position.
+    """
+    value = line.info_map().get(KEPT_AT)
+    if value is None or value is True:
+        return value
+    value = _nth(value, allele_index - 1)
+    if value in (None, "", MISSING):
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        raise LineProblem("%s=%s is not a position" % (KEPT_AT, value))
 
 
 def frequency_for(line, sample_name, allele_index):

@@ -21,8 +21,8 @@ def get_annotated_gene_list(breseq_mutation_gene_annotation, breseq_gene_product
     comma with or without a space, because `annotate.annotator` joins the names with a bare
     comma. Producing keeps `GENE_RANGE_ANNOTATION_DELIMITER`, which on that same string yields
     one element and so returns it unchanged -- and it has to stay that way: the caller joins
-    this list into `Mutation.gene`, which is one of the seven fields
-    `Mutation.objects.get_or_create` keys on, so a tidier split here would rewrite the stored
+    this list into `Mutation.gene`, which is one of the fields an
+    experiment without allele keys matches on, so a tidier split here would rewrite the stored
     string for every range mutation and fork all of them on the next import. Only the rows over
     the limit change, and `mutint_sample.0012` moves the ones already stored.
     """

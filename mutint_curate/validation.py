@@ -73,6 +73,8 @@ FIELD_HELP = {
     "strand": "Orientation of the inserted element: 1 or -1.",
     "duplication_size": "Bases duplicated at the insertion site. May be 0 or negative.",
     "region": "Where the replacement sequence comes from, as seq_id:start-end.",
+    "no_normalize": "In a repeat, one indel can be written at several positions. Keep the "
+                    "position to record it as a separate event from the same indel elsewhere.",
 }
 
 #: The `key=value` fields the form offers beside a type's positional ones, any of which may be
@@ -83,6 +85,9 @@ OPTIONAL_FIELDS = {
     "MOB": ("ins_start", "ins_end", "del_start", "del_end", "mob_region"),
     "CON": ("strand",),
     "INT": ("strand", "mediated", "mediated_strand", "mob_region", "delete"),
+    "SUB": ("no_normalize",),
+    "INS": ("no_normalize",),
+    "DEL": ("no_normalize",),
 }
 
 _DONOR_HELP = {
@@ -119,7 +124,7 @@ TYPE_FIELD_HELP = {
 
 #: Fields whose value is an integer.
 INTEGER_FIELDS = ("position", "size", "new_copy_number", "duplication_size", "strand",
-                  "mediated_strand", "delete", "del_start", "del_end")
+                  "mediated_strand", "delete", "del_start", "del_end", "no_normalize")
 
 #: Fields holding bases.
 SEQUENCE_FIELDS = ("new_seq", "ins_start", "ins_end")
@@ -281,12 +286,15 @@ def _shape(raw, mutation_type, errors):
 
 def _shape_optional(attributes, mutation_type, errors):
     """The rules between a type's optional keys, which breseq's reader refuses a file for breaking."""
-    if "delete" in attributes:
-        if attributes["delete"] not in (0, 1):
-            errors["delete"] = "Must be 1 or 0."
-        elif attributes["delete"] == 0:
-            # breseq reads 0 as the key's absence, so there is one spelling to store.
-            del attributes["delete"]
+    for flag in ("delete", "no_normalize"):
+        if flag not in attributes:
+            continue
+        if attributes[flag] not in (0, 1):
+            errors[flag] = "Must be 1 or 0."
+        elif attributes[flag] == 0:
+            # Stored as the key's absence. breseq reads `delete=0` that way, and any
+            # `no_normalize` at all, a 0 included, as set.
+            del attributes[flag]
     if "mediated" in attributes and "mediated_strand" not in attributes:
         errors.setdefault("mediated_strand", "Required with a mobile element.")
     if "mediated" not in attributes and mutation_type != "MOB":

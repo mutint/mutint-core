@@ -180,8 +180,8 @@ GENE_RANGE_ANNOTATION_DELIMITER = ", "
 # gene name 23,003 characters long: no expander in the Gene column, no ecocyc links, and a
 # reader's ignored-gene list that could never match any of the names in it.
 #
-# **The writer is not the thing to fix.** `gene` is one of the seven fields
-# `Mutation.objects.get_or_create` keys on, so re-joining that list with ", " would change the
+# **The writer is not the thing to fix.** `gene` is one of the fields an
+# experiment without allele keys matches on, so re-joining that list with ", " would change the
 # stored string for exactly these mutations and fork every one of them on the next import. The
 # stored data is inconsistent, and a reader that accepts both spellings is the honest response
 # to that -- not a rewrite of what 41,671 rows already say.

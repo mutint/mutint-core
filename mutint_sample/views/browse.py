@@ -24,6 +24,7 @@ from django.utils.http import urlencode
 from mutint_common.util import get_user_context
 from mutint_experiment.permissions import can_view_project
 from mutint_sample.breseq_report import build_rows, is_mixed
+from mutint_import.annotate.annotator import mutation_interval
 from mutint_sample.locus import LOCUS_BUFFER_BASES, format_locus, mutation_extent, parse_locus
 from mutint_sample.tracks import MUTATION_TRACK_ID, database_tracks
 from mutint_sample.models import (ReferenceSequences, Mutation, MutationCall,
@@ -154,7 +155,7 @@ def browse_mutation(request):
         rows = []
     else:
         contig = mutation.seq_id
-        locus = _locus(mutation)
+        locus = _locus(mutation, call)
         title = "%s %s:%s" % (experiment.name, mutation.seq_id, mutation.start_position)
         # The mutation is described by breseq's own table rather than by a sentence of this
         # page's own, so the row reads exactly as it does on the Samples page. One row, and
@@ -263,7 +264,7 @@ def _may_view(user, experiment):
     return can_view_project(user, project)
 
 
-def _locus(mutation):
+def _locus(mutation, call=None):
     """`contig:start-end` spanning the whole mutation plus a buffer either side.
 
     Bounded by the mutation's own extent rather than by its start position, so a 50 kb
@@ -275,6 +276,10 @@ def _locus(mutation):
     header, the same rule samtools uses.
     """
     start, end = mutation_extent(mutation)
+    # Where this call's own caller placed it, which is where its reads show the gap: an indel
+    # in a repeat is stored at one position whatever each caller wrote.
+    if call is not None and call.genome_diff.get("position"):
+        start, end = mutation_interval(call.genome_diff)
     return "%s:%d-%d" % (mutation.seq_id,
                          max(1, start - LOCUS_BUFFER_BASES),
                          end + LOCUS_BUFFER_BASES)

@@ -5,8 +5,8 @@
 worth testing without a database.
 
 **Nothing here writes a Mutation.** The records go to `gd_import._database_gd_mutations`, which
-is the single place mutations are stored -- so `synthesize_sequence_change`, the seven-field
-`get_or_create`, the `"None"`-gene trap, annotation against the experiment's reference and
+is the single place mutations are stored -- so `synthesize_sequence_change`, the lookup
+by allele key, the `"None"`-gene trap, annotation against the experiment's reference and
 `_coerce_frequency` are all shared with the `.gd` path by construction rather than by care.
 That is what makes "GenomeDiff is the anchor format" true rather than aspirational: a site
 called by breseq and the same site called by GATK land on one row because one function decides.
@@ -18,7 +18,7 @@ import logging
 
 from django.conf import settings
 
-from mutint_import import vcf
+from mutint_import import allele, vcf
 from mutint_import.annotation import reference_sequences_for
 from mutint_sample import inputs
 
@@ -86,6 +86,11 @@ def convert(document, sample_name, experiment=None, filename=""):
                 problems.append(_describe(line, problem))
                 continue
 
+            try:
+                record = _keep_in_place(record, line, variant, loaded)
+            except vcf.LineProblem as problem:
+                # Imported all the same, at the standard position.
+                problems.append(_describe(line, problem))
             record = _infer_mob(record, variant, loaded)
             frequency = vcf.frequency_for(line, column, variant.allele_index)
             if frequency is not None:
@@ -95,6 +100,22 @@ def convert(document, sample_name, experiment=None, filename=""):
             lines.append(line)
 
     return VcfSample(sample_name, records, lines, problems)
+
+
+def _keep_in_place(record, line, variant, loaded):
+    """The record as the line's `NO_NORMALIZE` asks: marked, and back at the position it names."""
+    position = vcf.kept_at(line, variant.allele_index)
+    if position is None:
+        return record
+    if position is not True and record["type"] in ("INS", "DEL"):
+        contig = loaded.sequences.get(record["seq_id"]) if loaded is not None else None
+        moved = allele.written_at(record, contig.sequence, position) if contig else None
+        if moved is None:
+            raise vcf.LineProblem(
+                "%s=%d is not a position this indel can be written at, so it was imported at "
+                "the standard one" % (vcf.KEPT_AT, position))
+        record = moved
+    return dict(record, no_normalize=1)
 
 
 def _describe(line, problem):
@@ -151,7 +172,7 @@ def _infer_mob(record, variant, loaded):
 
     Off by default (`MUTINT_VCF_INFER_MOB`), and the default is the honest one: **a wrong MOB
     is worse than an honest INS.** It asserts a mechanism the data may not support, and it
-    lands in the same `get_or_create` key as everything else, so a mistake here does not merely
+    lands in the same allele key as everything else, so a mistake here does not merely
     mislabel a row -- it forks one mutation into two against every other import of the same
     call.
 
@@ -359,6 +380,10 @@ class _AsGenomeDiff:
     A shim rather than a real `GenomeDiff`, because building one would mean serializing our
     records to text and parsing them straight back to prove nothing.
     """
+
+    #: What the caller wrote is the VCF line, which `_attach_lines` keeps. These records are
+    #: our conversion of it, so each call stores one placed as breseq would place it.
+    records_are_converted = True
 
     def __init__(self, records, metadata=None):
         from genomediff.records import Record

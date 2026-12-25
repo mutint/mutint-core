@@ -39,7 +39,8 @@ from mutint_curate.models import (
     MutationEdit, MutationEditSet,
 )
 from mutint_import.annotate.annotator import ANNOTATION_KEYS
-from mutint_import.gd_import import LINK_KEYS, LINKS_RECORD, repoint_links
+from mutint_import import identity as mutation_rows
+from mutint_import.gd_import import LINK_KEYS, LINKS_RECORD, repoint_links, synthesize_sequence_change
 from mutint_sample.models import Mutation, MutationCall
 from mutint_experiment import paths
 
@@ -62,13 +63,10 @@ CALL_FIELDS = (
 #: bookkeeping, one sample's frequency, and the links a call holds for itself.
 RECORD_BOOKKEEPING = ("type", "id", "parent_ids", "frequency") + LINK_KEYS
 
-#: The fields `gd_import._database_gd_mutations` passes to `Mutation.objects.get_or_create`.
-#: Together with the experiment they are a mutation's identity, and they are what lets a
-#: swept Mutation row be recreated as the same mutation rather than as a new one.
-MUTATION_KEY_FIELDS = (
-    "start_position", "seq_id", "mutation_type", "feature_length",
-    "sequence_change", "gene",
-)
+#: A mutation's identity where it has no `allele_key`, and columns to put back either way.
+#: Together with the experiment they are what lets a swept Mutation row be recreated as the
+#: same mutation rather than as a new one.
+MUTATION_KEY_FIELDS = mutation_rows.COLUMN_FIELDS
 
 #: The join from a MutationCall up to its experiment. Spelled once here; it is the same
 #: traversal `mutint_sample.util` and `mutint_filter.util` use.
@@ -136,12 +134,13 @@ def record_details(genome_diff):
 def mutation_identity(mutation):
     """Enough of a Mutation to recreate it as *the same* mutation.
 
-    The `get_or_create` key plus the columns that carry everything renderable.
+    The allele key and the columns matched on without one, plus the columns that carry everything renderable.
     `supplemental_data` holds the record `to_gd_line()` round-trips for `gdtools APPLY` and `annotation` is what the
     breseq-style tables render from, so a mutation recreated without them would come back
     displayable-but-degraded rather than identical.
     """
     identity = {field: getattr(mutation, field) for field in MUTATION_KEY_FIELDS}
+    identity["allele_key"] = mutation.allele_key
     # The whole container, not core's record alone. A plugin's import record has to come
     # back with the row -- `_delete_all_orphaned_mutations` hard-deletes a mutation whose
     # last call goes, and a restore mints a fresh row from this blob. Carrying only what core
@@ -170,10 +169,12 @@ def mutation_key(mutation):
     """A mutation's stable identity, as a hashable tuple.
 
     Deliberately not the primary key. `_delete_all_orphaned_mutations` can sweep a Mutation
-    whose last call this app removed, and a later restore recreates it through
-    `get_or_create` -- with a *new* pk for the same biological mutation. Keying the state map
+    whose last call this app removed, and a later restore recreates it
+    with a *new* pk for the same biological mutation. Keying the state map
     on pk would make that restore look like a different mutation entirely.
     """
+    if mutation.allele_key:
+        return (mutation.seq_id, mutation.allele_key)
     return tuple(getattr(mutation, field) for field in MUTATION_KEY_FIELDS)
 
 
@@ -183,7 +184,43 @@ def key_from_identity(identity):
     JSON round-tripping turns tuples into lists and leaves everything else alone, so this
     rebuilds the tuple explicitly rather than trusting whatever came back.
     """
+    if identity.get("allele_key"):
+        return (identity.get("seq_id"), identity["allele_key"])
     return tuple(identity.get(field) for field in MUTATION_KEY_FIELDS)
+
+
+def keyed_identity(experiment, identity):
+    """A logged identity, given the allele key it would have if it were written now.
+
+    An experiment that was emptied and imported again matches by key, while its log still
+    holds identities from before. Left alone they would match no row, and restoring one would
+    put an unkeyed mutation back -- which turns keys off for the whole experiment.
+    """
+    if identity.get("allele_key"):
+        return identity
+    kind = identity.get("mutation_type")
+    record = genome_diff_from(identity)
+    if not record:
+        record = {"type": kind, "seq_id": identity.get("seq_id"),
+                  "position": identity.get("start_position"),
+                  "size": identity.get("feature_length"),
+                  "new_seq": identity.get("sequence_change")}
+        if kind not in ("SNP", "INS", "SUB"):
+            record["change"] = record.pop("new_seq")
+    placed, key = mutation_rows.place(experiment, record)
+    if key is None:
+        return identity
+    updated = dict(identity, allele_key=key)
+    if genome_diff_from(identity):
+        updated.update(
+            start_position=placed.get("position"), mutation_type=placed["type"],
+            feature_length=placed.get("size"),
+            sequence_change=synthesize_sequence_change(placed)[:200])
+        container = dict(identity["supplemental_data"])
+        container[Mutation.COMPONENT] = dict(container[Mutation.COMPONENT],
+                                             **{Mutation.GENOME_DIFF: placed})
+        updated["supplemental_data"] = container
+    return updated
 
 
 def _entry(sample_id, identity, snapshot, mutation=None, call=None,
@@ -210,7 +247,7 @@ def _entry_key(entry):
 def mutation_for_identity(experiment, identity):
     """The experiment's row holding `identity`, minted if it has none. `(row, created)`.
 
-    `get_or_create` on exactly the fields `gd_import` keys on, so a row minted here is the row
+    The same lookup `gd_import` makes, so a row minted here is the row
     a re-import would have produced -- and a later import finds it rather than adding a second.
     That single behavior is what both callers want and why it is one function: `_resolve_mutation`
     puts a swept mutation back, and `mutation_edit_apply` moves calls onto the row that
@@ -221,16 +258,14 @@ def mutation_for_identity(experiment, identity):
     identity: a row minted here has them empty and needs `record_builder.apply_annotation`,
     while one that was already here keeps what it has.
     """
-    lookup = {field: identity.get(field) for field in MUTATION_KEY_FIELDS}
-    return Mutation.objects.get_or_create(
-        experiment=experiment,
+    return mutation_rows.find_or_create(
+        experiment, identity,
         defaults={
             "supplemental_data": identity.get("supplemental_data") or {},
             "annotation": identity.get("annotation"),
             "product": identity.get("product") or "",
             "protein_change": identity.get("protein_change") or "",
-        },
-        **lookup)
+        })
 
 
 def rewrite_record(mutation, identity):
@@ -353,8 +388,8 @@ def apply_mutation_edit(experiment, user, mutation, identity, note=""):
     """Change a mutation's own fields, everywhere it is observed. One edit set.
 
     The calls are logged as **removed and re-added**, which is not bookkeeping: the log
-    is keyed on `(sample_id, mutation_key, source)`, and `mutation_key` is derived from the six
-    identity fields. Move a Mutation without saying so and `live_state` starts computing a
+    is keyed on `(sample_id, mutation_key, source)`, and `mutation_key` is derived from the
+    fields that change. Move a Mutation without saying so and `live_state` starts computing a
     different key than every earlier entry recorded, with no edit set for `state_after` to
     undo -- so "restore to before the edit" would silently leave the edit in place.
 
@@ -400,6 +435,7 @@ def apply_mutation_edit(experiment, user, mutation, identity, note=""):
 
     for field in MUTATION_KEY_FIELDS:
         setattr(mutation, field, identity.get(field))
+    mutation.allele_key = identity.get("allele_key") or None
     rewrite_record(mutation, identity)
 
     for call in calls:
@@ -509,11 +545,13 @@ def state_after(experiment, edit_set=None, sample_ids=None):
     edits = edits.order_by("-edit_set__pk", "-pk")
 
     wanted = None if sample_ids is None else set(sample_ids)
+    keyed = mutation_rows.references_for_keys(experiment) is not None
 
     for edit in edits:
         if wanted is not None and edit.sample_id not in wanted:
             continue
-        entry = _entry(edit.sample_id, edit.mutation_identity, edit.snapshot,
+        entry = _entry(edit.sample_id, keyed_identity(experiment, edit.mutation_identity)
+                       if keyed else edit.mutation_identity, edit.snapshot,
                        mutation=edit.mutation)
         key = _entry_key(entry)
         if edit.operation == OP_ADD:

@@ -270,7 +270,7 @@ def handle_archives(experiment, staged_root, paths, user, options=None):
     from mutint_import.gd_import import (
         _parse_document,
         import_document_as_sample,
-        parse_warnings,
+        import_warnings,
         prepare_experiment_by_id,
         record_document_header,
         record_document_inputs,
@@ -424,7 +424,7 @@ def handle_archives(experiment, staged_root, paths, user, options=None):
                                 document, stem, context)
                             record_document_inputs(sample, document, filename)
                             record_document_header(sample, document)
-                            return count, replaced, parse_warnings(document)
+                            return count, replaced, import_warnings(document)
 
                     try:
                         count, replaced, warnings = with_retry(import_one, describe=filename)
@@ -645,6 +645,7 @@ def handle_genomediff(experiment, staged_root, paths, user):
         _database_gd_mutations,
         _parse_document,
         import_document_as_sample,
+        import_warnings,
         record_document_header,
         record_document_inputs,
     )
@@ -682,13 +683,14 @@ def handle_genomediff(experiment, staged_root, paths, user):
                 # import -- neither runs through `get_or_create(defaults=...)`.
                 record_document_inputs(sample, document, filename)
                 record_document_header(sample, document)
-                return sample, count, replaced
+                return count, replaced, import_warnings(document)
 
         try:
             # Retried only for lock contention, and safe to retry because the transaction
             # above rolls back whole and re-import is idempotent. See mutint_import.retry.
-            _, count, replaced = with_retry(import_one, describe=filename)
+            count, replaced, warnings = with_retry(import_one, describe=filename)
             entry = {"file": filename, "mutations": count, "error": None,
+                     "warnings": warnings,
                      "replaced": replaced,
                      "named_by": context.get("placements", {}).get(sample_name)}
             total += count

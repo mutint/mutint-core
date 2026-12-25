@@ -359,6 +359,10 @@ class Mutation(SupplementalDataMixin):
     feature_length = models.IntegerField(blank=True,
                                          null=True)
     sequence_change = models.CharField(max_length=200)
+    #: What makes two records one mutation, from `mutint_import.allele`. Null where the
+    #: experiment has no reference, or was loaded before keys existed; such an experiment
+    #: matches on columns instead (`mutint_import.identity`).
+    allele_key = models.CharField(max_length=100, **blank_field)
     protein_change = models.CharField(max_length=300,
                                       default="")
     gene = models.CharField(max_length=19000, blank=True, null=True)  # TODO: use TextField for this.
@@ -371,8 +375,9 @@ class Mutation(SupplementalDataMixin):
     #: `Sample.reference_genome`, which genuinely is one. `to_gd_line` shows what the rename
     #: bought: `{'seq_id': self.seq_id}` where it used to have to translate.
     #:
-    #: **It is one of the six `MUTATION_KEY_FIELDS`**, so it is part of a mutation's
-    #: identity in the change log as well as in `get_or_create`. A `mutation_identity` blob
+    #: **It is part of a mutation's identity**, beside `allele_key` where there is one and
+    #: among the six `MUTATION_KEY_FIELDS` where there is not, in the change log as well as in
+    #: the importer's lookup. A `mutation_identity` blob
     #: written before the rename carries the old key and would resolve to None; the database
     #: is regenerated here, so there is nothing to migrate, but a deployment with a live log
     #: would need those blobs rewritten.
@@ -407,9 +412,11 @@ class Mutation(SupplementalDataMixin):
     #: So one column, named for which end it is. `end_position` beside it is what actually
     #: carries the extent, and stays nullable because an unannotated mutation has none.
     #:
-    #: **Written once, at creation, and never afterwards.** It is one of the six
-    #: `MUTATION_KEY_FIELDS`, so it is part of a mutation's identity in `get_or_create` and in
-    #: the change log -- an annotator that rewrote it would fork the row on the next import.
+    #: An indel in a repeat sits at its rightmost equivalent position (`mutint_import.allele`),
+    #: whichever one its caller wrote; the caller's own is in the call's record.
+    #:
+    #: **Written once, at creation, and never by an annotator.** It is part of a mutation's
+    #: identity, so rewriting it would fork the row on the next import.
     #: That is why `annotation.POSITION_COLUMNS` no longer lists it.
     start_position = models.IntegerField()
     end_position = models.IntegerField(**blank_field)
@@ -425,8 +432,9 @@ class Mutation(SupplementalDataMixin):
     # arrives once with an import and never moves again.
     annotation = models.JSONField(**blank_field)
 
-    #: The kind of record core writes here: the verbatim GenomeDiff the mutation was
-    #: imported from.
+    #: The kind of record core writes here: the mutation's GenomeDiff. It is the imported
+    #: record with an indel's placement applied and nothing else changed; what each caller
+    #: wrote, unaltered, is on the `MutationCall` under this same name.
     #:
     #: **The nesting is what enforces the verbatim rule.** This was `gd_data`, holding the
     #: record flat, and `to_gd_line()` splats every key it finds onto the line it emits for
@@ -438,7 +446,7 @@ class Mutation(SupplementalDataMixin):
 
     @property
     def genome_diff(self):
-        """The verbatim GenomeDiff record, or `{}` for a row that has none.
+        """The GenomeDiff record, or `{}` for a row that has none.
 
         Every reader goes through this rather than spelling two levels. `{}` rather than
         None because every guard on the old flat column was a truthiness check, and the two
@@ -460,8 +468,11 @@ class Mutation(SupplementalDataMixin):
         return u"%d %s" % (self.start_position,
                            self.sequence_change)
 
-    def to_gd_line(self, frequency=None, entry_id=None, links=None) -> str:
+    def to_gd_line(self, frequency=None, entry_id=None, links=None, record=None) -> str:
         """Reconstruct this mutation's GenomeDiff line (for gdtools APPLY).
+
+        `record` is written in place of the mutation's own: a call passes what its caller
+        wrote. See `MutationCall.to_gd_line`.
 
         **`entry_id` replaces the record's own id**, and a file of several lines wants it to.
         The record keeps the id its mutation had in whichever file wrote it first, and a
@@ -493,7 +504,7 @@ class Mutation(SupplementalDataMixin):
         """
         from genomediff.records import Record, TYPE_SPECIFIC_FIELDS
 
-        record = self.genome_diff
+        record = record or self.genome_diff
         if record:
             data = dict(record)
             record_type = data.pop('type', self.mutation_type)
@@ -517,6 +528,10 @@ class Mutation(SupplementalDataMixin):
             attributes['size'] = self.feature_length
         _override_frequency(attributes, frequency)
         return str(Record(self.mutation_type, self.id, parent_ids=None, **attributes))
+
+    class Meta:
+        indexes = [models.Index(fields=["experiment", "seq_id", "allele_key"],
+                                name="mutation_allele")]
 
     #: The K-12 MG1655 accession EcoCyc's gene pages are keyed on. Matched on the accession
     #: rather than the exact string so a versioned name -- NC_000913.3, which is what RefSeq
@@ -614,6 +629,20 @@ class MutationCall(SupplementalDataMixin):
     # existed, which came from a gdtools COMPARE merge of breseq and
     # GATK/CNVnator, so "breseq" would misrepresent them.
     source = models.CharField(max_length=50, db_index=True, blank=True, null=True)
+
+    @property
+    def genome_diff(self):
+        """What this call's caller wrote, unaltered, or `{}` for one no file supplied.
+
+        Its position can differ from the mutation's: several placements of an indel in a
+        repeat are one mutation, and this is where the reads were aligned.
+        """
+        return self.record(Mutation.GENOME_DIFF)
+
+    def to_gd_line(self, entry_id=None, links=None) -> str:
+        """This call's GenomeDiff line: its own record, else the mutation's."""
+        return self.mutation.to_gd_line(frequency=self.frequency, entry_id=entry_id,
+                                        links=links, record=self.genome_diff)
 
     def get_experiment_id(self):
         return self.sample.population.experiment_id

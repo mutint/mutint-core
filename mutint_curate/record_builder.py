@@ -2,10 +2,11 @@
 
 A mutation added here has to be indistinguishable from one breseq called, because everything
 downstream treats them alike: the mutation tables render from the stored record +
-`annotation`, `to_gd_line()` round-trips that record back out for `gdtools APPLY`, and
-`Mutation.objects
-.get_or_create` dedups on seven fields. Get any of that subtly different and a hand-entered
-mutation quietly becomes a *second* row the next time the same call is imported.
+`annotation`, `to_gd_line()` round-trips that record back out for `gdtools APPLY`, and an
+import matches on the allele key, or on the columns where there is none. Get any of that subtly
+different and a hand-entered mutation quietly becomes a *second* row the next time the same
+call is imported. An indel typed at one of several equivalent positions is therefore placed
+exactly as an imported one is (`identity.place`).
 
 So this mirrors `gd_import._database_gd_mutations` for a single record, and reuses its rules
 rather than restating them -- `synthesize_sequence_change` above all, which is why that
@@ -30,7 +31,7 @@ MANUAL_SOURCE = "manual"
 
 
 def build_genome_diff(mutation_type, attributes):
-    """The verbatim GenomeDiff record, as `supplemental_data["mutint_core"]["genome_diff"]`
+    """The GenomeDiff record as typed, as `supplemental_data["mutint_core"]["genome_diff"]`
     stores it.
 
     Two omissions are deliberate.
@@ -76,11 +77,12 @@ def annotate(genome_diff, experiment):
     return record, bool(annotated)
 
 
-def build_identity(mutation_type, genome_diff, annotated_record):
-    """The ten-key identity `history.apply_edits` mints a `Mutation` from.
+def build_identity(mutation_type, genome_diff, annotated_record, allele_key=None):
+    """The identity `history.apply_edits` mints a `Mutation` from.
 
-    The six `MUTATION_KEY_FIELDS` are the `get_or_create` key, so each has to be derived the
-    way `gd_import` derives it. `feature_length` is `size`, which most types do not have;
+    `genome_diff` and `allele_key` are what `identity.place` answered. The six
+    `MUTATION_KEY_FIELDS` are what an experiment without keys matches on, so each has to be
+    derived the way `gd_import` derives it. `feature_length` is `size`, which most types do not have;
     `seq_id` is the contig. The remaining four ride along as creation defaults.
     """
     attributes = {key: value for key, value in genome_diff.items()
@@ -96,7 +98,7 @@ def build_identity(mutation_type, genome_diff, annotated_record):
     for key, value in attributes.items():
         record.set(key, value)
 
-    # `gene` is part of the get_or_create key, so it is derived with gd_import's own
+    # `gene` is one of the fields matched on without a key, so it is derived with gd_import's own
     # expression rather than taken from `display_values` -- the two agree today, and the key
     # is the wrong place to depend on that continuing.
     gene_list = get_annotated_gene_list(
@@ -120,6 +122,7 @@ def build_identity(mutation_type, genome_diff, annotated_record):
         "feature_length": attributes.get("size"),
         "sequence_change": synthesize_sequence_change(record)[:200],
         "gene": ", ".join(gene_list),
+        "allele_key": allele_key,
         # The whole container, not just core's record: a plugin's key has to survive
         # a delete and a restore, and this snapshot is the only thing that carries it.
         "supplemental_data": Mutation.genome_diff_container(genome_diff),
@@ -153,7 +156,7 @@ def apply_annotation(mutation, annotated_record):
     `history._resolve_mutation` sets only what the identity carries, so `snp_type`,
     `mutation_category`, `gene_name`, `locus_tag`, `start_position` and `end_position` would
     stay null and the mutation would render through the unannotated fallback. This is the same
-    call `gd_import` makes after its own `get_or_create`.
+    call `gd_import` makes after its own lookup.
     """
     if mutation is None:
         return []

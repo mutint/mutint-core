@@ -28,7 +28,9 @@ import logging
 from django.db import transaction
 
 from mutint_common.plugin_registry import run_sequence_rename_hooks
+from mutint_import import allele
 from mutint_import import reference as reference_io
+from mutint_import.annotate.donor import DONOR_TYPES
 from mutint_import.annotate.gff3 import REGION_TYPE
 from mutint_import.annotate.model import safe_seq_id
 from mutint_experiment import paths
@@ -43,6 +45,9 @@ MAX_NAME_LENGTH = 200
 FORBIDDEN_CHARACTERS = ("\t", "\n", ":", " ")
 
 BATCH = 1000
+
+#: What a rename can change on a `Mutation`.
+RENAMED_COLUMNS = ["seq_id", "supplemental_data", "sequence_change", "allele_key"]
 
 
 class RenameError(Exception):
@@ -115,7 +120,7 @@ def apply_rename(experiment, reference, plan, actor=""):
     (`reference_store`) afterwards, deliberately: a rollback cannot unwrite a file, so files
     must never lead the rows.
     """
-    from mutint_sample.models import Mutation, UncalledRegion
+    from mutint_sample.models import Mutation, MutationCall, UncalledRegion
 
     mapping = plan.mapping
     if not mapping:
@@ -124,6 +129,7 @@ def apply_rename(experiment, reference, plan, actor=""):
     counts = {"mutations": 0, "evidence": 0}
     with transaction.atomic():
         counts["mutations"] = _rename_mutations(Mutation, experiment, mapping)
+        _rename_calls(MutationCall, Mutation, experiment, mapping)
         counts["evidence"] = _rename_evidence(
             UncalledRegion, experiment, mapping)
         _record_aliases(reference, plan)
@@ -381,7 +387,7 @@ def _rename_mutations(Mutation, experiment, mapping):
     constraint, so the result would be silent duplicates rather than an IntegrityError.
     """
     queryset = Mutation.objects.filter(experiment=experiment).only(
-        "id", "seq_id", "supplemental_data", "sequence_change")
+        "id", "seq_id", "supplemental_data", "sequence_change", "mutation_type", "allele_key")
     batch, total = [], 0
     for mutation in queryset.iterator(chunk_size=BATCH):
         new_reference = mapping.get(mutation.seq_id, mutation.seq_id)
@@ -397,16 +403,36 @@ def _rename_mutations(Mutation, experiment, mapping):
             mutation.set_record(Mutation.COMPONENT, Mutation.GENOME_DIFF, new_record,
                                 save=False)
         mutation.sequence_change = new_change
+        # The one key naming a contig: what a CON or INT copies is part of what it is.
+        if mutation.allele_key and record_changed and mutation.mutation_type in DONOR_TYPES:
+            mutation.allele_key = allele.place(new_record, None)[1]
         batch.append(mutation)
         if len(batch) >= BATCH:
-            Mutation.objects.bulk_update(
-                batch, ["seq_id", "supplemental_data", "sequence_change"])
+            Mutation.objects.bulk_update(batch, RENAMED_COLUMNS)
             total += len(batch)
             batch = []
     if batch:
-        Mutation.objects.bulk_update(batch, ["seq_id", "supplemental_data", "sequence_change"])
+        Mutation.objects.bulk_update(batch, RENAMED_COLUMNS)
         total += len(batch)
     return total
+
+
+def _rename_calls(MutationCall, Mutation, experiment, mapping):
+    """The record each call keeps of what its caller wrote, which is what an export writes."""
+    queryset = MutationCall.objects.filter(
+        **{paths.to_experiment(paths.FROM_CALL): experiment}).only("id", "supplemental_data")
+    batch = []
+    for call in queryset.iterator(chunk_size=BATCH):
+        new_record, changed = rewrite_genome_diff(call.genome_diff, mapping)
+        if not changed:
+            continue
+        call.set_record(MutationCall.COMPONENT, Mutation.GENOME_DIFF, new_record, save=False)
+        batch.append(call)
+        if len(batch) >= BATCH:
+            MutationCall.objects.bulk_update(batch, ["supplemental_data"])
+            batch = []
+    if batch:
+        MutationCall.objects.bulk_update(batch, ["supplemental_data"])
 
 
 def _rename_evidence(Evidence, experiment, mapping):

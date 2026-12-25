@@ -38,6 +38,7 @@ from mutint_experiment.permissions import (
     can_add_experiment_filter, experiment_lock_refusal,
 )
 from mutint_import import annotation
+from mutint_import import identity as mutation_rows
 from mutint_curate import history, record_builder, validation
 from mutint_curate.models import (
     KIND_ADD, KIND_COPY, KIND_DELETE, KIND_EDIT, MutationEditSet,
@@ -771,7 +772,7 @@ def mutation_add_apply(request):
     """Create one mutation and observe it in every selected sample.
 
     The mutation itself is minted by `history.apply_edits` through `_resolve_mutation`, which
-    `get_or_create`s on the same seven fields the importer keys on -- so adding a call another
+    looks for it the way the importer does -- so adding a call another
     sample already carries links the existing row instead of forking it.
     """
     try:
@@ -799,10 +800,12 @@ def mutation_add_apply(request):
         if not targets:
             raise EditorError("Those samples are not in this experiment.", status=404)
 
-        genome_diff = record_builder.build_genome_diff(mutation_type, attributes)
+        genome_diff, allele_key = mutation_rows.place(
+            experiment, record_builder.build_genome_diff(mutation_type, attributes))
+        mutation_type = genome_diff["type"]
         annotated_record, _ = record_builder.annotate(genome_diff, experiment)
         identity = record_builder.build_identity(
-            mutation_type, genome_diff, annotated_record)
+            mutation_type, genome_diff, annotated_record, allele_key)
         _refuse_other_details(experiment, mutation_type, identity)
         call = record_builder.build_call(frequency)
 
@@ -810,7 +813,7 @@ def mutation_add_apply(request):
         edit_set = history.apply_edits(
             experiment, request.user, KIND_ADD, additions=additions,
             note="Added %s at %s:%s to %d sample(s)." % (
-                mutation_type, attributes.get("seq_id"), attributes.get("position"),
+                mutation_type, genome_diff.get("seq_id"), genome_diff.get("position"),
                 len(additions)))
     except EditorError as error:
         return _error_response(error)
@@ -818,7 +821,7 @@ def mutation_add_apply(request):
     if edit_set is not None:
         # The promoted annotation columns are not part of the identity, so the row `apply_edits`
         # minted has them null until this runs -- and would render through the unannotated
-        # fallback. Same call `gd_import` makes after its own get_or_create.
+        # fallback. Same call `gd_import` makes after its own lookup.
         mutation = edit_set.edits.first().mutation
         record_builder.apply_annotation(mutation, annotated_record)
         history.rebuild_after_edit(experiment)
@@ -826,9 +829,7 @@ def mutation_add_apply(request):
         # Every chosen sample already carried it, so nothing was written -- but the row the
         # form described exists, and a caller linking something to "the mutation this added"
         # (a plugin resolving evidence against it) wants its id either way.
-        mutation = Mutation.objects.filter(
-            experiment=experiment,
-            **{field: identity.get(field) for field in history.MUTATION_KEY_FIELDS}).first()
+        mutation = mutation_rows.find(experiment, identity)
 
     logger.info("mutation added", extra=user_extra(request))
     return JsonResponse({"experiment_id": experiment.id,
@@ -914,12 +915,16 @@ def mutation_edit_apply(request):
         if errors:
             raise EditorError("That mutation cannot be changed as entered.", errors=errors)
 
-        genome_diff = record_builder.build_genome_diff(
-            mutation_type,
-            {**record_builder.carried_keys(mutation, mutation_type), **attributes})
+        genome_diff, allele_key = mutation_rows.place(
+            experiment,
+            record_builder.build_genome_diff(
+                mutation_type,
+                {**record_builder.carried_keys(mutation, mutation_type), **attributes}),
+            unplaced_like=mutation)
+        mutation_type = genome_diff["type"]
         annotated_record, _ = record_builder.annotate(genome_diff, experiment)
         identity = record_builder.build_identity(
-            mutation_type, genome_diff, annotated_record)
+            mutation_type, genome_diff, annotated_record, allele_key)
 
         _refuse_unchanged(mutation, identity)
 
@@ -930,7 +935,7 @@ def mutation_edit_apply(request):
         chosen = _chosen_calls(request, carrying)
         note = "Changed %s at %s:%s to %s at %s:%s in %d of %d sample(s)." % (
             mutation.mutation_type, mutation.seq_id, mutation.start_position,
-            mutation_type, attributes.get("seq_id"), attributes.get("position"),
+            mutation_type, genome_diff.get("seq_id"), genome_diff.get("position"),
             len(chosen), len(carrying))
 
         if len(chosen) == len(carrying) and _existing_mutation(
@@ -943,7 +948,7 @@ def mutation_edit_apply(request):
             record_builder.apply_annotation(mutation, annotated_record)
             landed_on, already = mutation, []
         else:
-            _refuse_other_details(experiment, mutation_type, identity)
+            _refuse_other_details(experiment, mutation_type, identity, editing=mutation)
             landed_on, created = history.mutation_for_identity(experiment, identity)
             edit_set, already = _move_calls(
                 experiment, request.user, landed_on, identity, chosen, note)
@@ -1042,7 +1047,7 @@ def _mutation_for_write(request, experiment):
 def _refuse_unchanged(mutation, identity):
     """A change that changes nothing is refused rather than logged.
 
-    Both halves matter: the six key fields decide what the mutation *is*, and the stored
+    Both halves matter: the key decides what the mutation *is*, and the stored
     record can move without them -- a MOB's `strand`, say -- which is a real change to what
     `to_gd_line()` writes even though the identity is the same.
 
@@ -1056,15 +1061,17 @@ def _refuse_unchanged(mutation, identity):
         raise EditorError("Those are the values it already has.")
 
 
-def _refuse_other_details(experiment, mutation_type, identity):
+def _refuse_other_details(experiment, mutation_type, identity, editing=None):
     """Refuse to put calls on a row that has these values but other optional keys.
 
     An AMP's `mediated` or a MOB's `ins_start` is in the record and not in the key, so
-    `get_or_create` would answer with the row already here and what was typed would be lost
+    the lookup would answer with the row already here and what was typed would be lost
     without a word. A row nothing observes any more simply takes the new record.
+
+    `no_normalize` is no difference on another row: it only decided the position, and that is
+    where the row is. On the row being edited (`editing`) it is the change that was asked for.
     """
-    key = {field: identity.get(field) for field in history.MUTATION_KEY_FIELDS}
-    row = Mutation.objects.filter(experiment=experiment, **key).first()
+    row = mutation_rows.find(experiment, identity)
     if row is None:
         return
     held = history.record_details(row.genome_diff)
@@ -1076,6 +1083,10 @@ def _refuse_other_details(experiment, mutation_type, identity):
     if not row.mutationcall_set.exists():
         history.rewrite_record(row, identity)
         return
+    if editing is None or row.pk != editing.pk:
+        differing = [field for field in differing if field != "no_normalize"]
+        if not differing:
+            return
     raise EditorError(
         "This experiment already has this %s with different optional details, and one mutation "
         "holds one set of them. Edit it in every sample that carries it to change them."
@@ -1086,14 +1097,12 @@ def _refuse_other_details(experiment, mutation_type, identity):
 def _existing_mutation(experiment, mutation, identity):
     """The row this experiment already has holding `identity`, or None.
 
-    Only the branch above needs this, and only to answer "is there anything to join". The six-
-    field key is what `gd_import` dedups on, so at most one row can match. `mutation` is
-    excluded because a row is not something to join *itself* -- though `_refuse_unchanged` has
+    Only the branch above needs this, and only to answer "is there anything to join".
+    `mutation` is excluded because a row is not something to join *itself* -- though `_refuse_unchanged` has
     already ruled that out by the time this runs.
     """
-    key = {field: identity.get(field) for field in history.MUTATION_KEY_FIELDS}
-    return (Mutation.objects.filter(experiment=experiment, **key)
-            .exclude(pk=mutation.pk).first())
+    row = mutation_rows.find(experiment, identity)
+    return None if row is None or row.pk == mutation.pk else row
 
 
 @require_POST

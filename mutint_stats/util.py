@@ -77,11 +77,8 @@ def get_sample_info_list(samples):
     written, which is why that number never showed them. For an experiment with N samples the
     Overview issued 2N queries nobody was counting.
 
-    `Count('id')` on MutationCall rather than a `distinct` count of mutations, because that
-    is what `sample.mutations.count()` did: the M2M goes through MutationCall, so its count
-    is of join rows, and MutationCall has no unique constraint on
-    (sample, mutation). Counting distinct mutations would quietly differ for a
-    sample that observed one twice.
+    **Distinct mutations, not calls.** A sample can hold two calls of one mutation -- a caller
+    that wrote one deletion at two places in a repeat -- and it carries that mutation once.
 
     They are two queries rather than two annotations on one, for the standard reason: two
     joined aggregates on the same row multiply each other's counts.
@@ -107,7 +104,7 @@ def get_sample_info_list(samples):
             MutationCall.objects.filter(sample_id__in=sample_ids),
             experiment_id)
         .values_list('sample_id')
-        .annotate(total=Count('id')))
+        .annotate(total=Count('mutation_id', distinct=True)))
 
     rows = []
     for sample in samples:

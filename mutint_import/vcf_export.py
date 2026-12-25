@@ -17,6 +17,7 @@ VCF, and the file says what it lost: a MOB, AMP, INV or CON has no VCF spelling,
 `##mutint_omitted` counts them. The `.gd` is the complete record.
 """
 
+from mutint_import import allele, vcf
 from mutint_import import metadata as sample_metadata
 from mutint_import.gd_import import format_time_point
 from mutint_sample.models import MutationCall
@@ -71,11 +72,23 @@ def export_vcf_text(sample):
             "##mutint_regenerated=%d  # rows added or edited in MutInt since this VCF was "
             "imported; rebuilt from the mutation, so QUAL, FILTER and INFO are '.'"
             % regenerated)
+    if (any(vcf.KEPT_AT in row.split("\t")[7] for row in rows)
+            and not any(line.startswith("##INFO=<ID=%s," % vcf.KEPT_AT) for line in header)):
+        header.append(vcf.KEPT_AT_HEADER)
     if omitted:
         header.append(_omitted_line(omitted))
 
+    # By the position each line gives rather than the mutation's: the two differ for an indel
+    # in a repeat, and a VCF is read in order.
+    rows.sort(key=_row_position)
+
     columns = _columns_for(stored, rows, column)
     return "\n".join(header + ["#" + "\t".join(columns)] + rows) + "\n"
+
+
+def _row_position(row):
+    seq_id, position = row.split("\t", 2)[:2]
+    return seq_id, int(position)
 
 
 def _generated_header(sample):
@@ -219,7 +232,8 @@ def _regenerate(call):
     The inverse of `vcf.classify`, and it needs the anchor base back: VCF has no way to spell
     a zero-length allele, so an insertion is written as the reference base it follows plus the
     inserted sequence, and a deletion as that base plus what is removed. The reference is read
-    for exactly that one base.
+    for that base, and for the bases an indel can move left over: a `Mutation` sits at its
+    rightmost equivalent position and VCF's convention is the leftmost (`allele.vcf_alleles`).
 
     Returns None for a mutation VCF cannot express -- a MOB, an AMP -- rather than writing a
     line that would not mean what the row means.
@@ -250,29 +264,39 @@ def _regenerate(call):
     if kind == "SNP":
         ref = base_at(position) or MISSING
         alt = record.get("new_seq") or mutation.sequence_change
-    elif kind == "SUB":
-        size = mutation.feature_length or record.get("size") or 1
-        ref = _span(loaded, mutation.seq_id, position, position + size - 1) or MISSING
-        alt = record.get("new_seq") or mutation.sequence_change
-    elif kind == "DEL":
-        size = mutation.feature_length or record.get("size") or 0
-        anchor = base_at(position - 1)
-        span = _span(loaded, mutation.seq_id, position, position + size - 1)
-        if anchor is None or span is None:
-            return None
-        ref, alt, position = anchor + span, anchor, position - 1
-    elif kind == "INS":
-        anchor = base_at(position)
-        if anchor is None:
-            return None
-        ref = anchor
-        alt = anchor + (record.get("new_seq") or mutation.sequence_change)
+    elif kind in ("SUB", "DEL", "INS"):
+        contig = loaded.sequences.get(mutation.seq_id) if loaded is not None else None
+        size = 0 if kind == "INS" else mutation.feature_length or record.get("size") or 0
+        start = position + 1 if kind == "INS" else position
+        ref = _span(loaded, mutation.seq_id, start, start + size - 1) if size else ""
+        alt = "" if kind == "DEL" else record.get("new_seq") or mutation.sequence_change
+        if contig is None or ref is None:
+            if kind != "SUB":
+                return None   # no base to anchor an indel on
+            ref = MISSING
+        elif allele.insert_position(record) > 1 or record.get("within"):
+            # A piece of a split insertion, or a mutation inside another, means something only
+            # where it is. `no_normalize` does move, and INFO says where from.
+            anchor = base_at(start - 1)
+            if kind != "SUB":
+                if anchor is None:
+                    return None
+                ref, alt, start = anchor + ref, anchor + alt, start - 1
+            position = start
+        else:
+            spelled = allele.vcf_alleles(contig.sequence, start, ref, alt)
+            if spelled is None:
+                return None
+            position, ref, alt = spelled
     else:
         # MOB, AMP, INV, CON: real mutations with no faithful VCF spelling.
         return None
 
     frequency = call.frequency
-    info = MISSING if frequency is None else "AF=%.4f" % frequency
+    info = [] if frequency is None else ["AF=%.4f" % frequency]
+    if record.get("no_normalize"):
+        info.append("%s=%d" % (vcf.KEPT_AT, mutation.start_position))
+    info = ";".join(info) or MISSING
     return "\t".join([mutation.seq_id or MISSING, str(position), MISSING,
                       ref, alt, MISSING, MISSING, info])
 

@@ -427,7 +427,7 @@ class RecordBuilderTestCase(EditorTestCase):
         identity = record_builder.build_identity("DEL", gd_data, record)
 
         expected = set(history.MUTATION_KEY_FIELDS) | {
-            "supplemental_data", "annotation", "product", "protein_change"}
+            "allele_key", "supplemental_data", "annotation", "product", "protein_change"}
         self.assertEqual(expected, set(identity))
 
     def test_size_becomes_feature_length(self):

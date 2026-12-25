@@ -126,6 +126,8 @@ def live_calls():
 def rebuild_mutation_counts():
     """The `mutation_calls` and `unique_mutations` rows.
 
+    A mutation counts once per sample, however many calls that sample has of it.
+
     Tuples rather than model instances: counting needs two columns, and a `MutationCall` built
     whole is joined across six tables and carries two JSONFields.
 
@@ -139,8 +141,9 @@ def rebuild_mutation_counts():
     unique_types = Counter(call_types)
     seen = set()
     call_total = 0
-    for mutation_id, mutation_type in live_calls().values_list(
-            "mutation_id", "mutation__mutation_type").iterator(chunk_size=2000):
+    for _sample_id, mutation_id, mutation_type in live_calls().order_by().values_list(
+            "sample_id", "mutation_id", "mutation__mutation_type").distinct().iterator(
+                chunk_size=2000):
         call_total += 1
         bucket = _mutation_type_bucket(mutation_type)
         call_types[bucket] += 1

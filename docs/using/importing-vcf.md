@@ -30,7 +30,10 @@ call from each sample that has it, rather than two rows that happen to sit at th
 position.
 
 VCF spells indels with an anchor base and GenomeDiff does not, so the conversion normalizes
-first — trimming the shared bases and left-aligning — before deciding what the variant is.
+first — trimming the shared bases — before deciding what the variant is. An insertion or
+deletion in a repeat can be written at several positions that mean the same thing. VCF uses the
+leftmost and breseq the rightmost, so MutInt shows them all at the rightmost, and the exported
+VCF puts them back.
 Four things it can produce:
 
 | the call | becomes |
@@ -80,7 +83,12 @@ its calls with only the ones the file could spell.
 
 Mutations **added or edited in MutInt** since the import have no original line, so they are
 rebuilt from the mutation, and the file says so in an `##mutint_regenerated=` header. Their
-`QUAL`, `FILTER` and `INFO` are `.` — MutInt never had those values to keep.
+`QUAL` and `FILTER` are `.`, and `INFO` has only the frequency — MutInt never had the rest.
+
+An insertion or deletion you kept at its own position (`no_normalize=1`) is written where VCF
+puts it, with `NO_NORMALIZE=<position>` in `INFO`. Importing the file again puts it back. You can
+add `NO_NORMALIZE` to a line of your own, with or without a position, to keep that call from
+joining the same change written elsewhere.
 
 ## Mobile elements
 

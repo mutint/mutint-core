@@ -8,8 +8,10 @@ the CLI upload path reads a full breseq output directory (``.gd`` + ``index.html
 UI and reads everything it needs from the GenomeDiff itself.
 
 Parsing uses the ``genomediff`` package. Each mutation's full parsed record is
-stored verbatim in ``Mutation.supplemental_data["mutint_core"]["genome_diff"]`` so it can be
-round-tripped back to a ``.gd`` line for ``gdtools APPLY`` (see ``Mutation.to_gd_line``).
+stored verbatim in ``MutationCall.supplemental_data["mutint_core"]["genome_diff"]`` so it can
+be round-tripped back to a ``.gd`` line for ``gdtools APPLY`` (see ``MutationCall.to_gd_line``).
+The ``Mutation`` holds the same record with an indel moved to its rightmost position, which is
+what lets samples and callers that placed it differently share one row (see ``allele``).
 
 Imported mutations are attached to the normal experiment hierarchy
 (``Experiment -> Population -> Sample -> MutationCall``) so they appear in the existing
@@ -30,7 +32,7 @@ from mutint_experiment.models import (
     Project,
 )
 from mutint_common.plugin_registry import run_sample_import_hooks
-from mutint_import import annotation
+from mutint_import import allele, annotation, identity
 from mutint_import import metadata as sample_metadata
 from mutint_import import sniff
 from mutint_import.annotate.donor import DONOR_TYPES, donor_description
@@ -179,6 +181,11 @@ def parse_warnings(document):
     return [str(error) for error in getattr(document, "parse_errors", ())]
 
 
+def import_warnings(document):
+    """Everything to tell the person who dropped this file, once its mutations are written."""
+    return parse_warnings(document) + list(getattr(document, "placement_notes", ()))
+
+
 def _import_one_file(uploaded, filename, context):
     document = _parse_document(uploaded)
     sample_name = filename[:-3] if filename.lower().endswith(".gd") else filename
@@ -188,7 +195,7 @@ def _import_one_file(uploaded, filename, context):
     # -- and if breseq wrote it, the file itself names the reads it was called from.
     record_document_inputs(sample, document, filename)
     record_document_header(sample, document)
-    return count, parse_warnings(document)
+    return count, import_warnings(document)
 
 
 #: The `Sample.supplemental_data` group holding a `.gd`'s own header, under `mutint_core`.
@@ -654,8 +661,8 @@ def _database_gd_mutations(seq_experiment, document, experiment=None):
     """Create Mutation + MutationCall rows from the parsed mutations.
 
     Re-importing the same sample is idempotent: existing MutationCalls for this
-    Sample are cleared first, and Mutations are deduplicated via
-    get_or_create (per experiment).
+    Sample are cleared first, and Mutations are deduplicated per experiment, by
+    allele key where the experiment uses them (`identity`).
 
     When the experiment has a reference, the records are annotated first, so gene,
     codon and amino-acid fields come from the reference rather than from whatever
@@ -671,33 +678,48 @@ def _database_gd_mutations(seq_experiment, document, experiment=None):
         **dict(record.attributes),
     } for record in records]
 
-    # Annotate copies: the stored record is contractually verbatim, and to_gd_line() splats
-    # every key of it onto the line it emits for gdtools APPLY.
-    annotated = [dict(entry) for entry in verbatim]
+    # After the sample's own calls are gone, so re-importing the only sample of an experiment
+    # loaded before keys existed moves it to them.
+    references = identity.references_for_keys(experiment)
+    if references is None:
+        placements = [(entry, None) for entry in verbatim]
+    else:
+        placements = allele.place_all(verbatim, identity.sequence_of(references))
+
+    # Annotate copies: to_gd_line() splats every key of a stored record onto the line it emits
+    # for gdtools APPLY. The placed ones, because the annotation describes the Mutation.
+    annotated = [dict(placed) for placed, _ in placements]
     if experiment is not None:
         annotation.annotate_records(annotated, experiment)
 
+    if getattr(document, "records_are_converted", False):
+        # Nobody wrote these as GenomeDiff, so the calls take breseq's placement as well.
+        verbatim = [placed for placed, _ in placements]
+
     mutation_calls = []
     row_ids = {}
-    for record, genome_diff, annotated_record in zip(records, verbatim, annotated):
-        attributes = dict(record.attributes)
+    for record, written, (genome_diff, allele_key), annotated_record in zip(
+            records, verbatim, placements, annotated):
+        attributes = genome_diff
         gene_list = get_annotated_gene_list(
             annotated_record.get("gene_name") or attributes.get("gene_name"),
             annotated_record.get("gene_product") or attributes.get("gene_product"))
         gene_str = ", ".join(gene_list)
-        sequence_change = synthesize_sequence_change(record)[:200]
 
-        mutation, created = Mutation.objects.get_or_create(
-            experiment=experiment,
-            # The record's `position` is the mutation's start; `mutation_interval`
-            # returns exactly this for every type we store, so there is nothing to
-            # derive and the column can be NOT NULL from creation.
-            start_position=attributes.get("position"),
-            seq_id=attributes.get("seq_id"),
-            mutation_type=record.type,
-            feature_length=attributes.get("size"),
-            sequence_change=sequence_change,
-            gene=gene_str,
+        mutation, created = identity.find_or_create(
+            experiment,
+            {
+                "allele_key": allele_key,
+                # The record's `position` is the mutation's start; `mutation_interval`
+                # returns exactly this for every type we store, so there is nothing to
+                # derive and the column can be NOT NULL from creation.
+                "start_position": attributes.get("position"),
+                "seq_id": attributes.get("seq_id"),
+                "mutation_type": genome_diff["type"],
+                "feature_length": attributes.get("size"),
+                "sequence_change": synthesize_sequence_change(genome_diff)[:200],
+                "gene": gene_str,
+            },
             defaults={
                 "supplemental_data": Mutation.genome_diff_container(genome_diff),
                 "product": attributes.get("gene_product") or "",
@@ -716,9 +738,11 @@ def _database_gd_mutations(seq_experiment, document, experiment=None):
             mutation=mutation,
             present=True,
             source=BRESEQ_SOURCE,
-            frequency=_coerce_frequency(attributes.get("frequency"))))
+            frequency=_coerce_frequency(attributes.get("frequency")),
+            supplemental_data=Mutation.genome_diff_container(written)))
 
     _record_links(records, mutation_calls, row_ids)
+    document.placement_notes = _placement_notes(mutation_calls)
     MutationCall.objects.bulk_create(mutation_calls)
     _database_uncalled_regions(seq_experiment, document)
     # Whatever else a component wants out of this document -- the evidence no mutation
@@ -736,6 +760,56 @@ LINKS_RECORD = "gd_links"
 #: The keys whose value names another entry of the same file, as `<id>` or `<id>:<rest>`.
 #: Mirrors breseq's `gd_keys_with_ids`.
 LINK_KEYS = ("before", "within")
+
+
+def _placement_notes(calls):
+    """A sentence naming each indel that shares a row with one written at another position.
+
+    Usually two callers' habits, and what placing them is for. But a person can write one
+    deletion at two positions to say it happened twice, and nothing in the file tells the two
+    apart unless they marked it -- so what was joined is said, with how to undo it.
+
+    `calls` are this sample's, not yet written. A moved one is named whenever its row holds
+    another spelling; one that was not moved, only when it is the first to disagree, so an
+    ordinary sample is not listed against every one that came before it.
+    """
+    written = {}
+    for call in calls:
+        if call.mutation.mutation_type in allele.SEQUENCE_TYPES and call.mutation.allele_key:
+            written.setdefault(call.mutation_id, []).append(call)
+    record = "supplemental_data__%s__%s__" % (Mutation.COMPONENT, Mutation.GENOME_DIFF)
+    others = {}
+    for pk, kind, position, size in (
+            MutationCall.objects.filter(mutation_id__in=written)
+            .values_list("mutation_id", record + "type", record + "position", record + "size")
+            .order_by().distinct()):
+        if kind:   # a call typed by hand has no record of its own
+            others.setdefault(pk, set()).add(
+                allele.spelling({"type": kind, "position": position, "size": size}))
+
+    joined = []
+    for pk, mine in written.items():
+        mutation = mine[0].mutation
+        placed = allele.spelling(mutation.genome_diff)
+        before = others.get(pk, set())
+        for call in mine:
+            own = allele.spelling(call.genome_diff)
+            rest = before | {allele.spelling(c.genome_diff) for c in mine}
+            if rest == {own} or (own == placed and placed in before):
+                continue
+            if own == placed and len(mine) > 1:
+                continue   # its other line in this file says it
+            # Always the one off the standard position, which may be in an earlier file:
+            # marking the other changes nothing.
+            for kind, position, _size in (
+                    [own] if own != placed else sorted(before - {placed}, key=str)):
+                joined.append("%s %s:%s (same as %s)" % (
+                    kind, mutation.seq_id, position, mutation.start_position))
+    if not joined:
+        return []
+    return ["Written at two positions and stored as one mutation: %s. To keep one separate, "
+            "add no_normalize=1 to the line at the first position and import that file again."
+            % ", ".join(joined)]
 
 
 def _record_links(records, mutation_calls, row_ids):
@@ -756,14 +830,49 @@ def _record_links(records, mutation_calls, row_ids):
             call.set_record(MutationCall.COMPONENT, LINKS_RECORD, links, save=False)
 
 
-def _export_links(call, exported_ids):
+def _line_ids(calls):
+    """`(id per call, {mutation pk: [ids]})` for one exported file.
+
+    A line's id is its mutation's pk, which names the row it came from. A sample can hold two
+    calls of one mutation -- a caller that wrote one deletion at two places in a repeat -- and
+    breseq's reader refuses a file whose ids repeat, so the later ones are numbered past
+    every pk in the file.
+    """
+    ids, by_mutation = [], {}
+    spare = max((call.mutation_id for call in calls), default=0)
+    for call in calls:
+        if call.mutation_id in by_mutation:
+            spare += 1
+            line_id = spare
+        else:
+            line_id = call.mutation_id
+        ids.append(line_id)
+        by_mutation.setdefault(call.mutation_id, []).append(line_id)
+    return ids, by_mutation
+
+
+def _export_links(call, line_id, lines_of):
     """`{key: value or None}` for `to_gd_line`: None drops the key, because the mutation it
     named is no longer in this sample and there is nothing left to be ordered against."""
     links = {}
     for key, link in call.record(LINKS_RECORD).items():
-        target = next((pk for pk in reversed(link["targets"]) if pk in exported_ids), None)
+        target = None
+        for pk in reversed(link["targets"]):
+            # Never the line itself, when what it names is another call of the same mutation.
+            others = [other for other in lines_of.get(pk, ()) if other != line_id]
+            if others:
+                target = others[0]
+                break
         links[key] = None if target is None else "%d%s" % (target, link["rest"])
     return links
+
+
+def _written_position(call):
+    """Where this call's caller put it, which is the order its file was in."""
+    try:
+        return int(call.genome_diff.get("position"))
+    except (TypeError, ValueError):
+        return call.mutation.start_position
 
 
 def repoint_links(moves):
@@ -836,16 +945,13 @@ def export_gd_text(seq_experiment):
     calls = (MutationCall.objects
                 .filter(sample=seq_experiment)
                 .select_related("mutation")
-                .order_by("mutation__start_position"))
-    calls = list(calls)
-    exported_ids = {call.mutation_id for call in calls}
-    for mutation_call in calls:
-        # The row's pk as the line's id: unique in the file, which breseq's reader insists
-        # on, and the stored record's own id is not -- see `Mutation.to_gd_line`.
-        gd_line = mutation_call.mutation.to_gd_line(frequency=mutation_call.frequency,
-                                                    entry_id=mutation_call.mutation_id,
-                                                    links=_export_links(mutation_call,
-                                                                        exported_ids))
+                .order_by("pk"))
+    calls = sorted(calls, key=_written_position)
+    line_ids, lines_of = _line_ids(calls)
+    for mutation_call, line_id in zip(calls, line_ids):
+        gd_line = mutation_call.to_gd_line(entry_id=line_id,
+                                           links=_export_links(mutation_call, line_id,
+                                                               lines_of))
         if gd_line:
             lines.append(gd_line)
     return "\n".join(lines) + "\n"
@@ -918,15 +1024,15 @@ def format_time_point(time_point):
 
 
 def synthesize_sequence_change(record):
-    """Build a short human-readable allele description used for display and as the
-    dedup discriminator (the discrete alleles themselves live in the stored record).
+    """Build a short human-readable allele description used for display and, in an
+    experiment without allele keys, to match on (the discrete alleles themselves live in
+    the stored record).
 
-    Public because `mutint_curate` builds mutations by hand and has to land on the
-    same string this does. `sequence_change` is one of the seven fields
-    `Mutation.objects.get_or_create` keys on below, so a second rule for it would let a
-    hand-entered mutation and a later re-import of the same call become two rows.
+    `record` is a stored record or a genomediff `Record`. Public because `mutint_curate`
+    builds mutations by hand and has to land on the same string this does: a second rule
+    would let a hand-entered mutation and a later re-import of the same call become two rows.
     """
-    mutation_type = record.type
+    mutation_type = record["type"] if isinstance(record, dict) else record.type
 
     def field(name, default=None):
         return _plain(record.get(name, default))
@@ -956,7 +1062,7 @@ def _plain(value):
     genomediff returns `PreservedInt`/`PreservedFloat` for values whose source text would not
     format back identically -- `size=0042`, `frequency=8.39314286e-01` -- and their `__str__`
     answers that original text. That is right for writing a `.gd` back out and wrong here:
-    `sequence_change` is one of the seven fields `Mutation.objects.get_or_create` keys on, so
+    `sequence_change` is matched on in an experiment without allele keys, so
     formatting from source text would fork one mutation into two rows depending on how each
     file happened to write the number.
     """
