@@ -5,11 +5,11 @@ from django.utils.safestring import mark_safe
 from django.conf import settings
 from mutint_sample.util import get_evolved_call_queryset, get_ordered_sample_queryset
 from mutint_sample.views import common
-from mutint_stats.util import count_per_population,\
-    get_sample_info_list
+from mutint_stats.util import get_sample_info_list
 from mutint_common.util import get_user_context
 from mutint_import.organism import taxon_url
 from mutint_stats.counts import category_counts, count_bar
+from mutint_stats.tiles import experiment_tiles
 import logging
 from mutint_common.context_registry import get_experiment_context
 from mutint_common.panel_registry import render_overview_panels
@@ -49,17 +49,11 @@ def stats(request):
 
         sample_queryset = get_ordered_sample_queryset(experiment.id, population,
                                                      treatment=treatment)
-        population_counts = count_per_population(sample_queryset)
-        population_count = len(population_counts)
-        time_point_count = 0
-        sample_count = 0
-        for l in population_counts:
-            time_point_count += l[1]
-            sample_count += l[2]
-
         sample_info_list = get_sample_info_list(sample_queryset)
 
         template = loader.get_template(STATS_TEMPLATE)
+
+        bar = count_bar(category_counts(get_evolved_call_queryset(experiment.id)))
 
         # Whatever the installed components put on this page under what it owns itself.
         # The needle plot was the first, and lived in this app until it became one: it is
@@ -76,14 +70,10 @@ def stats(request):
                         # Unfiltered: this page summarizes what the experiment holds, as the
                         # installation's Overview does, and is not a set of rows to read.
                         "taxon_url": taxon_url(experiment.tax_id),
-                        "count_bar": count_bar(category_counts(
-                            get_evolved_call_queryset(experiment.id))),
+                        "count_bar": bar,
+                        "tiles": experiment_tiles(experiment, bar["n"]),
                         "sample_info_list": sample_info_list,
                         "panels": panels,
-                        "population_counts": population_counts,
-                        "population_count": population_count,
-                        "time_point_count": time_point_count,
-                        "sample_count": sample_count,
                         "notes": experiment.notes,
                         # Gates the whole experiment_actions block. Delete used to render
                         # for everyone -- the POST refused it, so it was a dead end

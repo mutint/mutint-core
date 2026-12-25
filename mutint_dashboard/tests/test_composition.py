@@ -3,7 +3,7 @@
 from django.contrib.auth.models import AnonymousUser, User
 from django.test import TestCase
 
-from mutint_dashboard.composition import composition
+from mutint_dashboard.composition import composition, organism_count
 from mutint_dashboard.util import rebuild_mutation_counts
 from mutint_experiment.models import Experiment, Population, Project
 from mutint_sample.models import Mutation, MutationCall, Sample
@@ -65,6 +65,25 @@ class CompositionTestCase(TestCase):
     def test_an_unplaced_genus_takes_the_phylum_of_a_placed_one(self):
         self.assertEqual(["Pseudomonadota", "Escherichia", "Escherichia albertii", None],
                          self.by_name(self.owner)["secret-name"]["taxa"])
+
+    def test_organisms_are_species_across_the_installation(self):
+        coli = {"rank": "species", "name": "Escherichia coli", "tax_id": 562}
+        project = self.shown.project
+        self._experiment("k12", project, 0, organism="Escherichia coli K-12", lineage=[coli])
+        self._experiment("renamed", project, 0, organism="Escherichia coli",
+                         lineage=[dict(coli, name="Escherichia colorum")])
+        self._experiment("unnamed", project, 0)
+        # E. coli under two names and three strains, and the private E. albertii.
+        self.assertEqual(2, organism_count())
+        self.assertIn(("Organism", 2), [(tile["word"], tile["number"]) for tile in
+                                        self.client.get("/dashboard").context["tiles"]])
+        self.hidden.soft_delete(self.owner)
+        self.assertEqual(1, organism_count())
+
+    def test_no_organism_named_is_no_tile(self):
+        Experiment.objects.update(organism="", lineage=[])
+        self.assertNotIn("Organism", [tile["word"] for tile in
+                                      self.client.get("/dashboard").context["tiles"]])
 
     def test_with_nothing_to_draw_there_is_no_section(self):
         for experiment in Experiment.objects.all():

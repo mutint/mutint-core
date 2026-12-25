@@ -1,6 +1,6 @@
-"""What the Overview's ring and map draw: one entry per experiment the reader can open.
+"""What the Overview says of organisms: how many, and the ring and map.
 
-Both name experiments, so unlike the totals above them they are the reader's own list. The
+The ring and map draw one entry per experiment the reader can open. Both name experiments, so unlike the totals above them they are the reader's own list. The
 mutation counts are the stored ones (`rebuild_mutation_counts`); samples are counted here, one
 query, leaving out the designated ancestors as the Samples total does.
 """
@@ -11,9 +11,23 @@ from mutint_dashboard.models import InstallationCounts
 from mutint_dashboard.util import counts
 from mutint_experiment import paths
 from mutint_experiment.ancestor import exclude_ancestor_samples
+from mutint_experiment.models import Experiment, live
 from mutint_experiment.utils import get_all_user_exps
 from mutint_import.organism import RANKS, one_name_each, ranks_of
 from mutint_sample.models import Sample
+
+
+def organism_count():
+    """How many species the installation's experiments are of, whoever is reading.
+
+    A number names nothing, so unlike the ring this counts experiments the reader cannot open.
+    Two strains are one organism; an experiment placed no closer than a genus counts as it.
+    """
+    named = list(live(Experiment.objects).exclude(organism="")
+                 .order_by("pk").values_list("organism", "lineage"))
+    ranks = one_name_each([ranks_of(organism, lineage) for organism, lineage in named])
+    return len({rank["species"] or rank["genus"] or organism
+                for (organism, _), rank in zip(named, ranks)})
 
 
 def composition(user):

@@ -17,6 +17,7 @@ from mutint_experiment.storage_views import (
 )
 from mutint_sample.models import MutationCall
 from mutint_stats.counts import category_counts, count_bar
+from mutint_stats.tiles import project_tiles
 import logging
 
 logger = logging.getLogger(__name__)
@@ -96,6 +97,7 @@ def project_detail(request, pk):
         }
         context["count_bar"] = count_bar(category_counts(exclude_all_ancestry(
             MutationCall.objects.filter(sample__population__experiment__in=experiments))))
+        context["tiles"] = project_tiles(experiments, context["count_bar"]["n"])
         # After the permission check, so the 403 below never names the project. This is what
         # puts the project's bolded row in the sidebar with no experiment selected.
         context.update(project.project_context())

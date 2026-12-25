@@ -4,6 +4,7 @@
 {% load humanize %}
 {% block title %}{{ project_name }}: {{ experiment_name }} experiment overview{% endblock %}
 {% block scripts_and_style %}
+    <link rel="stylesheet" href="{% static 'css/overview.css' %}?v={{ asset_version }}">
     <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
     <style type="text/css">
         table.dataTable tr.odd {
@@ -168,40 +169,8 @@
         </div>
     </div>
     {% endif %}
+    {% include "number_tiles.html" %}
     {% include "count_bar.html" %}
-
-    <div class="row">
-        <div class="col-sm-6 col-md-4">
-            <div class="panel panel-default">
-                <div class="panel-heading">
-                    <h3 class="panel-title">Population, time point and sample counts</h3>
-                </div>
-                <table class="table">
-                    <thead>
-                    <tr>
-                        <th>Population</th>
-                        <th>Time points</th>
-                        <th>Samples</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    {% for row in population_counts %}
-                        <tr>
-                            <td>{{ row.0 }}</td>
-                            <td>{{ row.1 }}</td>
-                            <td>{{ row.2 }}</td>
-                        </tr>
-                    {% endfor %}
-                    <tr>
-                        <td><b>{{ population_count }}</b></td>
-                        <td><b>{{ time_point_count }}</b></td>
-                        <td><b>{{ sample_count }}</b></td>
-                    </tr>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
 
     <h2>Sample sequencing stats</h2>
     <div class="row">

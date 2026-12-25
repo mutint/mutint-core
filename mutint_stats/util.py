@@ -9,23 +9,6 @@ from django.db.models import F, Sum
 logger = logging.getLogger(__name__)
 
 
-def count_per_population(sample_queryset):
-    """`[(population name, time points, samples), ...]` for the Overview's table.
-
-    It was `get_ale_flask_isolate_count_list`, and it counted samples per flask per ALE --
-    which is what it still does, under the names those three things have now. The third
-    number was called an isolate count and was always a count of samples.
-    """
-    per_population = {}
-    for sample in sample_queryset:
-        time_points = per_population.setdefault(sample.population_name, {})
-        time_points[sample.time_point] = time_points.get(sample.time_point, 0) + 1
-
-    return [(name, len(time_points), sum(time_points.values()))
-            for name, time_points in per_population.items()]
-
-
-
 def uncalled_bases_per_sample(sample_ids):
     """``{sample_id: bases}`` -- how much of the genome could not be called, per sample.
 

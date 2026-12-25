@@ -1259,6 +1259,12 @@ one bar of every mutation by category; the ring of organisms; and the map of exp
 and the bar are totals over the whole installation for every reader. The ring and the map name
 experiments, so `mutint_dashboard/composition.py` builds them from `get_all_user_exps` alone.
 
+**The tiles are `number_tiles.html`, shared with the project page and an experiment's
+Overview**, from `mutint_stats/tiles.py`. All of them leave out the designated ancestor and
+count a time point once per population, and Mutations is the N of the bar underneath.
+Treatments and Organisms are absent when there are none. Organisms counts species over the
+whole installation, so two strains are one: it is a number, and names no experiment.
+
 **The bar is `count_bar.html`, one template on three pages**: here, the project page and an
 experiment's Overview. `mutint_stats.counts.count_bar` takes `{category: n}` and the categories
 are the Counts page's, so a color means one thing everywhere. Its legend is

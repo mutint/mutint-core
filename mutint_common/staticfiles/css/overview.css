@@ -1,4 +1,5 @@
-/* The installation's Overview (mutint_dashboard/templates/dashboard/dashboard.html). */
+/* The Overviews: the tiles are the installation's, a project's and an experiment's
+   (number_tiles.html); the rest is the installation's alone (dashboard/dashboard.html). */
 .overview-tiles { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 24px; }
 .overview-tile {
     flex: 1 1 110px; display: flex; flex-direction: column; align-items: flex-start;
@@ -7,9 +8,9 @@
 }
 .overview-number { font-size: 24px; line-height: 1.2; }
 .overview-word { color: #666; }
-a.overview-tile { flex: 2 1 190px; border-width: 2px; }
-a.overview-tile .overview-number { font-size: 44px; font-weight: bold; line-height: 1.1; }
-a.overview-tile .overview-word { font-size: 18px; }
+.overview-tile-large { flex: 2 1 190px; border-width: 2px; }
+.overview-tile-large .overview-number { font-size: 44px; font-weight: bold; line-height: 1.1; }
+.overview-tile-large .overview-word { font-size: 18px; }
 a.overview-tile:hover, a.overview-tile:focus { text-decoration: none; background: #f7f7f7; }
 .overview-tile-project { border-color: var(--mutint-project); }
 .overview-tile-project .overview-number, .overview-tile-project .overview-word { color: var(--mutint-project); }

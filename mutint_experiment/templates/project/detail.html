@@ -3,6 +3,7 @@
 {% block title %}Project {{ project.name }}{% endblock %}
 {% block header %}Project: <span class="mutint-project-name">{{ project.name }}</span>{% endblock %}
 {% block scripts_and_style %}
+    <link rel="stylesheet" href="{% static 'css/overview.css' %}?v={{ asset_version }}">
     <script type="text/javascript">
         var project_id = {{ project.id }};
         {% include "experiment/_datatables.js" %}
@@ -34,6 +35,7 @@
         <div class="panel-body">{{ project.description|linebreaks }}</div>
     </div>
     {% endif %}
+    {% include "number_tiles.html" %}
     {% include "count_bar.html" %}
     <div class="row">
         <p class="project-intro">Click on an

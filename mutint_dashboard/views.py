@@ -10,12 +10,13 @@ from mutint_common.storage_registry import (
     stale_experiment_ids,
 )
 from mutint_common.util import get_user_context
-from mutint_dashboard.composition import composition
+from mutint_dashboard.composition import composition, organism_count
 from mutint_dashboard.models import InstallationCounts
 from mutint_dashboard.util import counts
 from mutint_experiment.models import Experiment, Project, live
 from mutint_sample.views.common import MUTATION_TYPE_LABELS, MUTATION_TYPE_LIST
 from mutint_stats.counts import count_bar
+from mutint_stats.tiles import tile
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +35,7 @@ def dashboard(request):
     unique = counts(InstallationCounts.UNIQUE_MUTATIONS)
     context = get_user_context(request.user)
     context.update({
-        "count_dict": get_general_count_dict(),
-        "mutation_total": unique.get("total", 0),
+        "tiles": installation_tiles(unique.get("total", 0)),
         "composition": composition(request.user),
         "count_bar": count_bar(unique.get("category") or {}),
     })
@@ -53,6 +53,21 @@ def storage(request):
         return render(request, "403.html", context, status=403)
     context.update(storage_context())
     return render(request, "dashboard/storage.html", context)
+
+
+def installation_tiles(mutations):
+    count = get_general_count_dict()
+    organisms = organism_count()
+    return [
+        tile(count["project"], "Project", url="/project/", kind="project", large=True),
+        tile(count["experiment"], "Experiment", url="/experiment/", kind="experiment",
+             large=True),
+        *([tile(organisms, "Organism")] if organisms else []),
+        tile(count["population"], "Population"),
+        tile(count["time_point"], "Time point"),
+        tile(count["sample"], "Sample"),
+        tile(mutations, "Mutation"),
+    ]
 
 
 def type_rows(calls, unique):

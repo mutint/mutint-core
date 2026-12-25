@@ -1,0 +1,12 @@
+{% load humanize %}
+{% comment %} The row of numbers that opens an Overview: the installation's, a project's and
+   an experiment's. `tiles` comes from mutint_stats/tiles.py; the page loads css/overview.css.
+   A large tile takes a color from its `kind`, and either size may link. {% endcomment %}
+<div class="overview-tiles">
+    {% for tile in tiles %}
+    <{% if tile.url %}a href="{{ tile.url }}"{% else %}div{% endif %} class="overview-tile{% if tile.large %} overview-tile-large{% endif %}{% if tile.kind %} overview-tile-{{ tile.kind }}{% endif %}">
+        <span class="overview-number">{{ tile.number|intcomma }}</span>
+        <span class="overview-word">{{ tile.word }}{{ tile.number|pluralize }}</span>
+    </{% if tile.url %}a{% else %}div{% endif %}>
+    {% endfor %}
+</div>

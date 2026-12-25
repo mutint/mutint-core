@@ -1,6 +1,5 @@
 {% extends 'base.html' %}
 {% load static %}
-{% load humanize %}
 {% block title %}Overview{% endblock %}
 {% block header %}Overview{% endblock %}
 {% block scripts_and_style %}
@@ -8,25 +7,7 @@
     <script defer src="{% static 'js/overview_plots.js' %}?v={{ asset_version }}"></script>
 {% endblock %}
 {% block content %}
-    <div class="overview-tiles">
-        <a class="overview-tile overview-tile-project" href="/project/">
-            <span class="overview-number">{{ count_dict.project|intcomma }}</span>
-            <span class="overview-word">Project{{ count_dict.project|pluralize }}</span>
-        </a>
-        <a class="overview-tile overview-tile-experiment" href="/experiment/">
-            <span class="overview-number">{{ count_dict.experiment|intcomma }}</span>
-            <span class="overview-word">Experiment{{ count_dict.experiment|pluralize }}</span>
-        </a>
-        <div class="overview-tile"><span class="overview-number">{{ count_dict.population|intcomma }}</span>
-            <span class="overview-word">Population{{ count_dict.population|pluralize }}</span></div>
-        <div class="overview-tile"><span class="overview-number">{{ count_dict.time_point|intcomma }}</span>
-            <span class="overview-word">Time point{{ count_dict.time_point|pluralize }}</span></div>
-        <div class="overview-tile"><span class="overview-number">{{ count_dict.sample|intcomma }}</span>
-            <span class="overview-word">Sample{{ count_dict.sample|pluralize }}</span></div>
-        <div class="overview-tile"><span class="overview-number">{{ mutation_total|intcomma }}</span>
-            <span class="overview-word">Mutation{{ mutation_total|pluralize }}</span></div>
-    </div>
-
+    {% include "number_tiles.html" %}
     {% include "count_bar.html" %}
 
     {% if composition %}
