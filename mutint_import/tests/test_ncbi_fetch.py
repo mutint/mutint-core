@@ -281,7 +281,7 @@ class AssemblyReportTestCase(TestCase):
     REPORT = {"reports": [{
         "accession": "GCF_000017985.1",
         "assembly_info": {"assembly_name": "ASM1798v1"},
-        "organism": {"organism_name": "Escherichia coli B str. REL606"}}]}
+        "organism": {"organism_name": "Escherichia coli B str. REL606", "tax_id": 413997}}]}
 
     def _resolve(self, report_response, token="GCF_000017985"):
         sequences = _reports([{"refseq_accession": "NC_012967.1",
@@ -303,7 +303,8 @@ class AssemblyReportTestCase(TestCase):
     def test_the_assembly_is_named_with_its_version_name_and_organism(self):
         plan = self._resolve(_Response(payload=self.REPORT))
         self.assertEqual(plan.assembly, {"accession": "GCF_000017985.1", "name": "ASM1798v1",
-                                         "organism": "Escherichia coli B str. REL606"})
+                                         "organism": "Escherichia coli B str. REL606",
+                                         "tax_id": 413997})
 
     def test_each_record_keeps_its_other_spelling(self):
         """So a contig confirmed under the GenBank spelling is still this GCF_'s member."""
@@ -314,7 +315,7 @@ class AssemblyReportTestCase(TestCase):
         """A caption is not worth refusing an import over."""
         plan = self._resolve(_Response(status_code=500), token="GCF_000017985.1")
         self.assertEqual(plan.assembly, {"accession": "GCF_000017985.1", "name": "",
-                                         "organism": ""})
+                                         "organism": "", "tax_id": None})
         self.assertEqual(plan.accessions, ["NC_012967.1"])
 
     def test_a_report_about_some_other_assembly_is_not_believed(self):

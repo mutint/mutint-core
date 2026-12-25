@@ -456,7 +456,7 @@ def assembly_url(accession):
 def record_assembly_member(sha256, length, assembly, member, user=None):
     """Record that the contig with these bases is one of the sequences `assembly` lists.
 
-    `assembly` is `{"accession", "name", "organism"}` as `ncbi_fetch` resolved it; `member` is
+    `assembly` is `{"accession", "name", "organism", "tax_id"}` as `ncbi_fetch` resolved it; `member` is
     the nucleotide record the contig is confirmed as, which is what the claim rests on. Only
     ever called for a contig whose bases already are that record -- downloaded as part of the
     assembly, or matched to one of its records -- so this is VERIFIED for the same reason the
@@ -478,7 +478,8 @@ def record_assembly_member(sha256, length, assembly, member, user=None):
             "checked_at": timezone.now(),
             "proposed_by": user if (user is not None and user.is_authenticated) else None,
             "record_info": {"name": assembly.get("name") or "",
-                            "organism": assembly.get("organism") or ""},
+                            "organism": assembly.get("organism") or "",
+                            "tax_id": assembly.get("tax_id")},
         })
     return record
 
@@ -526,7 +527,7 @@ def record_assembly(experiment, assembly, records, user=None):
 def assemblies_for(experiment):
     """The assemblies `experiment`'s contigs are confirmed members of, for the Reference page.
 
-    `[{"accession", "name", "organism", "url", "seq_ids", "count", "total"}, ...]` in the order
+    `[{"accession", "name", "organism", "tax_id", "url", "seq_ids", "count", "total"}, ...]` in the order
     their first contig appears. One query, and nothing asked of NCBI: the name and organism
     were stored when the accession was resolved.
     """
@@ -550,6 +551,7 @@ def assemblies_for(experiment):
             "accession": link.accession,
             "name": info.get("name") or "",
             "organism": info.get("organism") or "",
+            "tax_id": info.get("tax_id"),
             "url": assembly_url(link.accession),
             "seq_ids": [],
             "total": len(entries),

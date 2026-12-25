@@ -124,7 +124,7 @@ class Plan:
         self.kind = database
         self.records = [dict(record) for record in records]
         self.title = title
-        #: For an assembly, `{"accession", "name", "organism"}` as NCBI names it -- the
+        #: For an assembly, `{"accession", "name", "organism", "tax_id"}` as NCBI names it -- the
         #: accession versioned even when the typed one was not. None for a nucleotide record.
         self.assembly = dict(assembly) if assembly else None
         self.filename = _SAFE_NAME.sub("_", typed) + SUFFIX
@@ -274,7 +274,7 @@ def _resolve_assembly(token):
 
 
 def _assembly_report(token):
-    """`{"accession", "name", "organism"}`: what NCBI calls the assembly `token` names.
+    """`{"accession", "name", "organism", "tax_id"}`: what NCBI calls the assembly `token` names.
 
     **Best effort, unlike everything else in resolving.** The sequence reports have already
     said what the assembly is made of, which is all an import or a match needs; this is the
@@ -293,10 +293,12 @@ def _assembly_report(token):
         # Not an answer about this assembly -- keep what was typed rather than file the
         # contigs under some other accession.
         accession = ""
+    tax_id = (report.get("organism") or {}).get("tax_id")
     return {
         "accession": accession or token,
         "name": str((report.get("assembly_info") or {}).get("assembly_name") or "").strip(),
         "organism": str((report.get("organism") or {}).get("organism_name") or "").strip(),
+        "tax_id": tax_id if isinstance(tax_id, int) else None,
     }
 
 

@@ -570,7 +570,8 @@ class AssemblyMatchTestCase(_Fixture):
         self.assertIn("test_ref is part of assembly GCF_000005845.2", body["message"])
         link = DatabaseSequenceLink.objects.get(database=DatabaseSequenceLink.NCBI_ASSEMBLY)
         self.assertEqual(link.sha256, chromosome["sha256"])
-        self.assertEqual(link.record_info, {"name": "ASM584v2", "organism": "E. coli K-12"})
+        self.assertEqual(link.record_info, {"name": "ASM584v2", "organism": "E. coli K-12",
+                                            "tax_id": None})
         self.assertEqual(DatabaseSequenceLink.objects.count(), 2)
 
     ASSEMBLY = {"accession": "GCF_000005845.2", "name": "ASM584v2",

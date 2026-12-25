@@ -34,8 +34,9 @@
             <label for="ee-organism">Organism</label>
             <input type="text" class="form-control" id="ee-organism" maxlength="300"
                    value="{{ experiment.organism }}" placeholder="Escherichia coli B str. REL606">
-            <small class="help-block">Genus, species and strain. The Overview's tree is drawn from it;
-                NCBI Taxonomy is asked where the name belongs.</small>
+            <small class="help-block">Genus, species and strain, or an NCBI tax ID.
+                NCBI Taxonomy is asked where it belongs, for the Overview's tree.
+                {% if experiment.tax_id %}Now matched to taxon {{ experiment.tax_id }}{% if experiment.tax_rank %} ({{ experiment.tax_rank }}){% endif %}.{% endif %}</small>
         </div>
 
         <div class="form-group">

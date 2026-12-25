@@ -156,7 +156,7 @@
     {% comment %} The experiment's own words (the `notes` column, labelled Description on
        the edit page) and its publications. Each part shows only when it has something in
        it, and the panel shows only when one part does: "Publication: None" said nothing. {% endcomment %}
-    {% if experiment.organism %}<p id="experiment-organism">Organism: {{ experiment.organism|italicize }}</p>{% endif %}
+    {% if experiment.organism %}<p id="experiment-organism">Organism: {{ experiment.organism|italicize }}{% if taxon_url %} (<a href="{{ taxon_url }}" target="_blank" rel="noopener">NCBI taxon {{ experiment.tax_id }}</a>{% if experiment.tax_rank %}, {{ experiment.tax_rank }}{% endif %}){% endif %}</p>{% endif %}
     {% if notes or pub_qryset %}
     <div class="panel panel-default" id="experiment-description">
         <div class="panel-heading">Description</div>

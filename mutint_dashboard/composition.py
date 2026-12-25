@@ -12,7 +12,7 @@ from mutint_dashboard.util import counts
 from mutint_experiment import paths
 from mutint_experiment.ancestor import exclude_ancestor_samples
 from mutint_experiment.utils import get_all_user_exps
-from mutint_import.organism import RANKS, ranks_of
+from mutint_import.organism import RANKS, one_name_each, ranks_of
 from mutint_sample.models import Sample
 
 
@@ -25,9 +25,8 @@ def composition(user):
         **{path + "__in": [experiment.id for experiment in experiments]}))
         .order_by().values_list(path).annotate(total=Count("pk")))
 
-    ranks = [ranks_of(experiment.organism, experiment.lineage) for experiment in experiments]
-    # A name NCBI was never asked about takes the phylum of another experiment of its genus.
-    phyla = {rank["genus"]: rank["phylum"] for rank in ranks if rank["genus"] and rank["phylum"]}
+    ranks = one_name_each([ranks_of(experiment.organism, experiment.lineage)
+                           for experiment in experiments])
     return [{
         "id": experiment.id,
         "name": experiment.name,
@@ -35,8 +34,7 @@ def composition(user):
         "project": experiment.project.name if experiment.project else "",
         "project_id": experiment.project_id,
         "organism": experiment.organism,
-        "taxa": [rank[name] or (phyla.get(rank["genus"]) if name == "phylum" else None)
-                 for name in RANKS],
+        "taxa": [rank[name] for name in RANKS],
         "mutations": mutations.get(str(experiment.id), 0),
         "samples": samples.get(experiment.id, 0),
     } for experiment, rank in zip(experiments, ranks)]

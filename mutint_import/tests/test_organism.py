@@ -20,10 +20,16 @@ from mutint_sample.models import ReferenceSequences
 REL606 = "Escherichia coli B str. REL606"
 
 
-def answer(genus="Escherichia", species="Escherichia coli"):
-    return {"reports": [{"taxonomy": {"rank": "STRAIN", "classification": {
-        "phylum": {"name": "Pseudomonadota", "id": 1224}, "genus": {"name": genus, "id": 1},
-        "species": {"name": species, "id": 2}}}}]}
+def answer(genus="Escherichia", species="Escherichia coli", name=REL606, tax_id=413997,
+           rank="STRAIN"):
+    return {"reports": [{"taxonomy": {
+        "tax_id": tax_id, "rank": rank, "current_scientific_name": {"name": name},
+        "classification": {
+            "phylum": {"name": "Pseudomonadota", "id": 1224}, "genus": {"name": genus, "id": 561},
+            "species": {"name": species, "id": 562}}}}]}
+
+
+SPECIES = answer(name="Escherichia coli", tax_id=562, rank="SPECIES")
 
 
 UNKNOWN = {"reports": [{"query": ["x"], "errors": [{"reason": "not a recognized name"}]}]}
@@ -44,10 +50,13 @@ class OrganismTestCase(TestCase):
         self.asked = patcher.start()
         self.addCleanup(patcher.stop)
 
-    def install(self, header="  ORGANISM  %s" % REL606):
+    def install(self, header="  ORGANISM  %s" % REL606, taxon=None):
         with open(os.path.join(FIXTURES, "synthetic.gbk")) as handle:
             lines = [line for line in handle.read().split("\n")
                      if not line.startswith(("SOURCE", "  ORGANISM")) and "/organism=" not in line]
+        if taxon:
+            at = next(i for i, line in enumerate(lines) if "/mol_type=" in line)
+            lines.insert(at, '                     /db_xref="taxon:%d"' % taxon)
         at = next(i for i, line in enumerate(lines) if line.startswith("FEATURES"))
         if header:
             lines[at:at] = ["SOURCE      x", header, "            Bacteria; Pseudomonadota."]
@@ -85,29 +94,69 @@ class OrganismTestCase(TestCase):
         entry = ReferenceSequences.objects.get(experiment=self.experiment).seq_ids[0]
         ncbi.record_assembly_member(
             entry["sha256"], entry["length"],
-            {"accession": "GCF_1.1", "name": "ASM1", "organism": REL606}, "NC_1.1")
+            {"accession": "GCF_1.1", "name": "ASM1", "organism": REL606, "tax_id": 413997}, "NC_1.1")
         self.assertTrue(organism.fill(self.experiment))
-        self.assertEqual(REL606, self.experiment.organism)
+        self.assertEqual((REL606, 413997), (self.experiment.organism, self.experiment.tax_id))
 
     def test_a_population_names_it_last(self):
         Population.objects.create(experiment=self.experiment, name="1",
                                   species="Escherichia coli", strain="REL606")
-        self.assertEqual("Escherichia coli REL606", organism.find(self.experiment))
+        self.assertEqual(("Escherichia coli REL606", None), organism.find(self.experiment))
 
     def test_an_unregistered_strain_is_placed_by_its_species(self):
+        self.asked.side_effect = [UNKNOWN, SPECIES]
+        found = organism.look_up("Escherichia coli homemade")
+        self.assertEqual((562, "species"), (found["tax_id"], found["tax_rank"]))
+        self.assertEqual({"rank": "strain", "name": "Escherichia coli homemade", "tax_id": None},
+                         found["lineage"][-1])
+
+    def test_the_reference_s_own_tax_id_is_asked_for_rather_than_its_name(self):
+        self.install(taxon=413997)
+        self.assertEqual((413997, "strain"), (self.experiment.tax_id, self.experiment.tax_rank))
+        self.assertEqual([561, 562, 413997],
+                         [entry["tax_id"] for entry in self.experiment.lineage[1:]])
+        self.assertEqual(1, self.asked.call_count)
+        self.assertTrue(self.asked.call_args.args[0].endswith("/413997/dataset_report"))
+
+    def test_a_strain_filed_under_its_species_id_is_still_a_strain(self):
+        self.asked.return_value = SPECIES
+        found = organism.look_up("Escherichia coli homemade", 562)
+        self.assertEqual(("Escherichia coli homemade", None),
+                         (found["lineage"][-1]["name"], found["lineage"][-1]["tax_id"]))
+
+    def test_an_id_ncbi_does_not_know_falls_back_to_the_name_and_is_dropped(self):
         self.asked.side_effect = [UNKNOWN, answer()]
-        self.assertEqual(["Pseudomonadota", "Escherichia", "Escherichia coli",
-                          "Escherichia coli homemade"],
-                         [entry["name"] for entry in organism.look_up("Escherichia coli homemade")])
+        self.assertEqual(413997, organism.look_up(REL606, 999999999)["tax_id"])
+        self.asked.side_effect = None
+        self.asked.return_value = UNKNOWN
+        self.experiment.organism, self.experiment.tax_id = "999999999", 999999999
+        self.experiment.save()
+        organism.store_lineage(self.experiment)
+        self.experiment.refresh_from_db()
+        self.assertEqual(("999999999", None), (self.experiment.organism, self.experiment.tax_id))
+
+    def test_what_counts_as_a_tax_id(self):
+        for text in ("413997", "taxon:413997", "txid413997", "Tax ID 413997", " taxid: 413997 "):
+            self.assertEqual(413997, organism.parse_tax_id(text), text)
+        for text in ("", None, "Escherichia coli 413997", "K-12", "12345678901"):
+            self.assertIsNone(organism.parse_tax_id(text), text)
+
+    def test_a_taxon_renamed_between_lookups_is_one_name(self):
+        def row(name, tax_id):
+            return organism.ranks_of("x", [{"rank": "genus", "name": name, "tax_id": tax_id}])
+        named = organism.one_name_each([row("Methylobacterium", 7), row("Methylorubrum", 7),
+                                        organism.ranks_of("Methylobacterium extorquens", [])])
+        self.assertEqual(["Methylorubrum"] * 3, [entry["genus"] for entry in named])
 
     def test_a_renamed_species_is_not_a_strain(self):
-        self.asked.return_value = answer("Methylorubrum", "Methylorubrum extorquens")
+        self.asked.return_value = answer("Methylorubrum", "Methylorubrum extorquens",
+                                         name="Methylorubrum extorquens", tax_id=562, rank="SPECIES")
         self.assertEqual(["Pseudomonadota", "Methylorubrum", "Methylorubrum extorquens"],
-                         [entry["name"] for entry in organism.look_up("Methylobacterium extorquens")])
+                         [entry["name"] for entry in organism.look_up("Methylobacterium extorquens")["lineage"]])
 
     def test_a_name_ncbi_does_not_know_has_no_lineage(self):
         self.asked.return_value = UNKNOWN
-        self.assertEqual([], organism.look_up("Nonesuch bogusii"))
+        self.assertIsNone(organism.look_up("Nonesuch bogusii"))
 
     def test_only_the_name_is_sent(self):
         organism.look_up(REL606)
@@ -116,9 +165,10 @@ class OrganismTestCase(TestCase):
         self.assertEqual({}, params)
 
     def test_ranks_are_read_from_the_name_without_a_lineage(self):
-        self.assertEqual({"phylum": None, "genus": "Escherichia", "species": "Escherichia coli",
-                          "strain": REL606}, organism.ranks_of(REL606, []))
-        self.assertEqual([None] * 4, list(organism.ranks_of("", []).values()))
+        self.assertEqual([None, "Escherichia", "Escherichia coli", REL606],
+                         [name for name, _ in organism.ranks_of(REL606, []).values()])
+        for nameless in ("", "413997"):
+            self.assertEqual([(None, None)] * 4, list(organism.ranks_of(nameless, []).values()))
 
     def test_the_edit_page_sets_it_and_looks_it_up(self):
         self.client.force_login(self.owner)
@@ -131,6 +181,9 @@ class OrganismTestCase(TestCase):
         self.assertContains(self.client.get("/stats/?experiment_id=%d" % self.experiment.id),
                             'id="experiment-organism"')
 
+        self.assertContains(self.client.get("/stats/?experiment_id=%d" % self.experiment.id),
+                            "https://www.ncbi.nlm.nih.gov/datasets/taxonomy/413997/")
+
         # A caller that says nothing about it changes nothing, and an unchanged one asks nothing.
         self.asked.reset_mock()
         with self.captureOnCommitCallbacks(execute=True):
@@ -138,14 +191,31 @@ class OrganismTestCase(TestCase):
             self.client.post(url + "update/", {"name": "E", "organism": REL606})
         self.asked.assert_not_called()
 
+    def test_a_typed_tax_id_becomes_the_name(self):
+        self.client.force_login(self.owner)
+        url = "/experiment/%d/update/" % self.experiment.id
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, {"name": "E", "organism": "taxon:413997"})
+        self.experiment.refresh_from_db()
+        self.assertEqual((REL606, 413997), (self.experiment.organism, self.experiment.tax_id))
+
+        # Another name is another organism, so the ID goes with the old one.
+        self.asked.side_effect = ncbi_fetch.FetchError("no network")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, {"name": "E", "organism": "Mine"})
+        self.experiment.refresh_from_db()
+        self.assertEqual((None, "", []), (self.experiment.tax_id, self.experiment.tax_rank,
+                                          self.experiment.lineage))
+
     def test_it_travels_in_an_archive(self):
         self.install()
         manifest = json.loads(json.dumps(archive.build_manifest(self.experiment)))
         other = Experiment.objects.create(name="F", project=self.experiment.project)
         archive.apply_manifest(other, manifest, {})
         other.refresh_from_db()
-        self.assertEqual((self.experiment.organism, self.experiment.lineage),
-                         (other.organism, other.lineage))
+        self.assertEqual([getattr(self.experiment, field) for field in organism.FIELDS],
+                         [getattr(other, field) for field in organism.FIELDS])
+        self.assertEqual(413997, other.tax_id)
 
         # One written before the field existed says nothing, so it changes nothing.
         del manifest["experiment"]["organism"], manifest["experiment"]["lineage"]
@@ -160,4 +230,10 @@ class OrganismTestCase(TestCase):
         call_command("organisms", stdout=out)
         self.assertIn("P / E: not specified", out.getvalue())
         call_command("organisms", fill=True, stdout=out)
-        self.assertIn("P / E: %s (Pseudomonadota)" % REL606, out.getvalue())
+        self.assertIn("P / E: %s (taxon 413997 strain)" % REL606, out.getvalue())
+
+        # A name with no ID gets one; `--fill` keeps the name.
+        Experiment.objects.filter(pk=self.experiment.pk).update(tax_id=None, tax_rank="")
+        call_command("organisms", fill=True, stdout=out)
+        self.experiment.refresh_from_db()
+        self.assertEqual((REL606, 413997), (self.experiment.organism, self.experiment.tax_id))

@@ -8,6 +8,7 @@ from mutint_sample.views import common
 from mutint_stats.util import count_per_population,\
     get_sample_info_list
 from mutint_common.util import get_user_context
+from mutint_import.organism import taxon_url
 from mutint_stats.counts import category_counts, count_bar
 import logging
 from mutint_common.context_registry import get_experiment_context
@@ -74,6 +75,7 @@ def stats(request):
                         "experiment_id": experiment_id,
                         # Unfiltered: this page summarizes what the experiment holds, as the
                         # installation's Overview does, and is not a set of rows to read.
+                        "taxon_url": taxon_url(experiment.tax_id),
                         "count_bar": count_bar(category_counts(
                             get_evolved_call_queryset(experiment.id))),
                         "sample_info_list": sample_info_list,

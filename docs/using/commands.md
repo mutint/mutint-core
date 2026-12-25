@@ -46,12 +46,12 @@ README stating the expected answer.
 
 ```bash
 ./mutint organisms            # each experiment's organism
-./mutint organisms --fill     # name the blanks from stored data, and look up missing ranks
+./mutint organisms --fill     # name the blanks from stored data, and look up missing tax IDs
 ```
 
 The Overview groups experiments by organism. An import names it when the reference says what it
-is; otherwise type it on **Edit experiment**. `--fill` never replaces a name, and sends only the
-organism's name to NCBI Taxonomy.
+is; otherwise type its name or its NCBI tax ID on **Edit experiment**. `--fill` never replaces a
+name, and sends NCBI Taxonomy only the name or the ID.
 
 ## Background work and housekeeping
 

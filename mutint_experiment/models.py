@@ -118,9 +118,13 @@ class Experiment(SoftDeleteMixin):
     notes = models.TextField(**blank_field)
     project = models.ForeignKey(Project, default=None, **blank_field, on_delete=models.DO_NOTHING)
 
-    #: What it is of, as a name, and `[{"rank", "name"}, ...]` from phylum to strain. Per
-    #: experiment because the reference is. See mutint_import/organism.py.
+    #: What it is of, as a name, and `[{"rank", "name", "tax_id"}, ...]` from phylum to strain.
+    #: `tax_id` is the closest taxon NCBI has and `tax_rank` that taxon's rank, since a lab
+    #: strain often matches only at its species. Per experiment because the reference is. See
+    #: mutint_import/organism.py.
     organism = models.CharField(max_length=300, blank=True, default="")
+    tax_id = models.PositiveIntegerField(null=True, blank=True)
+    tax_rank = models.CharField(max_length=30, blank=True, default="")
     lineage = models.JSONField(default=list, blank=True)
 
     # --- the lock ---------------------------------------------------------------------

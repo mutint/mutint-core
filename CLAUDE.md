@@ -4733,8 +4733,10 @@ matching one:
 
 ### An experiment has an organism
 
-`Experiment.organism` is a name and `Experiment.lineage` its phylum, genus, species and strain,
-as `[{"rank", "name"}, ...]`. On the experiment because the reference is.
+`Experiment.organism` is a name, free text because a lab strain often has no taxon of its own.
+`tax_id` is the closest taxon NCBI has and `tax_rank` its rank, so a strain matched only at its
+species says so. `lineage` is its phylum, genus, species and strain, as
+`[{"rank", "name", "tax_id"}, ...]`. On the experiment because the reference is.
 `mutint_import/organism.py` is the whole of it.
 
 **`fill` names it only when nobody has**, from what is already stored: the reference's own
@@ -4743,12 +4745,19 @@ as `[{"rank", "name"}, ...]`. On the experiment because the reference is.
 `run_post_processing`, an accession import and an NCBI match -- and cannot raise, because the
 import it follows is already done. A person's entry on the Edit page is never replaced.
 
-**The ranks are asked of NCBI Taxonomy, by a job, and only the name is sent.** A GenBank lineage
-does not say which of its names is the phylum. An unregistered strain is asked for again by its
-first two words. No answer costs only the phylum: `ranks_of` reads genus and species off the
-name, and the ring borrows the phylum of another experiment of the same genus.
+**The ranks are asked of NCBI Taxonomy, by a job, and only the ID or the name is sent.** A
+GenBank lineage does not say which of its names is the phylum. The ID a reference carries
+(`/db_xref="taxon:413997"`) or its assembly's is asked for first and needs no matching; then the
+name; then its first two words, for an unregistered strain. No answer costs only the phylum:
+`ranks_of` reads genus and species off the name. The Edit page's box takes a tax ID too, and the
+job replaces it with NCBI's name.
 
-`./mutint organisms` lists them and `--fill` names the blanks. The archive carries both fields,
+**The ring groups by ID, through one name per ID.** NCBI renames taxa, so two experiments looked
+up at different times can hold one taxon under two names; `one_name_each` settles that on the
+server, and joins a name with no ID to the taxon of that name.
+
+`./mutint organisms` lists them and `--fill` names the blanks and adds missing IDs. The archive
+carries all four fields,
 and one without them changes nothing on import.
 
 ### An experiment travels as an archive

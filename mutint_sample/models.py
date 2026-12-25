@@ -799,7 +799,7 @@ class DatabaseSequenceLink(models.Model):
     detail = models.TextField(blank=True, default="")
     checked_at = models.DateTimeField(**blank_field)
     proposed_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, **blank_field)
-    #: What the database says the record is, for a page to name it: `{"name", "organism"}`
+    #: What the database says the record is, for a page to name it: `{"name", "organism", "tax_id"}`
     #: for an assembly. Read when the accession was resolved and stored, so rendering the
     #: Reference page never asks NCBI anything. Empty for a nucleotide row.
     record_info = models.JSONField(default=dict, blank=True)
