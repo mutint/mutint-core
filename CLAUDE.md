@@ -1266,9 +1266,10 @@ the segments' tooltip, one entry at a time, and stays in the page for a screen r
 present call in a live experiment, the ancestor's subtracted. Here the counts are stored, by
 `rebuild_mutation_counts`; the other two pages count per request and apply no reader's filter.
 
-**The ring and the map are `js/overview_plots.js`, from one list.** The color is the genus in
-both: seven validated slots go to the genera with the most experiments, in fixed order, and the
-rest share grey. Some slots are under 3:1 on white, so names are printed on the marks and the
+**The ring and the map are `js/overview_plots.js`, from one list.** In the ring the color is
+the genus: seven validated slots go to the genera with the most experiments, in fixed order, and
+the rest share grey. In the map each experiment has its own, since an installation is often all
+one genus and every block is labelled. Some slots are under 3:1 on white, so names are printed on the marks and the
 table beside the ring lists every experiment with its numbers. A rank nobody knows leaves its
 place in the ring empty rather than moving the next one inward.
 

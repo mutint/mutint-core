@@ -34,18 +34,21 @@
        names every experiment with its numbers, which makes it the table of both. {% endcomment %}
     <div id="overview-plots">
         {{ composition|json_script:"overview-data" }}
-        <div class="overview-controls">Size by:
-            <div class="btn-group" role="group">
-                <button type="button" class="btn btn-default active" data-size="mutations" aria-pressed="true">Mutations</button>
-                <button type="button" class="btn btn-default" data-size="samples" aria-pressed="false">Samples</button>
-                <button type="button" class="btn btn-default" data-size="experiments" aria-pressed="false">Experiments</button>
+        <div class="overview-box">
+            <div class="overview-controls"><div>Size by:
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-default active" data-size="mutations" aria-pressed="true">Mutations</button>
+                    <button type="button" class="btn btn-default" data-size="samples" aria-pressed="false">Samples</button>
+                    <button type="button" class="btn btn-default" data-size="experiments" aria-pressed="false">Experiments</button>
+                </div>
+                </div>
+                <div class="overview-legend" data-role="legend"></div>
+            </div>
+            <div class="overview-organisms">
+                <div class="overview-ring" data-role="ring"></div>
+                <div class="overview-list" data-role="list" aria-live="polite"></div>
             </div>
         </div>
-        <div class="overview-organisms">
-            <div class="overview-ring" data-role="ring"></div>
-            <div class="overview-list" data-role="list" aria-live="polite"></div>
-        </div>
-        <div class="overview-legend" data-role="legend"></div>
 
         <div class="overview-map" data-role="map"></div>
     </div>

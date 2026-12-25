@@ -10,8 +10,10 @@
  *   mutations and linking to the experiment. One with no mutations has no block; the list
  *   beside the ring still names it.
  *
- * Color is the genus in both. The seven genera with the most experiments get one each, in
- * that order, and the rest share grey; the ring's outer ranks are tints of their genus.
+ * In the ring color is the genus. The seven genera with the most experiments get one each, in
+ * that order, and the rest share grey; the outer ranks are tints of their genus. In the map
+ * every experiment has its own: an installation is often all one genus, and each block carries
+ * its name, so there the color only has to tell a block from its neighbors.
  */
 (function () {
     "use strict";
@@ -211,6 +213,7 @@
                 var row = html("tr", undefined, body);
                 var link = html("a", e.name, html("td", undefined, row));
                 link.href = e.url;
+                link.className = "mutint-experiment-name";
                 link.title = e.project;
                 html("td", e.organism || NONE, row);
                 html("td", e.mutations.toLocaleString(), row);
@@ -245,6 +248,13 @@
             }
             return out;
         }
+        /* By age, so an experiment keeps its color as others are added: seven hues, then the
+           same seven lighter, then lighter again. */
+        var blockColors = {};
+        experiments.map(function (e) { return e.id; }).sort(function (a, b) { return a - b; })
+            .forEach(function (id, i) {
+                blockColors[id] = tint(COLORS[i % COLORS.length], [1, 0.65, 0.4][Math.floor(i / COLORS.length) % 3]);
+            });
         function clip(text, size, room) {
             if (width(text, size) <= room) { return text; }
             while (text && width(text + "…", size) > room) { text = text.slice(0, -1); }
@@ -272,14 +282,18 @@
                 if (w < 2 || h < 2) { x = box.x; y = box.y; w = box.w; h = box.h; }
                 var name = h > 44 ? clip(box.item.name, 13, w - 4) : "";
                 if (name) {
-                    var heading = el("text", { x: x + 1, y: y + 13, "font-size": 13, "font-weight": "bold", fill: INK }, name);
+                    var heading = el("text", { x: x + 1, y: y + 13, "font-size": 13, "font-weight": "bold",
+                                               "class": "overview-map-project" }, name);
                     heading.appendChild(el("title", {}, box.item.name));
-                    svg.appendChild(heading);
+                    // Every experiment sits in a project; only a stray one has nowhere to link.
+                    var project = box.item.items[0].experiment.project_id;
+                    var above = project ? svg.appendChild(el("a", { href: "/project/" + project + "/" })) : svg;
+                    above.appendChild(heading);
                     y += 19;
                     h -= 19;
                 }
                 squarify(box.item.items, x, y, w, h).forEach(function (b) {
-                    var e = b.item.experiment, fill = colorOf(genus(e)), ink = inkOn(fill);
+                    var e = b.item.experiment, fill = blockColors[e.id], ink = inkOn(fill);
                     var bw = Math.max(1, b.w - 2), bh = Math.max(1, b.h - 2);
                     var link = el("a", { href: e.url, "class": "overview-block" });
                     link.setAttribute("aria-label", e.name + ", " + count(e.mutations, "mutations"));
@@ -290,9 +304,11 @@
                     var words = bh > 20 ? clip(e.name, 12, bw - 12) : "";
                     if (words) {
                         link.appendChild(el("text", { x: b.x + 6, y: b.y + 16, "font-size": 12, fill: ink }, words));
-                        if (bh > 36 && width(e.mutations.toLocaleString(), 12) < bw - 12) {
+                        var total = [count(e.mutations, "mutations"), e.mutations.toLocaleString()]
+                            .filter(function (t) { return width(t, 12) <= bw - 12; })[0];
+                        if (bh > 36 && total) {
                             link.appendChild(el("text", { x: b.x + 6, y: b.y + 31, "font-size": 12, fill: ink },
-                                                e.mutations.toLocaleString()));
+                                                total));
                         }
                     }
                     svg.appendChild(link);
