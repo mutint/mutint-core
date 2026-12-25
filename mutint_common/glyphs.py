@@ -35,18 +35,18 @@ BARBELL = "barbell"               # inversion: two triangles pointing outward fr
 
 #: Every glyph with the words the legend shows beside it, in legend order.
 GLYPHS = (
-    (CIRCLE, "synonymous base substitution"),
-    (SQUARE, "nonsynonymous base substitution"),
-    (TOMBSTONE, "nonsense base substitution"),
-    (DIAMOND_DOWN, "intergenic base substitution"),
-    (DIAMOND, "base substitution in an RNA gene or pseudogene"),
-    (TRIANGLE, "small deletion (≤ 50 bp)"),
-    (TRIANGLE_DOWN, "small insertion (≤ 50 bp)"),
-    (BOWTIE, "mobile element insertion"),
-    (TRAPEZOID, "large deletion (> 50 bp)"),
-    (TRAPEZOID_DOWN, "large insertion or amplification (> 50 bp)"),
-    (PARALLELOGRAM, "gene conversion, integration, or multibase substitution"),
-    (BARBELL, "inversion"),
+    (CIRCLE, "Synonymous base substitution"),
+    (SQUARE, "Nonsynonymous base substitution"),
+    (TOMBSTONE, "Nonsense base substitution"),
+    (DIAMOND_DOWN, "Intergenic base substitution"),
+    (DIAMOND, "Base substitution in an RNA gene or pseudogene"),
+    (TRIANGLE, "Small deletion (≤ 50 bp)"),
+    (TRIANGLE_DOWN, "Small insertion (≤ 50 bp)"),
+    (BOWTIE, "Mobile element insertion"),
+    (TRAPEZOID, "Large deletion (> 50 bp)"),
+    (TRAPEZOID_DOWN, "Large insertion or amplification (> 50 bp)"),
+    (PARALLELOGRAM, "Gene conversion, integration, or multibase substitution"),
+    (BARBELL, "Inversion"),
 )
 
 #: The three shades, in legend order, with what each says about the gene.
@@ -54,9 +54,9 @@ SOLID = "solid"
 OUTLINE = "outline"
 GRAY = "gray"
 SHADES = (
-    (SOLID, "predicted to inactivate the gene"),
-    (OUTLINE, "no inactivation predicted"),
-    (GRAY, "in the promoter"),
+    (SOLID, "Predicted to inactivate the gene"),
+    (OUTLINE, "No inactivation predicted"),
+    (GRAY, "In the promoter"),
 )
 
 _SNP_GLYPHS = {
