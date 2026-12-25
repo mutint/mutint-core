@@ -7,7 +7,6 @@
 }
 .overview-number { font-size: 24px; line-height: 1.2; }
 .overview-word { color: #666; }
-.overview-note { color: #666; font-size: 12px; }
 a.overview-tile { flex: 2 1 190px; border-width: 2px; }
 a.overview-tile .overview-number { font-size: 44px; font-weight: bold; line-height: 1.1; }
 a.overview-tile .overview-word { font-size: 18px; }
@@ -34,3 +33,4 @@ a.overview-tile:hover, a.overview-tile:focus { text-decoration: none; background
 .overview-wedge:hover, .overview-block:hover rect { opacity: 0.8; }
 .overview-wedge:focus, .overview-block:focus rect { outline: none; stroke: #191919; stroke-width: 3; }
 .overview-wedge-chosen { stroke: #191919; }
+.overview-map { margin-top: 24px; }

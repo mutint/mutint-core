@@ -26,6 +26,17 @@ label.counts-control { font-weight: normal; margin: 0; }
 }
 .counts-plot { overflow-x: auto; max-width: 100%; }
 .mutint-count-bars { display: block; }
-.count-bar { margin-bottom: 20px; }
+.count-bar { position: relative; margin-bottom: 20px; }
+/* The legend as the bar's tooltip: out of sight but still read aloud until it is open. */
+.count-bar-tip:not(.count-bar-tip-open) {
+    position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%);
+}
+.count-bar-tip-open {
+    position: absolute; top: 60px; z-index: 20; display: block; width: max-content; max-width: 100%;
+    margin: 0; padding: 4px 10px; background: #fff; border: 1px solid #adb5bd; border-radius: 4px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2); pointer-events: none;
+}
+.count-bar-tip .counts-legend-box { border: 0; padding: 0; line-height: 1.6; }
+.count-bar-tip .counts-legend-entry { margin: 0; }
+.count-bar-tip-open legend, .count-bar-tip-open .counts-legend-entry:not(.count-bar-here) { display: none; }
 .count-bar-n { color: #666; white-space: nowrap; }
-.count-bar .counts-legend-entry { display: inline-block; white-space: normal; }

@@ -2,18 +2,20 @@
 {% comment %} One stacked bar of what kinds of mutation there are, stretched to 100%, with N.
    Include it with `count_bar` in the context (mutint_stats.counts.count_bar), once per page.
    js/count_bars.js draws it, as it does the Counts page, so the colors and categories are the
-   same. The legend carries the numbers, which makes it the bar as text. {% endcomment %}
+   same. The legend carries the numbers. The script turns it into the bar's tooltip, still in
+   the page for a screen reader; without the script it is simply shown. {% endcomment %}
 <link rel="stylesheet" href="{% static 'css/counts.css' %}?v={{ asset_version }}">
 <div class="count-bar">
     {% if count_bar.n %}
     {{ count_bar.data|json_script:"count-bar-data" }}
-    <div class="counts-plot" data-count-bar="count-bar-data" aria-hidden="true"></div>
-    <div class="counts-legend">
+    <div class="counts-plot" data-count-bar="count-bar-data" data-legend="count-bar-legend"
+         role="img" aria-label="Mutations by category" aria-describedby="count-bar-legend"></div>
+    <div class="counts-legend" id="count-bar-legend">
         {% for box in count_bar.legend %}
         <fieldset class="counts-legend-box">
             <legend>{{ box.title }}</legend>
             {% for entry in box.entries %}
-            <span class="counts-legend-entry"><span class="counts-swatch" style="background: {{ entry.color }}"></span>
+            <span class="counts-legend-entry" data-category="{{ entry.key }}"><span class="counts-swatch" style="background: {{ entry.color }}"></span>
                 {{ entry.words }} <span class="count-bar-n">{{ entry.n|intcomma }} ({{ entry.percent|floatformat:1 }}%)</span></span>
             {% endfor %}
         </fieldset>

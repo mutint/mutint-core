@@ -12,12 +12,10 @@
         <a class="overview-tile overview-tile-project" href="/project/">
             <span class="overview-number">{{ count_dict.project|intcomma }}</span>
             <span class="overview-word">Project{{ count_dict.project|pluralize }}</span>
-            {% if openable_projects < count_dict.project %}<span class="overview-note">{{ openable_projects|intcomma }} you can open</span>{% endif %}
         </a>
         <a class="overview-tile overview-tile-experiment" href="/experiment/">
             <span class="overview-number">{{ count_dict.experiment|intcomma }}</span>
             <span class="overview-word">Experiment{{ count_dict.experiment|pluralize }}</span>
-            {% if openable_experiments < count_dict.experiment %}<span class="overview-note">{{ openable_experiments|intcomma }} you can open</span>{% endif %}
         </a>
         <div class="overview-tile"><span class="overview-number">{{ count_dict.population|intcomma }}</span>
             <span class="overview-word">Population{{ count_dict.population|pluralize }}</span></div>
@@ -29,7 +27,6 @@
             <span class="overview-word">Mutation{{ mutation_total|pluralize }}</span></div>
     </div>
 
-    <h2>Mutations</h2>
     {% include "count_bar.html" %}
 
     {% if composition %}
@@ -37,11 +34,6 @@
        names every experiment with its numbers, which makes it the table of both. {% endcomment %}
     <div id="overview-plots">
         {{ composition|json_script:"overview-data" }}
-        <h2>Organisms</h2>
-        {% if openable_experiments < count_dict.experiment %}
-        <p>The two plots below show the {{ openable_experiments|intcomma }}
-            experiment{{ openable_experiments|pluralize }} you can open.</p>
-        {% endif %}
         <div class="overview-controls">Size by:
             <div class="btn-group" role="group">
                 <button type="button" class="btn btn-default active" data-size="mutations" aria-pressed="true">Mutations</button>
@@ -55,10 +47,7 @@
         </div>
         <div class="overview-legend" data-role="legend"></div>
 
-        <h2>Experiments</h2>
-        <p>Each block is an experiment, as large as the number of mutations it has. Click one to open it.</p>
         <div class="overview-map" data-role="map"></div>
-        <p data-role="empty-experiments" hidden></p>
     </div>
     {% endif %}
 

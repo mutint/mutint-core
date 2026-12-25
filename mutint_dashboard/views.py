@@ -14,7 +14,6 @@ from mutint_dashboard.composition import composition
 from mutint_dashboard.models import InstallationCounts
 from mutint_dashboard.util import counts
 from mutint_experiment.models import Experiment, Project, live
-from mutint_experiment.utils import get_all_user_exps, get_user_projects
 from mutint_sample.views.common import MUTATION_TYPE_LABELS, MUTATION_TYPE_LIST
 from mutint_stats.counts import count_bar
 
@@ -24,8 +23,7 @@ logger = logging.getLogger(__name__)
 def dashboard(request):
     """The installation's Overview: how much there is, and what kinds of mutation.
 
-    The totals are the installation's, whoever is reading. The two that link to a list also
-    say how many the reader can open, where that is fewer, because the list shows only those.
+    The totals are the installation's, whoever is reading.
     """
     start_time = time.time()
     # The lazy half of the rebuild contract: marking the totals stale is cheap and recounting
@@ -38,8 +36,6 @@ def dashboard(request):
     context.update({
         "count_dict": get_general_count_dict(),
         "mutation_total": unique.get("total", 0),
-        "openable_projects": live(get_user_projects(request.user)).count(),
-        "openable_experiments": get_all_user_exps(request.user).count(),
         "composition": composition(request.user),
         "count_bar": count_bar(unique.get("category") or {}),
     })

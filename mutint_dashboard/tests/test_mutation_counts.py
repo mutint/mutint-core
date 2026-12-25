@@ -192,6 +192,3 @@ class MutationCountsTestCase(TestCase):
 
     def test_the_page_with_nothing_in_it(self):
         self.assertContains(self.client.get("/dashboard"), "No mutations yet")
-
-    def test_the_tiles_say_when_the_list_is_shorter(self):
-        self.assertContains(self.client.get("/dashboard"), "0 you can open")

@@ -25,7 +25,9 @@
  *   fontFamily   named on the root, so the node on the page is also the file a reader saves.
  *
  * An element with `data-count-bar="<id of a json_script>"` is drawn by this file on its own,
- * as wide as it is: that is `count_bar.html`, one bar in percent.
+ * as wide as it is: that is `count_bar.html`, one bar in percent. Its `data-legend` names the
+ * legend, which becomes the tooltip, one entry at a time: the segment under the pointer, or
+ * the one the arrow keys have reached.
  *
  * `serialize(svg)` is that file's bytes, and `download(text, name, type)` saves them.
  */
@@ -195,7 +197,7 @@
                 var tip = bar.label + ": " + c.words + ", " + seg.all + " of " + bar.n + " (" + share + "%)"
                     + (seg.inactivating ? "; " + seg.inactivating + " " + hatchWords.charAt(0).toLowerCase()
                        + hatchWords.slice(1) : "");
-                var g = el("g");
+                var g = el("g", { "data-category": c.key });
                 g.appendChild(el("title", {}, tip));
                 g.appendChild(el("rect", { x: fmt(x(lo)), y: fmt(y), width: fmt(x(hi) - x(lo)), height: h,
                                            fill: c.color, stroke: "none" }));
@@ -281,6 +283,63 @@
         }
         render();
         window.addEventListener("resize", render);
+        var legend = document.getElementById(node.getAttribute("data-legend") || "");
+        if (legend) { tooltip(node, legend); }
+    }
+
+    function tooltip(node, legend) {
+        var REACH = 4, at = -1;
+        legend.classList.add("count-bar-tip");
+        node.setAttribute("tabindex", "0");
+        function segments() { return Array.prototype.slice.call(node.querySelectorAll("g[data-category]")); }
+        function show(index) {
+            var list = segments(), segment = list[index];
+            at = index;
+            if (!segment) { hide(); return; }
+            // The browser's own tooltip would come up over this one.
+            list.forEach(function (g) { var t = g.querySelector("title"); if (t) { t.remove(); } });
+            Array.prototype.forEach.call(legend.querySelectorAll("[data-category]"), function (entry) {
+                entry.classList.toggle("count-bar-here",
+                    entry.getAttribute("data-category") === segment.getAttribute("data-category"));
+            });
+            legend.classList.add("count-bar-tip-open");
+            // Under the middle of its segment, and never past either edge.
+            var box = segment.getBoundingClientRect(), left = node.getBoundingClientRect().left;
+            var middle = (box.left + box.right) / 2 - left - legend.offsetWidth / 2;
+            legend.style.left = Math.max(0, Math.min(node.clientWidth - legend.offsetWidth, middle)) + "px";
+        }
+        function hide() {
+            at = -1;
+            legend.classList.remove("count-bar-tip-open");
+            legend.style.left = "";
+        }
+        /* The segment at the pointer. One too thin to point at is reached from a few pixels
+           either side, ahead of the wide one it sits against. */
+        function under(event) {
+            var found = -1, nearest = Infinity;
+            segments().forEach(function (g, i) {
+                var box = g.getBoundingClientRect(), x = event.clientX;
+                if (event.clientY < box.top - REACH || event.clientY > box.bottom + REACH) { return; }
+                var away = Math.abs(x - (box.left + box.right) / 2);
+                if (box.width < 2 * REACH && away <= REACH) {
+                    if (away < nearest) { nearest = away; found = i; }
+                } else if (nearest === Infinity && x >= box.left && x <= box.right) {
+                    found = i;
+                }
+            });
+            return found;
+        }
+        node.addEventListener("mousemove", function (event) { show(under(event)); });
+        node.addEventListener("mouseleave", hide);
+        node.addEventListener("focus", function () { if (at < 0) { show(0); } });
+        node.addEventListener("blur", hide);
+        node.addEventListener("keydown", function (event) {
+            var step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+            if (event.key === "Escape") { hide(); }
+            if (!step) { return; }
+            event.preventDefault();
+            show(Math.max(0, Math.min(segments().length - 1, at + step)));
+        });
     }
     function mountAll() {
         Array.prototype.forEach.call(document.querySelectorAll("[data-count-bar]"), mount);

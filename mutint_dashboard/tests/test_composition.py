@@ -41,7 +41,6 @@ class CompositionTestCase(TestCase):
         page = self.client.get("/dashboard")
         self.assertNotContains(page, "secret-name")
         self.assertNotContains(page, "albertii")
-        self.assertContains(page, "1 you can open")
         self.assertEqual(5, page.context["count_bar"]["n"], "the bar is the whole installation")
 
         self.client.force_login(self.owner)

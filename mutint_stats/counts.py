@@ -158,7 +158,7 @@ def count_bar(counts):
     words = {entry["words"]: entry["key"] for entry in payload["bar_categories"]}
     legend = []
     for box in count_legend():
-        entries = [dict(entry, n=counts[words[entry["words"]]],
+        entries = [dict(entry, key=words[entry["words"]], n=counts[words[entry["words"]]],
                         percent=100.0 * counts[words[entry["words"]]] / total)
                    for entry in box["entries"] if counts.get(words[entry["words"]])]
         if entries:

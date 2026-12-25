@@ -7,7 +7,8 @@
  *   experiments' mutations, samples or number. Choosing one lists its experiments beside it;
  *   the centre goes back to all of them.
  * - **The map** is a treemap: a box per project, in it a block per experiment, sized by
- *   mutations and linking to the experiment.
+ *   mutations and linking to the experiment. One with no mutations has no block; the list
+ *   beside the ring still names it.
  *
  * Color is the genus in both. The seven genera with the most experiments get one each, in
  * that order, and the rest share grey; the ring's outer ranks are tints of their genus.
@@ -299,17 +300,6 @@
             });
             node.appendChild(svg);
         }
-        function withoutMutations() {
-            var empty = experiments.filter(function (e) { return !e.mutations; }), node = part("empty-experiments");
-            if (!empty.length) { return; }
-            node.hidden = false;
-            node.appendChild(document.createTextNode("No mutations yet: "));
-            empty.forEach(function (e, i) {
-                if (i) { node.appendChild(document.createTextNode(", ")); }
-                html("a", e.name, node).href = e.url;
-            });
-        }
-
         var buttons = root.querySelectorAll("[data-size]");
         Array.prototype.forEach.call(buttons, function (button) {
             button.addEventListener("click", function () {
@@ -324,7 +314,6 @@
         ring();
         legend();
         map();
-        withoutMutations();
         window.addEventListener("resize", map);
     }
 
