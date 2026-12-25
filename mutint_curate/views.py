@@ -452,6 +452,7 @@ def mutation_edit(request):
             "mutation": mutation,
             "schema": validation.form_schema(),
             "initial": _initial_fields(mutation),
+            "carried": record_builder.carried_keys(mutation, mutation.mutation_type),
             "targets": carrying,
             "selected_ids": _initial_selection(request, carrying),
             "sample_count": len(carrying),
@@ -528,7 +529,7 @@ def _initial_fields(mutation):
     add form knows nothing about cannot appear.
     """
     data = dict(mutation.genome_diff)
-    for key in ("type", "id", "parent_ids", "frequency"):
+    for key in history.RECORD_BOOKKEEPING:
         data.pop(key, None)
     return {name: ("" if value is None else value) for name, value in data.items()}
 
@@ -742,7 +743,7 @@ def _plan_copy(experiment, sources, targets, frequency=None):
     skipped = set()
     for call in sources:
         identity = history.mutation_identity(call.mutation)
-        snapshot = history.call_snapshot(call)
+        snapshot = history.moved_snapshot(call)
         if frequency is not None:
             snapshot["frequency"] = frequency
         for target_id in targets:
@@ -802,6 +803,7 @@ def mutation_add_apply(request):
         annotated_record, _ = record_builder.annotate(genome_diff, experiment)
         identity = record_builder.build_identity(
             mutation_type, genome_diff, annotated_record)
+        _refuse_other_details(experiment, mutation_type, identity)
         call = record_builder.build_call(frequency)
 
         additions, already = _plan_add(experiment, identity, call, targets)
@@ -912,7 +914,9 @@ def mutation_edit_apply(request):
         if errors:
             raise EditorError("That mutation cannot be changed as entered.", errors=errors)
 
-        genome_diff = record_builder.build_genome_diff(mutation_type, attributes)
+        genome_diff = record_builder.build_genome_diff(
+            mutation_type,
+            {**record_builder.carried_keys(mutation, mutation_type), **attributes})
         annotated_record, _ = record_builder.annotate(genome_diff, experiment)
         identity = record_builder.build_identity(
             mutation_type, genome_diff, annotated_record)
@@ -939,6 +943,7 @@ def mutation_edit_apply(request):
             record_builder.apply_annotation(mutation, annotated_record)
             landed_on, already = mutation, []
         else:
+            _refuse_other_details(experiment, mutation_type, identity)
             landed_on, created = history.mutation_for_identity(experiment, identity)
             edit_set, already = _move_calls(
                 experiment, request.user, landed_on, identity, chosen, note)
@@ -999,7 +1004,7 @@ def _move_calls(experiment, user, target, identity, chosen, note):
     additions = []
     already = []
     for call in chosen:
-        snapshot = history.call_snapshot(call)
+        snapshot = history.moved_snapshot(call)
         key = (call.sample_id, history.key_from_identity(identity),
                snapshot.get("source"))
         if present.get(key):
@@ -1017,7 +1022,9 @@ def _move_calls(experiment, user, target, identity, chosen, note):
         })
 
     edit_set = history.apply_edits(experiment, user, KIND_EDIT,
-                                       removals=chosen, additions=additions, note=note)
+                                       removals=chosen, additions=additions, note=note,
+                                       moves=[(call.sample_id, call.mutation_id, target.pk)
+                                              for call in chosen])
     # Named in sample order, which is the order `names` is in, rather than in whatever order
     # the calls came back in.
     already = set(already)
@@ -1044,9 +1051,36 @@ def _refuse_unchanged(mutation, identity):
     the container would make an unrelated write look like an edit.
     """
     if (history.mutation_key(mutation) == history.key_from_identity(identity)
-            and (mutation.genome_diff or None)
-                == (history.genome_diff_from(identity) or None)):
+            and history.record_details(mutation.genome_diff)
+                == history.record_details(history.genome_diff_from(identity))):
         raise EditorError("Those are the values it already has.")
+
+
+def _refuse_other_details(experiment, mutation_type, identity):
+    """Refuse to put calls on a row that has these values but other optional keys.
+
+    An AMP's `mediated` or a MOB's `ins_start` is in the record and not in the key, so
+    `get_or_create` would answer with the row already here and what was typed would be lost
+    without a word. A row nothing observes any more simply takes the new record.
+    """
+    key = {field: identity.get(field) for field in history.MUTATION_KEY_FIELDS}
+    row = Mutation.objects.filter(experiment=experiment, **key).first()
+    if row is None:
+        return
+    held = history.record_details(row.genome_diff)
+    wanted = history.record_details(history.genome_diff_from(identity))
+    differing = [field for field in validation.optional_field_names(mutation_type)
+                 if held.get(field) != wanted.get(field)]
+    if not differing:
+        return
+    if not row.mutationcall_set.exists():
+        history.rewrite_record(row, identity)
+        return
+    raise EditorError(
+        "This experiment already has this %s with different optional details, and one mutation "
+        "holds one set of them. Edit it in every sample that carries it to change them."
+        % mutation_type,
+        errors={field: "It has %s." % (held.get(field) or "none") for field in differing})
 
 
 def _existing_mutation(experiment, mutation, identity):

@@ -9,7 +9,10 @@ fixtures/synthetic.expected.gd was generated once by the real breseq toolchain:
         -o mutint_import/annotate/tests/fixtures/synthetic.expected.gd \
         mutint_import/annotate/tests/fixtures/synthetic.gd
 
-so this test needs neither breseq nor a network. If it fails, our annotator has
+so this test needs neither breseq nor a network. Two smaller ones are made the same way:
+`stop_codons.gd`, over the same reference, is insertions and substitutions on reverse strands
+and across the ends of genes; `dnaX_region.*` is breseq's own excerpt around dnaX, whose
+ribosomal slippage reads one base in two codons. If it fails, our annotator has
 drifted from breseq -- not the other way round.
 """
 
@@ -47,22 +50,24 @@ def _identity(mutation):
 
 class AnnotationMatchesGdtoolsTest(SimpleTestCase):
 
+    reference_name = 'synthetic.gbk'
+    gd_name = 'synthetic'
+
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        cls.references = load_reference(os.path.join(FIXTURES, 'synthetic.gbk'))
+        cls.references = load_reference(os.path.join(FIXTURES, cls.reference_name))
 
-        mutations = list(_load_gd('synthetic.gd'))
+        mutations = list(_load_gd(cls.gd_name + '.gd'))
         annotate_mutations(mutations, cls.references)
         for mutation in mutations:
             add_html_fields(mutation)
         cls.actual = {_identity(m): m for m in mutations}
         cls.expected = {_identity(m): m
-                        for m in _load_gd('synthetic.expected.gd')}
+                        for m in _load_gd(cls.gd_name + '.expected.gd')}
 
     def test_every_fixture_mutation_was_annotated(self):
         self.assertEqual(sorted(map(str, self.expected)), sorted(map(str, self.actual)))
-        self.assertGreaterEqual(len(self.expected), 30)
 
     def test_annotation_fields_match_gdtools(self):
         differences = []
@@ -79,9 +84,13 @@ class AnnotationMatchesGdtoolsTest(SimpleTestCase):
                                           expected.get('position'), key, want, got))
         self.assertEqual([], differences, '\n'.join(differences))
 
+
+class SyntheticFixtureTest(AnnotationMatchesGdtoolsTest):
+
     def test_covers_every_mutation_type(self):
         types = {mutation.get('type') for mutation in self.expected.values()}
-        self.assertEqual({'SNP', 'SUB', 'DEL', 'INS', 'MOB', 'AMP', 'CON', 'INV'}, types)
+        self.assertEqual({'SNP', 'SUB', 'DEL', 'INS', 'MOB', 'AMP', 'CON', 'INV', 'INT'},
+                         types)
 
     def test_covers_every_snp_type(self):
         snp_types = set()
@@ -93,6 +102,15 @@ class AnnotationMatchesGdtoolsTest(SimpleTestCase):
             {'synonymous', 'nonsynonymous', 'nonsense', 'noncoding', 'pseudogene',
              'intergenic'},
             snp_types)
+
+
+class StopCodonsMatchGdtoolsTest(AnnotationMatchesGdtoolsTest):
+    gd_name = 'stop_codons'
+
+
+class SlippageMatchesGdtoolsTest(AnnotationMatchesGdtoolsTest):
+    reference_name = 'dnaX_region.gbk'
+    gd_name = 'dnaX_region'
 
 
 class AnnotationDetailTest(SimpleTestCase):

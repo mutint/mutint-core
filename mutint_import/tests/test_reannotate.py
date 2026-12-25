@@ -90,7 +90,7 @@ class ReannotateTestCase(TestCase):
         everything that needs a gene: names, codons, amino acids. Every SNP falls
         back to snp_intergenic because there is no gene anywhere to be inside.
         """
-        self.assertEqual(36, Mutation.objects.count())
+        self.assertEqual(40, Mutation.objects.count())
         self.assertLessEqual(self.gene_names(), {None, "", "–/–"})
         self.assertIn("large_deletion", self.categories())
         snp_types = set(Mutation.objects.filter(mutation_type="SNP")
@@ -100,7 +100,7 @@ class ReannotateTestCase(TestCase):
     def test_a_new_reference_annotates_everything(self):
         output = self.run_command(reference_paths=[SYNTHETIC_GFF3], skip_rebuilds=True)
 
-        self.assertIn("annotated:  36 (36 changed)", output)
+        self.assertIn("annotated:  40 (40 changed)", output)
         self.assertNotIn(None, self.categories())
         self.assertNotIn("", self.categories())
 
@@ -138,14 +138,14 @@ class ReannotateTestCase(TestCase):
         self.run_command(reference_paths=[SYNTHETIC_GFF3], skip_rebuilds=True)
         output = self.run_command(skip_rebuilds=True)
 
-        self.assertIn("annotated:  36 (0 changed)", output)
+        self.assertIn("annotated:  40 (0 changed)", output)
         self.assertIn("Already up to date", output)
 
     def test_dry_run_reports_but_writes_nothing(self):
         before = ReferenceSequences.objects.get().gff3_sha256
         output = self.run_command(reference_paths=[SYNTHETIC_GFF3], dry_run=True)
 
-        self.assertIn("36 (36 changed)", output)
+        self.assertIn("40 (40 changed)", output)
         self.assertIn("Dry run", output)
         self.assertEqual(before, ReferenceSequences.objects.get().gff3_sha256)
         self.assertLessEqual(self.gene_names(), {None, "", "–/–"})
@@ -253,7 +253,7 @@ class ReannotateOtherExperimentsTestCase(TestCase):
     def test_the_other_experiment_is_untouched(self):
         untouched = {m.pk: (m.gene_name, m.snp_type)
                      for m in Mutation.objects.filter(experiment=self.second)}
-        self.assertEqual(36, len(untouched))
+        self.assertEqual(40, len(untouched))
 
         other = os.path.join(self.store, "other.fasta")
         with open(other, "w") as handle:
@@ -269,7 +269,7 @@ class ReannotateOtherExperimentsTestCase(TestCase):
 class InstallAnnotationTestCase(ReannotateTestCase):
     """`install_annotation`: the one write everything that changes an annotation goes through.
 
-    Inherits the reannotate fixture -- a bare FASTA reference and 36 unannotated mutations --
+    Inherits the reannotate fixture -- a bare FASTA reference and 40 unannotated mutations --
     because that is exactly the state a plain annotation replace used to leave behind.
     """
 

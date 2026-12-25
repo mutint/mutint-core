@@ -1697,6 +1697,33 @@ nothing about it depends on one), then contig and bounds from `ReferenceSequence
 that last stage loads the reference, which is why `load_references` is a *callable* and why
 `SEQUENCE_CHECKED_TYPES` exists: a DEL's validity never depends on which bases it removes, and
 loading parses the whole genome. Stage 4 must never run before stage 3 —
+**Four types also have optional keys**, in `validation.OPTIONAL_FIELDS`: a CON's `strand`; an
+INT's `strand`, `mediated`, `mediated_strand`, `mob_region` and `delete`; an AMP's `mediated`,
+`mediated_strand` and `mob_region`; a MOB's `ins_start`, `ins_end`, `del_start`, `del_end` and
+`mob_region`. They are key=value pairs in
+breseq's format rather than columns, so the spec table does not list them. An edit rebuilds the
+record from the form, so a key the form did not offer would be dropped by moving a position --
+and losing `strand` or `delete` is a different genome. A blank one is not sent on.
+`annotate/donor.py` is the one reading of what they mean: with `strand` given the region runs
+start to end, and a start after its end crosses the origin, which needs a circular contig;
+without it a descending region is the reverse complement. `donor_description` is their
+`sequence_change`, so two INTs differing only in a key are two mutations, and an entry with no
+keys is its bare `region`. An INT may have `size=0`, which inserts after its position.
+
+**A key the form has no input for is carried** by `record_builder.carried_keys` -- a DEL's
+`mediated`, a `between`, whatever a person added -- and named on the page. Not onto another
+type, where breseq may refuse it.
+
+**An AMP's and a MOB's optional keys are in the record and not in `sequence_change`**, so rows
+already stored keep their identity. Two consequences. One row holds one set of them, so an add
+or a partial edit that would land on a row with a different set is refused
+(`_refuse_other_details`) rather than quietly answered by `get_or_create`. And a change to
+those alone moves no key, so `plan_restore` compares records as well as counting calls.
+
+**A call that moves keeps its links and drops the rest of its `supplemental_data`**
+(`history.moved_snapshot`): the VCF export writes a stored line verbatim, and that line names
+the mutation being left. Deletes and restores snapshot the whole container.
+
 `LoadedReferenceSequences.get_sequence_1` slices a plain string, so an over-long end returns a short
 one and a start of 0 returns the wrong bases, both without raising.
 
@@ -4688,6 +4715,14 @@ VCF per sample -- VCF where the sample arrived as one, since that export is verb
 (`/import/archive/<id>/export`, `can_view_project`, 404 without a reference); mutint-api
 serves the same bytes for a public experiment. It carries mutations and the reference and
 nothing derived from reads: alignments, coverage and the report are gigabytes, and every
+- **`before=` and `within=` name another line by id**, so they are renumbered with the ids.
+  Each call keeps what its own file said as `gd_links`, as mutation pks, because the shared
+  record holds the ids of whichever file wrote it first. `targets` lists every row the entry
+  has been in that sample, and the export takes the newest one present, so a link survives
+  its target being edited onto another row, restored, or swept and recreated
+  (`gd_import.repoint_links`). One whose target the sample no longer
+  carries is left out: `gdtools APPLY` refuses a file naming a line it does not have. Calls
+  imported without that record export the ids as written until they are re-imported.
 analysis reads the mutations. Writer and reader sit in one module, as `vcf_import` and
 `vcf_export` do, so the two halves cannot disagree about a key.
 

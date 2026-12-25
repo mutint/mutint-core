@@ -23,9 +23,19 @@ CLEAN_GD = os.path.join(FIXTURE_DIR, "3-30000-1-1.gd")  # headers + SNP/INS/DEL/
 
 
 def _canonical(mutations):
-    """Order-independent, comparable view of a list of genomediff Records."""
+    """Order-independent, comparable view of a list of genomediff Records.
+
+    Ids are a file's own, so a `before` or `within` is read as the mutation it names."""
+    named = {str(m.id): "%s@%s" % (m.type, m.attributes["position"]) for m in mutations}
+
+    def value(key, text):
+        if key in ("before", "within"):
+            target, colon, rest = text.partition(":")
+            return named[target] + colon + rest
+        return text
+
     return sorted(
-        (m.type, tuple(sorted((k, str(v)) for k, v in m.attributes.items())))
+        (m.type, tuple(sorted((k, value(k, str(v))) for k, v in m.attributes.items())))
         for m in mutations)
 
 
@@ -887,6 +897,41 @@ class ExportHeaderTestCase(GdImportTestCase):
         self.assertEqual(len(set(ids)), len(ids), ids)
         expected = {str(call.mutation_id) for call in MutationCall.objects.filter(sample=sample)}
         self.assertEqual(expected, set(ids))
+
+    def test_before_and_within_follow_the_renumbered_ids(self):
+        """An export numbers its lines by row, and gdtools refuses a `before` that names no
+        entry. The second file gives the same mutations other ids, so what a reference means
+        is the sample's own: the record both share holds the first file's."""
+        self._ensure_reference()
+        header = "#=GENOME_DIFF\t1.0\n"
+        entries = ("INT\t%(int)d\t.\tREL606\t500\t0\tREL606:900-950\tstrand=-1\tdelete=1\n"
+                   "SNP\t%(snp)d\t.\tREL606\t920\tA\tbefore=%(int)d\n"
+                   "AMP\t%(amp)d\t.\tREL606\t2000\t100\t2\n"
+                   "SNP\t%(in)d\t.\tREL606\t2050\tA\twithin=%(amp)d:2\n")
+        for time_point, ids in ((100, {"int": 1, "snp": 2, "amp": 3, "in": 4}),
+                                (200, {"int": 7, "snp": 1, "amp": 2, "in": 3})):
+            gd_import.import_gd_files(
+                [SimpleUploadedFile("1-%d-1-1.gd" % time_point,
+                                    (header + entries % ids).encode())],
+                project_name="gd project", experiment_name="gd exp", owner_name="tester")
+        self.assertEqual(4, Mutation.objects.count())
+
+        def exported(sample):
+            document = GenomeDiff.read(iter(gd_import.export_gd_text(sample).splitlines()))
+            return {(record.type, record.attributes["position"]): record
+                    for record in document.mutations}
+
+        for sample in Sample.objects.all():
+            with self.subTest(time_point=sample.time_point):
+                records = exported(sample)
+                self.assertEqual(str(records["INT", 500].id),
+                                 str(records["SNP", 920].attributes["before"]))
+                self.assertEqual("%s:2" % records["AMP", 2000].id,
+                                 records["SNP", 2050].attributes["within"])
+
+        # With its target gone from the sample there is nothing to be ordered against.
+        MutationCall.objects.filter(sample=sample, mutation__mutation_type="INT").delete()
+        self.assertNotIn("before", exported(sample)["SNP", 920].attributes)
 
     def test_a_call_with_no_frequency_in_the_record_gets_one_when_it_is_not_clonal(self):
         self._import(CLEAN_GD)

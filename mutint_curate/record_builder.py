@@ -19,6 +19,7 @@ from mutint_import.gd_import import synthesize_sequence_change
 from mutint_import.gene_annotation import get_annotated_gene_list
 from mutint_sample.models import Mutation
 from genomediff.records import Record
+from mutint_curate import history, validation
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,23 @@ def build_genome_diff(mutation_type, attributes):
     of them.
     """
     return dict(attributes, type=mutation_type, parent_ids=None)
+
+
+def carried_keys(mutation, mutation_type):
+    """The stored record's keys the form has no input for, which an edit keeps as they are.
+
+    breseq writes more than a type's fields: a DEL's `mediated` and `between`, a
+    `possible_donors`, whatever a person added to the file. The record is rebuilt from the
+    form, so without this an edit would drop them. Nothing is carried onto another type, where
+    a key may mean something else or be refused.
+    """
+    if mutation_type != mutation.mutation_type:
+        return {}
+    known = set(validation.field_names(mutation_type)
+                + validation.optional_field_names(mutation_type))
+    details = history.record_details(mutation.genome_diff)
+    return {key: value for key, value in mutation.genome_diff.items()
+            if key in details and key not in known}
 
 
 def annotate(genome_diff, experiment):

@@ -138,7 +138,7 @@ BAR_CATEGORIES = (
     ("indel", "Indel or multibase substitution (≤ 50 bp)", WIDE, "#999999"),
     ("large_deletion", "Deletion (> 50 bp)", WIDE, "#000000"),
     ("large_insertion", "Insertion or amplification (> 50 bp)", WIDE, "#56B4E9"),
-    ("structural", "Other structural (INV, CON)", WIDE, "#FFFFFF"),
+    ("structural", "Other structural (INV, CON, INT)", WIDE, "#FFFFFF"),
     ("nonsense", "Nonsense", NARROW, "#D55E00"),
     ("nonsynonymous", "Nonsynonymous", NARROW, "#0072B2"),
     ("synonymous", "Synonymous", NARROW, "#009E73"),

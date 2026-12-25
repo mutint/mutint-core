@@ -105,6 +105,17 @@ class ParsersTestCase(SimpleTestCase):
         path = self._write("l.gbk", _genbank("chr", breseq_fixture.SEQUENCE_A, "linear"))
         self.assertIs(genbank.load_genbank(path)["chr"].circular, False)
 
+    def test_a_locus_line_with_no_division_still_says_circular(self):
+        """How a plasmid editor writes one; Biopython files the word as the division."""
+        text = _genbank("chr", breseq_fixture.SEQUENCE_A, "circular")
+        length = len(breseq_fixture.SEQUENCE_A)
+        path = self._write("d.gbk", "\n".join(
+            ["LOCUS       chr      %d bp ds-DNA     circular     22-JUL-2019" % length]
+            + text.split("\n")[1:]))
+        contig = genbank.load_genbank(path)["chr"]
+        self.assertIs(contig.circular, True)
+        self.assertNotIn("division", contig.metadata)
+
     def test_a_genbank_that_says_nothing_leaves_it_unknown(self):
         path = self._write("n.gbk", _genbank("chr", breseq_fixture.SEQUENCE_A))
         self.assertIsNone(genbank.load_genbank(path)["chr"].circular)

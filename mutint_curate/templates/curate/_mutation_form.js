@@ -40,10 +40,22 @@ function mutintMutationForm(initial) {
         return document.querySelector('.me-field[data-field="' + name + '"]');
     }
 
+    function namesFor(entry) { return entry.fields.concat(entry.optional || []); }
+
+    // A menu with a blank choice offers it only where the type can go without the field: a
+    // MOB's strand is required, a CON's is not. Showing the first real choice does not park
+    // it, so a MOB nobody set a strand on leaves a CON's strand unset.
+    function offerBlank(el, allowed) {
+        var blank = el.tagName === "SELECT" ? el.querySelector('option[value=""]') : null;
+        if (!blank) { return; }
+        blank.hidden = blank.disabled = !allowed;
+        if (!allowed && !el.value) { el.value = blank.nextElementSibling.value; }
+    }
+
     function showFieldsFor(typeName) {
         var entry = TYPES[typeName];
         var wanted = {};
-        entry.fields.forEach(function (name) { wanted[name] = true; });
+        namesFor(entry).forEach(function (name) { wanted[name] = true; });
 
         Object.keys(inputs).forEach(function (name) {
             var row = fieldRow(name);
@@ -53,7 +65,9 @@ function mutintMutationForm(initial) {
                 // Repopulate from the parked value rather than from whatever the input
                 // happens to still hold, so the two never disagree.
                 inputs[name].value = values[name] || "";
-                row.querySelector(".help-block").textContent = SCHEMA.help[name] || "";
+                offerBlank(inputs[name], entry.fields.indexOf(name) < 0);
+                row.querySelector(".help-block").textContent =
+                    (entry.help || {})[name] || SCHEMA.help[name] || "";
             }
         });
         document.getElementById("me-type-help").textContent = entry.label;
@@ -103,8 +117,15 @@ function mutintMutationForm(initial) {
         // browser; the server would reject them as unknown for this type anyway.
         fields: function () {
             var out = {};
-            TYPES[typeSelect.value].fields.forEach(function (name) {
+            var entry = TYPES[typeSelect.value];
+            namesFor(entry).forEach(function (name) {
                 out[name] = values[name] || "";
+            });
+            // What a required menu shows is its answer, chosen or not.
+            entry.fields.forEach(function (name) {
+                if (!out[name] && inputs[name] && inputs[name].tagName === "SELECT") {
+                    out[name] = inputs[name].value;
+                }
             });
             return out;
         }

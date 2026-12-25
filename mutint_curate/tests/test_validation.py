@@ -249,6 +249,102 @@ class NoOpTestCase(ValidationTestCase):
             "INT", "region", position=1, size=4, region="%s:1-4" % self.SEQ))
 
 
+class ElementKeysTestCase(ValidationTestCase):
+    """The optional keys of an AMP and a MOB."""
+
+    AMP = {"position": 5, "size": 3, "new_copy_number": 2}
+    MOB = {"position": 5, "repeat_name": "IS150", "strand": 1, "duplication_size": 3}
+
+    def test_the_keys_are_kept(self):
+        attributes = self.assertOk("AMP", mediated="IS150", mediated_strand="-1",
+                                   mob_region="%s:8-10" % self.SEQ, **self.AMP)
+        self.assertEqual(("IS150", -1, "%s:8-10" % self.SEQ),
+                         tuple(attributes[k] for k in ("mediated", "mediated_strand", "mob_region")))
+        attributes = self.assertOk("MOB", ins_start="ac", del_end="2", ins_end="",
+                                   mob_region="%s:8-10" % self.SEQ, **self.MOB)
+        self.assertEqual(("AC", 2), (attributes["ins_start"], attributes["del_end"]))
+        self.assertNotIn("ins_end", attributes)
+
+    def test_an_amp_names_a_known_element_and_its_strand(self):
+        self.assertRefused("AMP", "mediated_strand", mediated="IS150", **self.AMP)
+        self.assertRefused("AMP", "mediated", mediated="IS999", mediated_strand=1, **self.AMP)
+
+    def test_what_breseq_would_refuse_is_refused(self):
+        self.assertRefused("MOB", "del_start", del_start=0, **self.MOB)
+        self.assertRefused("MOB", "ins_end", ins_end="AXG", **self.MOB)
+
+
+class DonorKeysTestCase(ValidationTestCase):
+    """`strand` on a CON or INT, and an INT's `mediated` and `delete`.
+
+    Bases: ACGTTTAAACCCGGGATCGATG, 1-based.
+    """
+
+    def region(self, start, end):
+        return "%s:%d-%d" % (self.SEQ, start, end)
+
+    def circular(self):
+        return FakeReferenceRow(
+            [{"id": self.SEQ, "length": len(self.BASES), "circular": True}])
+
+    def test_the_keys_are_kept_and_a_blank_one_is_not(self):
+        attributes = self.assertOk(
+            "INT", position=1, size=0, region=self.region(5, 7), strand="-1",
+            mediated="IS150", mediated_strand="1", mob_region=self.region(8, 10), delete="1")
+        self.assertEqual(
+            {"seq_id": self.SEQ, "position": 1, "size": 0, "region": self.region(5, 7),
+             "strand": -1, "mediated": "IS150", "mediated_strand": 1,
+             "mob_region": self.region(8, 10), "delete": 1}, attributes)
+        self.assertNotIn("strand", self.assertOk(
+            "CON", position=1, size=3, region=self.region(5, 7), strand=""))
+
+    def test_a_con_takes_no_integration_keys(self):
+        self.assertNotIn("delete", self.assertOk(
+            "CON", position=1, size=3, region=self.region(5, 7), delete="1"))
+
+    def test_an_insertion_of_size_zero_still_needs_a_real_position(self):
+        self.assertRefused("INT", "position", position=23, size=0, region=self.region(1, 3))
+
+    def test_strand_decides_the_direction_compared(self):
+        """1-4 is ACGT, its own reverse complement; 1-3 is not."""
+        self.assertRefused("CON", "region", position=1, size=4, region=self.region(1, 4),
+                           strand=-1)
+        self.assertOk("CON", position=1, size=3, region=self.region(1, 3), strand=-1)
+        self.assertRefused("CON", "region", position=1, size=3, region=self.region(1, 3),
+                           strand=1)
+
+    def test_a_region_across_the_origin_needs_a_circular_sequence(self):
+        fields = {"position": 5, "size": 3, "region": self.region(21, 2), "strand": 1}
+        self.assertIn("circular", self.assertRefused("INT", "region", **fields))
+        _, errors = self.check("INT", reference_row=self.circular(), **fields)
+        self.assertEqual({}, errors)
+
+    def test_the_bases_across_the_origin_are_the_ones_compared(self):
+        """21-22 then 1-2 is TGAC. Written over a span holding those bases it changes nothing."""
+        self.references = FakeReference({self.SEQ: "ACGTTGACACCCGGGATCGATG"})
+        _, errors = self.check("CON", reference_row=self.circular(), position=5, size=4,
+                               region=self.region(21, 2), strand=1)
+        self.assertIn("already matches", errors["region"])
+
+    def test_a_mobile_element_and_its_strand_come_together(self):
+        fields = {"position": 1, "size": 0, "region": self.region(5, 7)}
+        self.assertRefused("INT", "mediated_strand", mediated="IS150", **fields)
+        self.assertRefused("INT", "mediated", mediated_strand=1, **fields)
+
+    def test_an_unknown_mobile_element_is_refused(self):
+        self.assertIn("IS999", self.assertRefused(
+            "INT", "mediated", position=1, size=0, region=self.region(5, 7),
+            mediated="IS999", mediated_strand=1))
+
+    def test_moving_a_sequence_onto_its_own_copy_is_a_change(self):
+        self.assertOk("INT", position=1, size=4, region=self.region(1, 4), delete=1)
+
+    def test_delete_is_one_or_zero_and_zero_is_not_stored(self):
+        fields = {"position": 1, "size": 0, "region": self.region(5, 7)}
+        self.assertRefused("INT", "delete", delete=2, **fields)
+        self.assertNotIn("delete", self.assertOk("INT", delete=0, **fields))
+
+
 class MobTestCase(ValidationTestCase):
 
     def test_a_known_repeat_family_is_fine(self):

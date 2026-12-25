@@ -20,8 +20,8 @@ from mutint_experiment import paths
 
 logger = logging.getLogger(__name__)
 
-MUT_TYPES = ['AMP', 'CON', 'DEL', 'INS', 'INV', 'MOB', 'SNP', 'SUB']
-MUT_TYPES_DISPLAY = ["Amplification", "Conversion", "Deletion", "Insersion", "Inversion", "Mobil", "SNP", "Substitution"]
+MUT_TYPES = ['AMP', 'CON', 'DEL', 'INS', 'INT', 'INV', 'MOB', 'SNP', 'SUB']
+MUT_TYPES_DISPLAY = ["Amplification", "Conversion", "Deletion", "Insersion", "Integration", "Inversion", "Mobil", "SNP", "Substitution"]
 
 # These functions lazily load strains and reference sequences,
 # ensuring that module-level imports do not trigger premature DB access 

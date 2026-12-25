@@ -84,7 +84,7 @@ class AnnotatedImportTestCase(TestCase):
             stored.fasta_sha256)
 
     def test_every_mutation_was_imported(self):
-        self.assertEqual(36, Mutation.objects.count())
+        self.assertEqual(40, Mutation.objects.count())
 
     def test_every_mutation_was_annotated(self):
         categories = set(Mutation.objects.values_list("mutation_category", flat=True))
@@ -165,7 +165,7 @@ class AnnotatedImportTestCase(TestCase):
         self.assertNotIn("html_mutation", line)
 
     def test_calls_are_attributed_to_breseq(self):
-        self.assertEqual(36, MutationCall.objects.filter(source="breseq").count())
+        self.assertEqual(40, MutationCall.objects.filter(source="breseq").count())
 
 
 class AnnotatedFromGenbankTestCase(AnnotatedImportTestCase):
@@ -223,7 +223,7 @@ class UnannotatedImportTestCase(TestCase):
 
         self.assertIsNone(
             reference_store.annotation_reference_path(self.experiment.id))
-        self.assertEqual(36, Mutation.objects.count())
+        self.assertEqual(40, Mutation.objects.count())
         self.assertLessEqual(self._categories(), {None, ""})
 
     def test_mutations_that_match_no_contig_in_the_reference(self):

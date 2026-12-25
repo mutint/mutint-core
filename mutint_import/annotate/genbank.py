@@ -240,9 +240,17 @@ def _record_topology(record):
     Biopython keeps it in ``record.annotations['topology']``; a LOCUS line whose field is
     blank leaves the key out. None is kept distinct from False so a file that said
     nothing is not stored as having said linear -- the page marks it *suggested*.
+
+    A LOCUS line with no division (a plasmid editor's export) leaves the topology where
+    Biopython looks for one, so it is read from there too, as breseq reads the word
+    anywhere on the line.
     """
-    value = (record.annotations or {}).get('topology') or ''
-    return TOPOLOGIES.get(str(value).strip().lower())
+    annotations = record.annotations or {}
+    for key in ('topology', 'data_file_division'):
+        topology = TOPOLOGIES.get(str(annotations.get(key) or '').strip().lower())
+        if topology is not None:
+            return topology
+    return None
 
 
 def _record_metadata(record):
@@ -273,6 +281,8 @@ def _record_metadata(record):
         values = annotations.get(biopython_key)
         values = [str(value) for value in _values(values) if str(value).strip()
                   and str(value).strip() not in PLACEHOLDERS] if values else []
+        if key == 'division':
+            values = [value for value in values if value.lower() not in TOPOLOGIES]
         if values and key not in metadata:
             metadata[key] = values
     return metadata

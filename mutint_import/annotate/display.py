@@ -17,6 +17,7 @@ MutInt needs them twice over:
   * The per-sample breseq-style table renders the HTML directly.
 """
 
+import re
 from html import escape, unescape
 
 from bs4 import BeautifulSoup
@@ -76,8 +77,13 @@ def nonbreaking(text):
 
 
 def htmlize(text):
-    """output.cpp:169-181 -- nonbreaking() without the space substitution."""
-    return text.replace('–', '&#8211;').replace('-', '&#8209;')
+    """output.cpp htmlize() -- nonbreaking() without the space substitution.
+
+    A comma with no space after it gets a <wbr>, or a bare-comma list whose hyphens have
+    just been made nonbreaking is one unbreakable word that sets the table's width.
+    """
+    text = text.replace('–', '&#8211;').replace('-', '&#8209;')
+    return re.sub(r',(?! )', ',<wbr>', text)
 
 
 def _italic(text):

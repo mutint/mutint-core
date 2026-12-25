@@ -460,7 +460,7 @@ class Mutation(SupplementalDataMixin):
         return u"%d %s" % (self.start_position,
                            self.sequence_change)
 
-    def to_gd_line(self, frequency=None, entry_id=None) -> str:
+    def to_gd_line(self, frequency=None, entry_id=None, links=None) -> str:
         """Reconstruct this mutation's GenomeDiff line (for gdtools APPLY).
 
         **`entry_id` replaces the record's own id**, and a file of several lines wants it to.
@@ -482,6 +482,9 @@ class Mutation(SupplementalDataMixin):
         has none and it is not the clonal default; an equal value keeps the record's own
         spelling, so a fresh import still exports the line it was read from.
 
+        **`links`** is `{key: value}` for the keys naming another entry (`before`, `within`),
+        renumbered to match `entry_id`; a value of None leaves the key off the line.
+
         **It splats every key it is given, and that is why it reads one key rather than the
         column.** `supplemental_data` is shared — a plugin may keep its own import records
         beside this one — and every remaining key of whatever this reads lands on the emitted
@@ -499,6 +502,11 @@ class Mutation(SupplementalDataMixin):
                 record_id = entry_id
             parent_ids = data.pop('parent_ids', None)
             _override_frequency(data, frequency)
+            for key, value in (links or {}).items():
+                if value is None:
+                    data.pop(key, None)
+                else:
+                    data[key] = value
             return str(Record(record_type, record_id, parent_ids=parent_ids, **data))
 
         if self.mutation_type not in TYPE_SPECIFIC_FIELDS:

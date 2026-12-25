@@ -56,6 +56,13 @@
 
             {% include "curate/_mutation_fields.html" %}
 
+            {% if carried %}
+            <p style="color: #666;">
+                Kept as stored, unless you change the mutation type:
+                {% for key, value in carried.items %}<code>{{ key }}={{ value }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}
+            </p>
+            {% endif %}
+
             <button type="button" class="btn btn-primary" id="me-apply">Save changes</button>
             <a href="/curate/?experiment_id={{ experiment_id }}&amp;sample_id={{ all_samples_value|default:'all' }}"
                class="btn btn-link">cancel</a>
@@ -74,7 +81,7 @@
             <h4>Currently</h4>
             <table class="table">
                 <tr><th>Reference</th><td>{{ mutation.seq_id|default_if_none:"" }}</td></tr>
-                <tr><th>Position</th><td>{{ mutation.position }}</td></tr>
+                <tr><th>Position</th><td>{{ mutation.start_position }}</td></tr>
                 <tr><th>Type</th><td>{{ mutation.mutation_type }}</td></tr>
                 <tr><th>Change</th><td>{{ mutation.sequence_change }}</td></tr>
                 <tr><th>Gene</th><td>{{ mutation.gene|default_if_none:"" }}</td></tr>

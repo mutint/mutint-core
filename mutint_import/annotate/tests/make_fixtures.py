@@ -183,6 +183,12 @@ GD_LINES = [
     'SNP\t35\t.\t%s\t5890\tA' % SEQ_ID,      # fuzB, the gene with an open 3-prime end
     # --- a substitution that introduces a premature stop in-frame ---
     'SUB\t36\t.\t%s\t155\t3\tTAA' % SEQ_ID,
+    # --- the donor keys of a CON and an INT, and an INT that replaces nothing ---
+    'CON\t37\t.\t%s\t2230\t1\t%s:3001-3001\tstrand=-1' % (SEQ_ID, SEQ_ID),
+    'INT\t38\t.\t%s\t3760\t0\t%s:4900-4950\tstrand=-1\tdelete=1' % (SEQ_ID, SEQ_ID),
+    'INT\t39\t.\t%s\t4950\t0\t%s:3001-3040\tmediated=IS150\tmediated_strand=1'
+    % (SEQ_ID, SEQ_ID),
+    'INT\t40\t.\t%s\t700\t12\t%s:5950-50\tstrand=1' % (SEQ_ID, SEQ_ID),
 ]
 
 

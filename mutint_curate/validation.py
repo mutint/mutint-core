@@ -35,6 +35,9 @@ import re
 from genomediff.schema import TYPE_SPECIFIC_FIELDS, check_field
 
 from mutint_import.annotate.annotator import mutation_interval
+from mutint_import.annotate.donor import (
+    DONOR_TYPES, REGION_RE, donor_bases, donor_region,
+)
 from mutint_import.annotate.model import reverse_complement
 
 #: The GenomeDiff mutation types, in the order the dropdown offers them: the ones people reach
@@ -72,11 +75,54 @@ FIELD_HELP = {
     "region": "Where the replacement sequence comes from, as seq_id:start-end.",
 }
 
+#: The `key=value` fields the form offers beside a type's positional ones, any of which may be
+#: left blank. An edit rebuilds the record from the form, so a key missing here is one an edit
+#: silently drops -- and each of these changes the genome the mutation makes.
+OPTIONAL_FIELDS = {
+    "AMP": ("mediated", "mediated_strand", "mob_region"),
+    "MOB": ("ins_start", "ins_end", "del_start", "del_end", "mob_region"),
+    "CON": ("strand",),
+    "INT": ("strand", "mediated", "mediated_strand", "mob_region", "delete"),
+}
+
+_DONOR_HELP = {
+    "strand": "Direction of the source region. Not given: start-end is forward and end-start is "
+              "the reverse complement. Given: the region runs from start to end, and a start "
+              "after the end crosses the origin of a circular sequence.",
+}
+
+#: Help that differs from `FIELD_HELP` for one type.
+TYPE_FIELD_HELP = {
+    "AMP": {
+        "mediated": "A mobile element inserted between the copies. Needs a strand.",
+        "mediated_strand": "Orientation of that new element.",
+        "mob_region": "Which existing copy of the element to use, as seq_id:start-end.",
+    },
+    "MOB": {
+        "ins_start": "Bases added at the start of the inserted element.",
+        "ins_end": "Bases added at the end of the inserted element.",
+        "del_start": "Number of bases missing from the start of the element.",
+        "del_end": "Number of bases missing from the end of the element.",
+        "mob_region": "Which existing copy of the element to use, as seq_id:start-end.",
+    },
+    "CON": _DONOR_HELP,
+    "INT": dict(
+        _DONOR_HELP,
+        size="Number of reference bases replaced, starting at the position. 0 inserts after "
+             "the position and replaces nothing.",
+        mediated="A mobile element that arrived with the integration, placed before the source "
+                 "sequence. Needs a strand.",
+        mediated_strand="Orientation of that new element.",
+        mob_region="Which existing copy of the element to use, as seq_id:start-end.",
+        delete="Whether the source sequence was removed from where it was."),
+}
+
 #: Fields whose value is an integer.
-INTEGER_FIELDS = ("position", "size", "new_copy_number", "duplication_size", "strand")
+INTEGER_FIELDS = ("position", "size", "new_copy_number", "duplication_size", "strand",
+                  "mediated_strand", "delete", "del_start", "del_end")
 
 #: Fields holding bases.
-SEQUENCE_FIELDS = ("new_seq",)
+SEQUENCE_FIELDS = ("new_seq", "ins_start", "ins_end")
 
 #: The types whose validity depends on the actual bases. Everything else is decided by shape
 #: and bounds alone, and must not trigger a reference load -- that parses the whole genome.
@@ -93,19 +139,26 @@ SEQUENCE_CHECKED_TYPES = ("SNP", "SUB", "INV", "CON", "INT", "MOB")
 GUARD_MESSAGES = {
     "position": "Positions are 1-based, so the first base is 1.",
     "strand": "Strand is 1 or -1.",
+    "mediated_strand": "Strand is 1 or -1.",
     "new_copy_number": "A copy number below 1 is a deletion, not an AMP.",
     "new_seq": "Use only the bases A, C, G, T or N.",
+    "ins_start": "Use only the bases A, C, G, T or N.",
+    "ins_end": "Use only the bases A, C, G, T or N.",
+    "del_start": "Must be at least 1. Leave it blank for none.",
+    "del_end": "Must be at least 1. Leave it blank for none.",
 }
 
 _SEQUENCE_RE = re.compile(r"^[ACGTN]+$")
-#: `seq_id:start-end`. The contig name is greedy up to the last colon, because a name may
-#: itself contain one; start and end are what must be numeric.
-_REGION_RE = re.compile(r"^(?P<seq_id>.+):(?P<start>\d+)-(?P<end>\d+)$")
 
 
 def field_names(mutation_type):
     """The positional fields this type takes, in the spec's declared order."""
     return TYPE_SPECIFIC_FIELDS.get(mutation_type, ())
+
+
+def optional_field_names(mutation_type):
+    """The `key=value` fields this type may also carry."""
+    return OPTIONAL_FIELDS.get(mutation_type, ())
 
 
 def form_schema():
@@ -118,7 +171,9 @@ def form_schema():
     return {
         "types": [{"name": name,
                    "label": TYPE_LABELS.get(name, name),
-                   "fields": list(field_names(name))}
+                   "fields": list(field_names(name)),
+                   "optional": list(optional_field_names(name)),
+                   "help": TYPE_FIELD_HELP.get(name, {})}
                   for name in MUTATION_TYPES],
         "help": FIELD_HELP,
         "integer_fields": list(INTEGER_FIELDS),
@@ -160,15 +215,15 @@ def _coerce_sequence(raw, field, errors, single=False):
     return value
 
 
-def _coerce_region(raw, errors):
+def _coerce_region(raw, errors, field="region"):
     """`seq_id:start-end` into (seq_id, start, end).
 
     start may exceed end: breseq reads a reversed region as the reverse complement, and gene
     conversion from the opposite strand is a real thing to want to record.
     """
-    match = _REGION_RE.match(str(raw.get("region", "")).strip())
+    match = REGION_RE.match(str(raw.get(field, "")).strip())
     if not match:
-        errors["region"] = "Use seq_id:start-end, for example NC_000913:1000-2000."
+        errors[field] = "Use seq_id:start-end, for example NC_000913:1000-2000."
         return None
     return match.group("seq_id"), int(match.group("start")), int(match.group("end"))
 
@@ -181,7 +236,9 @@ def _shape(raw, mutation_type, errors):
         if _blank(raw.get(field)):
             errors[field] = "Required for a %s." % mutation_type
 
-    for field in field_names(mutation_type):
+    given = [field for field in optional_field_names(mutation_type)
+             if not _blank(raw.get(field))]
+    for field in list(field_names(mutation_type)) + given:
         if field in errors:
             continue
         if field in INTEGER_FIELDS:
@@ -192,10 +249,10 @@ def _shape(raw, mutation_type, errors):
             value = _coerce_sequence(raw, field, errors, single=(mutation_type == "SNP"))
             if value is not None:
                 attributes[field] = value
-        elif field == "region":
-            parsed = _coerce_region(raw, errors)
+        elif field in ("region", "mob_region"):
+            parsed = _coerce_region(raw, errors, field)
             if parsed is not None:
-                attributes["region"] = "%s:%d-%d" % parsed
+                attributes[field] = "%s:%d-%d" % parsed
         else:
             attributes[field] = str(raw[field]).strip()
 
@@ -213,10 +270,30 @@ def _shape(raw, mutation_type, errors):
     # zero passes its guard -- but a DEL covering no bases deletes nothing, and this form is
     # the one place a person can type it by hand. Checked after the guard pass so that a
     # negative size gets this sentence rather than the package's.
-    if attributes.get("size") is not None and attributes["size"] < 1:
+    # An INT is the exception: a size of zero inserts its source without replacing anything.
+    smallest = 0 if mutation_type == "INT" else 1
+    if attributes.get("size") is not None and attributes["size"] < smallest:
         errors["size"] = "A size of %d covers no bases." % attributes["size"]
 
+    _shape_optional(attributes, mutation_type, errors)
     return attributes
+
+
+def _shape_optional(attributes, mutation_type, errors):
+    """The rules between a type's optional keys, which breseq's reader refuses a file for breaking."""
+    if "delete" in attributes:
+        if attributes["delete"] not in (0, 1):
+            errors["delete"] = "Must be 1 or 0."
+        elif attributes["delete"] == 0:
+            # breseq reads 0 as the key's absence, so there is one spelling to store.
+            del attributes["delete"]
+    if "mediated" in attributes and "mediated_strand" not in attributes:
+        errors.setdefault("mediated_strand", "Required with a mobile element.")
+    if "mediated" not in attributes and mutation_type != "MOB":
+        # A MOB's `mob_region` is a copy of the element its own `repeat_name` names.
+        for field in ("mediated_strand", "mob_region"):
+            if field in attributes:
+                errors.setdefault("mediated", "Name the mobile element this describes.")
 
 
 # --- stage 2: no-ops that need no reference -------------------------------------------------
@@ -244,6 +321,13 @@ def contig_lengths(reference_row):
             for entry in (reference_row.seq_ids or []) if entry.get("id")}
 
 
+def circular_contigs(reference_row):
+    """The contigs known to be circular. One whose topology nothing states reads as linear, as
+    it does on the Reference page and to breseq."""
+    return {entry.get("id") for entry in (reference_row.seq_ids or [])
+            if entry.get("circular")}
+
+
 def _check_span(lengths, seq_id, start, end, errors, field, what):
     length = lengths.get(seq_id)
     if length is None:
@@ -259,7 +343,7 @@ def _check_span(lengths, seq_id, start, end, errors, field, what):
     return True
 
 
-def _bounds(attributes, mutation_type, lengths, errors):
+def _bounds(attributes, mutation_type, lengths, circular, errors):
     """Whether the mutation, and any region it reads from, lie inside the reference."""
     record = dict(attributes, type=mutation_type)
     try:
@@ -267,17 +351,26 @@ def _bounds(attributes, mutation_type, lengths, errors):
     except (TypeError, ValueError):
         return False
 
-    ok = _check_span(lengths, attributes.get("seq_id"), start, end, errors,
+    # A size of zero ends one base before it starts, and still needs a real position.
+    ok = _check_span(lengths, attributes.get("seq_id"), start, max(start, end), errors,
                      "position", "This mutation")
 
-    if mutation_type in ("CON", "INT") and "region" in attributes:
-        parsed = _REGION_RE.match(attributes["region"])
-        region_seq_id = parsed.group("seq_id")
-        region_start = int(parsed.group("start"))
-        region_end = int(parsed.group("end"))
-        low, high = sorted((region_start, region_end))
-        ok = _check_span(lengths, region_seq_id, low, high, errors,
-                         "region", "The source region") and ok
+    if mutation_type in DONOR_TYPES and "region" in attributes:
+        donor = donor_region(attributes["region"], attributes.get("strand"))
+        low, high = sorted((donor.start, donor.end))
+        inside = _check_span(lengths, donor.seq_id, low, high, errors,
+                             "region", "The source region")
+        if inside and donor.wraps and donor.seq_id not in circular:
+            errors["region"] = (
+                "With a strand given, a start after the end crosses the origin, and %s is not "
+                "marked circular. Put the smaller coordinate first, or set its topology on the "
+                "Reference page." % donor.seq_id)
+            inside = False
+        ok = inside and ok
+        if "mob_region" in attributes:
+            copy = donor_region(attributes["mob_region"])
+            ok = _check_span(lengths, copy.seq_id, copy.start, copy.end, errors,
+                             "mob_region", "That copy") and ok
 
     return ok
 
@@ -285,18 +378,14 @@ def _bounds(attributes, mutation_type, lengths, errors):
 # --- stage 4: no-ops that need the bases -----------------------------------------------------
 
 
-def _region_bases(references, region):
-    """The replacement sequence a CON/INT reads, reverse-complemented if written backwards."""
-    parsed = _REGION_RE.match(region)
-    seq_id = parsed.group("seq_id")
-    start = int(parsed.group("start"))
-    end = int(parsed.group("end"))
-    if start <= end:
-        return references.get_sequence_1(seq_id, start, end)
-    return reverse_complement(references.get_sequence_1(seq_id, end, start))
+def _check_repeat(references, name, strand, errors, field):
+    if not references.repeat_family_sequence(name, strand):
+        errors[field] = (
+            "This experiment's reference annotates no repeat element named %s, so "
+            "nothing would be inserted." % name)
 
 
-def _sequence_noop(attributes, mutation_type, references, errors):
+def _sequence_noop(attributes, mutation_type, references, lengths, errors):
     """Refuse a mutation whose result is the sequence that is already there.
 
     DEL and INS are absent on purpose: any size of deletion removes bases and any non-empty
@@ -328,21 +417,29 @@ def _sequence_noop(attributes, mutation_type, references, errors):
                 "%s:%d-%d is its own reverse complement, so inverting it would change "
                 "nothing." % (seq_id, position, end))
 
-    elif mutation_type in ("CON", "INT"):
+    elif mutation_type in DONOR_TYPES:
+        if "mediated" in attributes:
+            _check_repeat(references, attributes["mediated"], attributes["mediated_strand"],
+                          errors, "mediated")
+            return
+        if attributes.get("delete") or not attributes["size"]:
+            # Moving the source, or inserting it, changes the genome whatever the bases are.
+            return
         end = position + attributes["size"] - 1
         target = references.get_sequence_1(seq_id, position, end)
-        source = _region_bases(references, attributes["region"])
-        if source == target:
+        donor = donor_region(attributes["region"], attributes.get("strand"))
+        if donor_bases(references, donor, lengths.get(donor.seq_id)) == target:
             errors["region"] = (
                 "That region already matches %s:%d-%d, so this would change nothing."
                 % (seq_id, position, end))
 
+    elif mutation_type == "AMP":
+        _check_repeat(references, attributes["mediated"], attributes["mediated_strand"],
+                      errors, "mediated")
+
     elif mutation_type == "MOB":
-        name = attributes.get("repeat_name")
-        if not references.repeat_family_sequence(name, attributes.get("strand", 1)):
-            errors["repeat_name"] = (
-                "This experiment's reference annotates no repeat element named %s, so "
-                "nothing would be inserted." % name)
+        _check_repeat(references, attributes.get("repeat_name"), attributes.get("strand", 1),
+                      errors, "repeat_name")
 
 
 # --- the whole thing --------------------------------------------------------------------------
@@ -371,21 +468,22 @@ def validate_record(raw, mutation_type, reference_row=None, load_references=None
     if errors or reference_row is None:
         return attributes, errors
 
-    if not _bounds(attributes, mutation_type, contig_lengths(reference_row), errors):
+    lengths = contig_lengths(reference_row)
+    if not _bounds(attributes, mutation_type, lengths, circular_contigs(reference_row), errors):
         # Deliberately returning here rather than falling through. `get_sequence_1` slices a
         # plain string: an over-long end returns a short one and a start of 0 returns the
         # wrong bases, both without raising, so a no-op check on an out-of-range span would
         # answer confidently and wrongly.
         return attributes, errors
 
-    if mutation_type not in SEQUENCE_CHECKED_TYPES:
+    if mutation_type not in SEQUENCE_CHECKED_TYPES and "mediated" not in attributes:
         # A DEL removes bases and an INS adds them whatever they are, and an AMP was settled
-        # in stage 2. None of them is worth a genome parse.
+        # in stage 2 unless it names a mobile element, which the reference has to have. None of them is worth a genome parse.
         return attributes, errors
 
     references = load_references() if load_references is not None else None
     if references is None or attributes.get("seq_id") not in references:
         return attributes, errors
 
-    _sequence_noop(attributes, mutation_type, references, errors)
+    _sequence_noop(attributes, mutation_type, references, lengths, errors)
     return attributes, errors

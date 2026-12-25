@@ -38,6 +38,8 @@ from mutint_curate.models import (
     KIND_EDIT, KIND_RESTORE, OP_ADD, OP_REMOVE,
     MutationEdit, MutationEditSet,
 )
+from mutint_import.annotate.annotator import ANNOTATION_KEYS
+from mutint_import.gd_import import LINK_KEYS, LINKS_RECORD, repoint_links
 from mutint_sample.models import Mutation, MutationCall
 from mutint_experiment import paths
 
@@ -53,8 +55,12 @@ logger = logging.getLogger(__name__)
 #: `MutationEdit.snapshot` blobs are simply never read again, and a blob written before
 #: `evidence` existed restores with it null. No migration either way.
 CALL_FIELDS = (
-    "present", "evidence", "frequency", "source",
+    "present", "evidence", "frequency", "source", "supplemental_data",
 )
+
+#: Keys of a stored GenomeDiff record that are not about what the mutation is: the line's own
+#: bookkeeping, one sample's frequency, and the links a call holds for itself.
+RECORD_BOOKKEEPING = ("type", "id", "parent_ids", "frequency") + LINK_KEYS
 
 #: The fields `gd_import._database_gd_mutations` passes to `Mutation.objects.get_or_create`.
 #: Together with the experiment they are a mutation's identity, and they are what lets a
@@ -95,8 +101,36 @@ def _call_kwargs(snapshot):
                 value = float(value)
             except (TypeError, ValueError):
                 value = None
+        # Not nullable, and absent from a snapshot written before it was captured.
+        if field == "supplemental_data":
+            value = value or {}
         kwargs[field] = value
     return kwargs
+
+
+def moved_snapshot(call):
+    """`call`'s snapshot for putting it on a *different* mutation, or in another sample.
+
+    Its links come along and nothing else that arrived with the import does: a VCF record is
+    exported verbatim, and it describes the mutation this call is leaving. A delete or a
+    restore keeps the whole container, because there the mutation is the same one.
+    """
+    snapshot = call_snapshot(call)
+    links = call.record(LINKS_RECORD)
+    snapshot["supplemental_data"] = (
+        {MutationCall.COMPONENT: {LINKS_RECORD: links}} if links else {})
+    return snapshot
+
+
+def record_details(genome_diff):
+    """What a GenomeDiff record says the mutation *is*, comparable between two records.
+
+    As text, because the parser leaves an optional key a string where the form makes it a
+    number.
+    """
+    return {key: str(value) for key, value in (genome_diff or {}).items()
+            if key not in RECORD_BOOKKEEPING and key not in ANNOTATION_KEYS
+            and not key.startswith("html_") and value not in (None, "")}
 
 
 def mutation_identity(mutation):
@@ -117,6 +151,8 @@ def mutation_identity(mutation):
     identity["annotation"] = mutation.annotation
     identity["product"] = mutation.product
     identity["protein_change"] = mutation.protein_change
+    # Not part of the identity: what a recreated row's links have to be followed from.
+    identity["mutation_id"] = mutation.pk
     return identity
 
 
@@ -197,6 +233,15 @@ def mutation_for_identity(experiment, identity):
         **lookup)
 
 
+def rewrite_record(mutation, identity):
+    """Give a row the record and display values `identity` carries. Its key does not move."""
+    mutation.supplemental_data = identity.get("supplemental_data") or {}
+    mutation.annotation = identity.get("annotation")
+    mutation.product = identity.get("product") or ""
+    mutation.protein_change = identity.get("protein_change") or ""
+    mutation.save()
+
+
 def _resolve_mutation(experiment, mutation, identity):
     """The Mutation row an addition should point at, recreating it if it has been swept."""
     if mutation is not None and mutation.pk is not None:
@@ -218,12 +263,14 @@ def _resolve_mutation(experiment, mutation, identity):
 
 @transaction.atomic
 def apply_edits(experiment, user, kind, removals=(), additions=(), note="",
-                  restored_to=None):
+                  restored_to=None, moves=()):
     """Write an edit set and make it true. The only writer of MutationCall here.
 
     removals   MutationCall instances to delete.
     additions  entry dicts (see `_entry`): the target sample id, the mutation identity, the
                call snapshot, and optionally the live Mutation and a source sample.
+    moves      `(sample_id, old mutation id, new mutation id)` for calls going from one row to
+               another, so `before` and `within` links to them follow.
 
     Returns the edit set, or None if there was nothing to do. An empty edit set would be a
     history entry recording that nothing happened -- noise on the page, and a step
@@ -264,9 +311,21 @@ def apply_edits(experiment, user, kind, removals=(), additions=(), note="",
             snapshot=call_snapshot(call),
             mutation_identity=mutation_identity(call.mutation)))
 
+    moves = list(moves)
+    leaving = [call.pk for call in removals]
     for entry in additions:
         identity = entry["identity"]
         resolved = _resolve_mutation(experiment, entry.get("mutation"), identity)
+        if kind == KIND_RESTORE:
+            was = identity.get("mutation_id") or getattr(entry.get("mutation"), "pk", None)
+            moves.append((entry["sample_id"], was, resolved.pk))
+            # A change to the record alone left the row's key where it was, so the row found
+            # is the right one holding the wrong record. Its own calls all have to be on the
+            # way out: another sample still observing it is still observing it as it is.
+            if (record_details(resolved.genome_diff)
+                    != record_details(genome_diff_from(identity))
+                    and not resolved.mutationcall_set.exclude(pk__in=leaving).exists()):
+                rewrite_record(resolved, identity)
         created = MutationCall.objects.create(
             sample_id=entry["sample_id"],
             mutation=resolved,
@@ -282,7 +341,8 @@ def apply_edits(experiment, user, kind, removals=(), additions=(), note="",
 
     if removals:
         MutationCall.objects.filter(
-            pk__in=[call.pk for call in removals]).delete()
+            pk__in=leaving).delete()
+    repoint_links(moves)
 
     MutationEdit.objects.bulk_create(edits)
     return edit_set
@@ -340,17 +400,13 @@ def apply_mutation_edit(experiment, user, mutation, identity, note=""):
 
     for field in MUTATION_KEY_FIELDS:
         setattr(mutation, field, identity.get(field))
-    mutation.supplemental_data = identity.get("supplemental_data") or {}
-    mutation.annotation = identity.get("annotation")
-    mutation.product = identity.get("product") or ""
-    mutation.protein_change = identity.get("protein_change") or ""
-    mutation.save()
+    rewrite_record(mutation, identity)
 
     for call in calls:
         created = MutationCall.objects.create(
             sample_id=call.sample_id,
             mutation=mutation,
-            **_call_kwargs(call_snapshot(call)))
+            **_call_kwargs(moved_snapshot(call)))
         edits.append(MutationEdit(
             edit_set=edit_set,
             operation=OP_ADD,
@@ -499,6 +555,23 @@ def plan_restore(experiment, edit_set=None, sample_ids=None):
         missing = len(entries) - len(current.get(key, ()))
         if missing > 0:
             additions.extend(entries[-missing:])
+
+    # The key does not hold everything a record does -- an AMP's `mediated`, a MOB's
+    # `ins_start` -- so a change to those alone moves no key. Put back only where every call of
+    # the row is in scope, since the record is one per row.
+    changed = {}
+    for key, entries in target.items():
+        for live, wanted in zip(current.get(key, ()), entries):
+            if (record_details(genome_diff_from(live["identity"]))
+                    != record_details(genome_diff_from(wanted["identity"]))):
+                changed.setdefault(live["mutation"].pk, []).append((live["call"], wanted))
+    leaving = {call.pk for call in removals}
+    for pk, pairs in changed.items():
+        pairs = [pair for pair in pairs if pair[0].pk not in leaving]
+        staying = MutationCall.objects.filter(mutation_id=pk).exclude(pk__in=leaving)
+        if pairs and staying.count() == len(pairs):
+            removals.extend(call for call, _ in pairs)
+            additions.extend(wanted for _, wanted in pairs)
 
     return removals, additions
 

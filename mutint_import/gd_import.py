@@ -33,6 +33,7 @@ from mutint_common.plugin_registry import run_sample_import_hooks
 from mutint_import import annotation
 from mutint_import import metadata as sample_metadata
 from mutint_import import sniff
+from mutint_import.annotate.donor import DONOR_TYPES, donor_description
 from mutint_import.gene_annotation import get_annotated_gene_list
 from mutint_import import sample_names
 from mutint_import.sample_names import parse_sample_identity
@@ -677,6 +678,7 @@ def _database_gd_mutations(seq_experiment, document, experiment=None):
         annotation.annotate_records(annotated, experiment)
 
     mutation_calls = []
+    row_ids = {}
     for record, genome_diff, annotated_record in zip(records, verbatim, annotated):
         attributes = dict(record.attributes)
         gene_list = get_annotated_gene_list(
@@ -707,6 +709,7 @@ def _database_gd_mutations(seq_experiment, document, experiment=None):
             # component's import record, and a blind assignment would drop it.
             mutation.set_record(Mutation.COMPONENT, Mutation.GENOME_DIFF, genome_diff)
         annotation.apply_to(mutation, annotated_record)
+        row_ids[str(record.id)] = mutation.pk
 
         mutation_calls.append(MutationCall(
             sample=seq_experiment,
@@ -715,12 +718,75 @@ def _database_gd_mutations(seq_experiment, document, experiment=None):
             source=BRESEQ_SOURCE,
             frequency=_coerce_frequency(attributes.get("frequency"))))
 
+    _record_links(records, mutation_calls, row_ids)
     MutationCall.objects.bulk_create(mutation_calls)
     _database_uncalled_regions(seq_experiment, document)
     # Whatever else a component wants out of this document -- the evidence no mutation
     # accounts for, say -- it reads here, from the one parse, after the calls are written.
     run_sample_import_hooks(seq_experiment, document)
     return len(mutation_calls)
+
+
+#: The `MutationCall.supplemental_data` group holding a call's `before` and `within`, as
+#: `{key: {"targets": [mutation pk, ...], "rest": ":<copy>"}}`. `targets` is every row the
+#: entry it names has been in this sample, oldest first: an edit can move that entry onto
+#: another row and a restore can move it back.
+LINKS_RECORD = "gd_links"
+
+#: The keys whose value names another entry of the same file, as `<id>` or `<id>:<rest>`.
+#: Mirrors breseq's `gd_keys_with_ids`.
+LINK_KEYS = ("before", "within")
+
+
+def _record_links(records, mutation_calls, row_ids):
+    """Keep what each call's `before` and `within` point at, as mutation rows.
+
+    An export numbers its lines by row, so the id in the file means nothing there, and gdtools
+    refuses a file whose `before` names no entry. On the call rather than the mutation: ids
+    belong to one file, and the mutation's record is whichever file wrote it first. An id the
+    file does not contain is not kept, and exports as it was written.
+    """
+    for record, call in zip(records, mutation_calls):
+        links = {}
+        for key in LINK_KEYS:
+            target, colon, rest = str(record.attributes.get(key) or "").partition(":")
+            if target in row_ids:
+                links[key] = {"targets": [row_ids[target]], "rest": colon + rest}
+        if links:
+            call.set_record(MutationCall.COMPONENT, LINKS_RECORD, links, save=False)
+
+
+def _export_links(call, exported_ids):
+    """`{key: value or None}` for `to_gd_line`: None drops the key, because the mutation it
+    named is no longer in this sample and there is nothing left to be ordered against."""
+    links = {}
+    for key, link in call.record(LINKS_RECORD).items():
+        target = next((pk for pk in reversed(link["targets"]) if pk in exported_ids), None)
+        links[key] = None if target is None else "%d%s" % (target, link["rest"])
+    return links
+
+
+def repoint_links(moves):
+    """Follow entries that now sit on another row: `moves` is `[(sample_id, old, new), ...]`."""
+    by_sample = {}
+    for sample_id, old, new in moves:
+        if old and new and old != new:
+            by_sample.setdefault(sample_id, []).append((old, new))
+    if not by_sample:
+        return
+    calls = MutationCall.objects.filter(**{
+        "sample_id__in": list(by_sample),
+        "supplemental_data__%s__has_key" % MutationCall.COMPONENT: LINKS_RECORD})
+    for call in calls:
+        links = {key: dict(link) for key, link in call.record(LINKS_RECORD).items()}
+        changed = False
+        for link in links.values():
+            for old, new in by_sample[call.sample_id]:
+                if old in link["targets"]:
+                    link["targets"] = [pk for pk in link["targets"] if pk != new] + [new]
+                    changed = True
+        if changed:
+            call.set_record(MutationCall.COMPONENT, LINKS_RECORD, links)
 
 
 def _database_uncalled_regions(seq_experiment, document):
@@ -771,11 +837,15 @@ def export_gd_text(seq_experiment):
                 .filter(sample=seq_experiment)
                 .select_related("mutation")
                 .order_by("mutation__start_position"))
+    calls = list(calls)
+    exported_ids = {call.mutation_id for call in calls}
     for mutation_call in calls:
         # The row's pk as the line's id: unique in the file, which breseq's reader insists
         # on, and the stored record's own id is not -- see `Mutation.to_gd_line`.
         gd_line = mutation_call.mutation.to_gd_line(frequency=mutation_call.frequency,
-                                                    entry_id=mutation_call.mutation_id)
+                                                    entry_id=mutation_call.mutation_id,
+                                                    links=_export_links(mutation_call,
+                                                                        exported_ids))
         if gd_line:
             lines.append(gd_line)
     return "\n".join(lines) + "\n"
@@ -872,8 +942,8 @@ def synthesize_sequence_change(record):
         return "%s bp x%s" % (field("size", "?"), field("new_copy_number", "?"))
     if mutation_type == "INV":
         return "inv %s bp" % field("size", "?")
-    if mutation_type in ("CON", "INT"):
-        return str(field("region", ""))
+    if mutation_type in DONOR_TYPES:
+        return donor_description(record)
     return " ".join(
         str(field(name))
         for name in TYPE_SPECIFIC_FIELDS.get(mutation_type, ())

@@ -11,9 +11,8 @@ breseq's cDiffEntry key/value map. Annotation keys are written back into the
 dict, exactly as `gdtools ANNOTATE` would write them.
 
 Fidelity over correctness: where breseq has a quirk that shows up in its output
-(the end-indeterminate padding length, the not-found index fallthrough, C-style
-truncating division), this reproduces the quirk so that our annotation matches
-what breseq itself would have produced. Those spots are commented.
+(the end-indeterminate padding length, C-style truncating division), this reproduces
+the quirk so that our annotation matches what breseq itself would have produced. Those spots are commented.
 """
 
 import math
@@ -56,11 +55,6 @@ ANNOTATION_KEYS = (
 
 MAX_REF_SEQ_LENGTH = 20  # longer spans are recorded as "<n>-bp"
 LOOK_AHEAD_ENTRIES = 6   # reference_sequence.cpp:4164, k_num_entries_to_look_ahead
-
-# See _merge_codon_pair: breseq always re-translates a merged codon with
-# initiation table 1, regardless of the gene's actual table or codon number.
-MERGED_CODON_TABLE = 1
-MERGED_CODON_NUMBER = 1
 
 
 class AnnotationError(Exception):
@@ -229,7 +223,7 @@ def mutation_overlapping_gene_is_inactivating(
     index_end_1, _ = gene.genomic_position_to_index_strand_1(end)
     overlap_length = math.floor(inactivating_overlap_fraction * gene.get_length())
 
-    # index != 0 is breseq's found-check; see genomic_position_to_index_strand_1.
+    # An index of 0 is a position outside the gene.
     hits_start_region = (
         (index_start_1 != 0 and index_start_1 <= overlap_length)
         or (index_end_1 != 0 and index_end_1 <= overlap_length))
@@ -258,26 +252,57 @@ def mutation_overlapping_gene_is_inactivating(
     if mutation_type == 'DEL':
         return False
 
-    # In-frame insertion or substitution: does it introduce a stop codon?
-    annotated_sequence = references[_str(mutation, 'seq_id')]
-    gene_sequence = gene.get_nucleotide_sequence(annotated_sequence)
+    return _creates_stop_codon(mutation, start, end, gene, references)
 
-    codon_start_1 = index_start_1 - (index_start_1 - 1) % 3
-    if mutation_type == 'INS':
-        mutant_region = gene_sequence[codon_start_1 - 1:index_start_1]
+
+def _creates_stop_codon(mutation, start, end, gene, references):
+    """
+    Does an in-frame INS or SUB put a stop codon in the codons it touches?
+
+    Everything is in gene orientation: on the bottom strand the genomic start is the larger
+    gene index and the new bases are reverse-complemented. An index of 0 is an end of the
+    mutation outside the gene.
+    """
+    index_start_1, start_strand = gene.genomic_position_to_index_strand_1(start)
+    index_end_1, end_strand = gene.genomic_position_to_index_strand_1(end)
+    strand = start_strand or end_strand
+    gene_sequence = gene.get_nucleotide_sequence(references[_str(mutation, 'seq_id')])
+    gene_length = len(gene_sequence)
+    new_seq = _str(mutation, 'new_seq')
+    if strand == -1:
+        new_seq = reverse_complement(new_seq)
+
+    # first_1..last_1 are the gene's bases being replaced; an insertion replaces none.
+    if _str(mutation, 'type') == 'INS':
+        # The base before it genomically is the base after it on the bottom strand.
+        last_1 = index_start_1 - 1 if strand == -1 else index_start_1
+        first_1 = last_1 + 1
+        if index_start_1 == 0 or not 0 < last_1 < gene_length:
+            return False  # before the first base or after the last: no codon changes
+    elif index_start_1 and index_end_1:
+        first_1, last_1 = sorted((index_start_1, index_end_1))
     else:
-        mutant_region = gene_sequence[codon_start_1 - 1:index_start_1 - 1]
+        # It runs past one end of the gene. Which new bases land inside is known only when
+        # the length does not change.
+        size = end - start + 1
+        inside_1 = index_start_1 or index_end_1
+        upstream = (index_end_1 if strand == -1 else index_start_1) == 0
+        inside_bases = inside_1 if upstream else gene_length - inside_1 + 1
+        if not inside_1 or len(new_seq) != size or not 0 < inside_bases < size:
+            return False
+        if upstream:
+            new_seq = new_seq[-inside_bases:]
+            first_1, last_1 = 1, inside_1
+        else:
+            new_seq = new_seq[:inside_bases]
+            first_1, last_1 = inside_1, gene_length
 
-    mutant_region += _str(mutation, 'new_seq')
-    needed = (3 - len(mutant_region) % 3) % 3
-    mutant_region += gene_sequence[index_end_1:index_end_1 + needed]
-
-    for offset in range(0, len(mutant_region) - 2, 3):
-        # Codon number 2 forces the standard table: an internal codon is never
-        # an initiation codon.
-        if translate_codon(mutant_region[offset:offset + 3], gene.translation_table, 2) == '*':
-            return True
-    return False
+    codon_start_1 = first_1 - (first_1 - 1) % 3
+    region = gene_sequence[codon_start_1 - 1:first_1 - 1] + new_seq
+    region += gene_sequence[last_1:last_1 + (3 - len(region) % 3) % 3]
+    # Codon number 2, because no initiation codon is a stop.
+    return any(translate_codon(region[offset:offset + 3], gene.translation_table, 2) == '*'
+               for offset in range(0, len(region) - 2, 3))
 
 
 def _annotate_intergenic(mutation, nearby, start, end, promoter_distance):
@@ -377,19 +402,20 @@ def _annotate_in_genes(mutation, within_locations, start, end, references,
     for gene_location in within_locations:
         gene = gene_location.feature
 
-        # Position is measured from this SUBLOCATION's 5' end, and the "/N nt"
-        # denominator below is that sublocation's length -- not the spliced gene.
+        # Position and the "/N nt" denominator below are of the whole spliced gene, so a
+        # later piece of a join() counts the pieces before it.
+        splice_offset = gene.location_offset_0(gene_location)
         sublocation_start = (gene_location.start_1 if gene_location.is_top_strand()
                              else gene_location.end_1)
         if start == end:
-            gene_position = str(abs(start - sublocation_start) + 1)
+            gene_position = str(splice_offset + abs(start - sublocation_start) + 1)
         else:
-            offset_start = abs(start - sublocation_start) + 1
-            offset_end = abs(end - sublocation_start) + 1
+            offset_start = splice_offset + abs(start - sublocation_start) + 1
+            offset_end = splice_offset + abs(end - sublocation_start) + 1
             low, high = sorted((offset_start, offset_end))
             gene_position = '%d-%d' % (low, high)
 
-        gene_nt_size = str(gene_location.end_1 - gene_location.start_1 + 1)
+        gene_nt_size = str(gene.get_length())
         gene_strand = _strand_string(gene_location.is_top_strand())
 
         codon_position_is_indeterminate = '0'
@@ -426,9 +452,16 @@ def _annotate_in_genes(mutation, within_locations, start, end, references,
                 # Reproduced deliberately so our codons match breseq's.
                 gene_nt_sequence += 'N' * (len(gene_nt_sequence) % 3)
 
-            mutated_position_1 = _int(mutation, 'position')
-            mutated_index_1, mutated_strand = gene.genomic_position_to_index_strand_1(
-                mutated_position_1)
+            # This entry is one piece's reading of the base, but the mutated gene carries
+            # the new base everywhere the position is read.
+            copies = gene.genomic_position_indices(_int(mutation, 'position'))
+            mutated_index_1 = next(index for location, index, _ in copies
+                                   if location is gene_location)
+            new_base = _str(mutation, 'new_seq')[:1] or 'N'
+            mutated_gene = list(gene_nt_sequence)
+            for _, index, strand in copies:
+                mutated_gene[indeterminate_offset_0 + index - 1] = (
+                    new_base if strand == 1 else reverse_complement(new_base))
 
             mutated_codon_position_1 = 1 + _c_mod(
                 mutated_index_1 + indeterminate_offset_0 - 1, 3)
@@ -456,12 +489,8 @@ def _annotate_in_genes(mutation, within_locations, start, end, references,
                 aa_ref_seq = translate_codon(
                     codon_ref_seq, gene.translation_table, effective_codon_number)
 
-                new_seq = _str(mutation, 'new_seq')
-                new_base = (new_seq[0] if mutated_strand == 1
-                            else reverse_complement(new_seq)[0]) if new_seq else 'N'
-                codon_new_seq = (codon_ref_seq[:mutated_codon_position_1 - 1]
-                                 + new_base
-                                 + codon_ref_seq[mutated_codon_position_1:])
+                codon_new_seq = ''.join(mutated_gene[
+                    (mutated_codon_number_1 - 1) * 3:mutated_codon_number_1 * 3])
                 aa_new_seq = translate_codon(
                     codon_new_seq, gene.translation_table, effective_codon_number)
                 transl_table = str(gene.translation_table)
@@ -684,45 +713,36 @@ def categorize_1_mutation(mutation, large_size_cutoff=LARGE_SIZE_CUTOFF):
         mutation['mutation_category'] = 'integration'
 
 
-def _merge_snps_in_same_codon(mutations):
+def _merge_snps_in_same_codon(mutations, references):
     """
-    reference_sequence.cpp:4164-4350
+    The second half of cReferenceSequences::annotate_mutations.
 
     Two consensus SNPs in one codon each need the other's base to translate
     correctly. Polymorphic SNPs are flagged instead of merged, since they may
     not be on the same chromosome.
     """
-    candidates = [m for m in mutations
-                  if _str(m, 'type') == 'SNP'
-                  and m.get('codon_number') not in (None, '', 'NA')
-                  and m.get('codon_position') not in (None, '', 'NA')]
-    if len(candidates) < 2:
-        return
-
     by_sequence = {}
-    for mutation in candidates:
-        by_sequence.setdefault(_str(mutation, 'seq_id'), []).append(mutation)
+    for mutation in mutations:
+        if _str(mutation, 'type') == 'SNP':
+            by_sequence.setdefault(_str(mutation, 'seq_id'), []).append(mutation)
 
-    for entries in by_sequence.values():
+    for seq_id, entries in by_sequence.items():
         entries.sort(key=lambda m: _int(m, 'position'))
+        # The first few again after the last, for a codon that crosses the origin.
+        entries = entries + entries[:LOOK_AHEAD_ENTRIES]
         for index, mutation in enumerate(entries):
-            window = entries[index + 1:index + 1 + LOOK_AHEAD_ENTRIES]
-            for other in window:
-                if _str(mutation, 'codon_number') != _str(other, 'codon_number'):
-                    continue
-                position_gap = abs(_int(mutation, 'position') - _int(other, 'position'))
-                codon_gap = abs(_int(mutation, 'codon_position')
-                                - _int(other, 'codon_position'))
-                if position_gap != codon_gap:
-                    continue
+            for other in entries[index + 1:index + 1 + LOOK_AHEAD_ENTRIES]:
+                gap = _circular_distance(references[seq_id], _int(mutation, 'position'),
+                                         _int(other, 'position'))
+                if gap in (1, 2):
+                    _merge_codon_pair(mutation, other, gap)
 
-                if _is_polymorphic(mutation) or _is_polymorphic(other):
-                    mutation['multiple_polymorphic_SNPs_in_same_codon'] = '1'
-                    other['multiple_polymorphic_SNPs_in_same_codon'] = '1'
-                    continue
 
-                _merge_codon_pair(mutation, other)
-                _merge_codon_pair(other, mutation)
+def _circular_distance(annotated_sequence, position_1, other_1):
+    distance = abs(position_1 - other_1)
+    if annotated_sequence.circular:
+        distance = min(distance, len(annotated_sequence) - distance)
+    return distance
 
 
 def _is_polymorphic(mutation):
@@ -735,42 +755,51 @@ def _is_polymorphic(mutation):
         return False
 
 
-def _merge_codon_pair(target, other):
-    codon = _str(target, 'codon_new_seq')
-    if len(codon) != 3:
-        return
-    transl_table = target.get('transl_table')
-    if transl_table in (None, '', 'NA'):
-        return
-    # A SNP inside two overlapping genes carries "|"-joined per-gene values.
-    # breseq merges those element-wise; we do not, so leave them alone rather
-    # than write something wrong for a doubly-rare case.
-    if MULTIPLE_SEPARATOR in codon or MULTIPLE_SEPARATOR in str(transl_table):
-        return
+def _merge_codon_pair(mutation, other, gap):
+    """
+    Merge two SNPs wherever a gene reads them in one codon.
 
-    other_position = _int(other, 'codon_position')
-    if not 1 <= other_position <= 3:
-        return
-    other_new_seq = _str(other, 'new_seq')
-    if not other_new_seq:
-        return
+    Each carries one "|"-joined value per gene (or per piece of a join()) it is in, and the
+    two lists need not be the same length, so every pair of entries is compared.
+    """
+    def entries(entry, key):
+        return _str(entry, key).split(MULTIPLE_SEPARATOR)
 
-    base = other_new_seq[0]
-    if _str(target, 'gene_strand') == GENE_STRAND_REVERSE:
-        base = reverse_complement(other_new_seq)[0]
+    def store(entry, key, index, value, default=None):
+        values = (entries(entry, key) if entry.get(key)
+                  else [default] * len(entries(entry, 'codon_number')))
+        values[index] = value
+        entry[key] = MULTIPLE_SEPARATOR.join(values)
 
-    merged = codon[:other_position - 1] + base + codon[other_position:]
-    target['codon_new_seq'] = merged
-    # breseq re-translates the merged codon with translate_codon(codon,
-    # from_string(transl_table), from_string(aa_position)). Neither call names a
-    # template type, so both bind to the `bool` overload of from_string and
-    # collapse to 1 -- meaning the merged codon is always translated with
-    # initiation table 1, whatever the gene's real table and codon number are.
-    # That is a breseq bug, but reproducing it is the point: our annotation has
-    # to equal what gdtools would have written. It only bites when two consensus
-    # SNPs share codon 1 of a gene whose table disagrees with table 1 there.
-    target['aa_new_seq'] = translate_codon(merged, MERGED_CODON_TABLE,
-                                           MERGED_CODON_NUMBER)
+    for i, number in enumerate(entries(mutation, 'codon_number')):
+        for j, other_number in enumerate(entries(other, 'codon_number')):
+            if number in ('', 'NA') or number != other_number:
+                continue
+            if abs(int(entries(mutation, 'codon_position')[i])
+                   - int(entries(other, 'codon_position')[j])) != gap:
+                continue
+
+            if _is_polymorphic(mutation) or _is_polymorphic(other):
+                for entry, index in ((mutation, i), (other, j)):
+                    store(entry, 'multiple_polymorphic_SNPs_in_same_codon', index, '1', '0')
+                continue
+
+            merged = entries(mutation, 'codon_new_seq')[i]
+            other_ref = entries(other, 'codon_ref_seq')[j]
+            other_new = entries(other, 'codon_new_seq')[j]
+            if not len(merged) == len(other_ref) == len(other_new) == 3:
+                continue  # a partial last codon, which is not translated
+            # Every base the other changes: one it is read twice at changes twice.
+            merged = ''.join(new if new != ref else base
+                             for base, ref, new in zip(merged, other_ref, other_new))
+            for entry, index in ((mutation, i), (other, j)):
+                indeterminate = entries(entry, 'codon_position_is_indeterminate')
+                start_unknown = index < len(indeterminate) and indeterminate[index] == '1'
+                amino_acid = translate_codon(
+                    merged, int(entries(entry, 'transl_table')[index]),
+                    2 if start_unknown and int(number) == 1 else int(number))
+                store(entry, 'codon_new_seq', index, merged)
+                store(entry, 'aa_new_seq', index, amino_acid)
 
 
 def annotate_mutations(mutations, references, ignore_pseudogenes=False,
@@ -803,8 +832,10 @@ def annotate_mutations(mutations, references, ignore_pseudogenes=False,
         if span > MAX_REF_SEQ_LENGTH:
             mutation['ref_seq'] = '%d-bp' % span
         else:
+            # An insertion replacing nothing ends before it starts, and breseq then reports
+            # the base it follows.
             mutation['ref_seq'] = references.get_sequence_1(
-                _str(mutation, 'seq_id'), start, end)
+                _str(mutation, 'seq_id'), start, max(start, end))
 
         if _str(mutation, 'type') == 'MOB':
             repeat_sequence = references.repeat_family_sequence(
@@ -814,6 +845,6 @@ def annotate_mutations(mutations, references, ignore_pseudogenes=False,
         categorize_1_mutation(mutation, large_size_cutoff)
         annotated.append(mutation)
 
-    _merge_snps_in_same_codon(annotated)
+    _merge_snps_in_same_codon(annotated, references)
     return annotated
 

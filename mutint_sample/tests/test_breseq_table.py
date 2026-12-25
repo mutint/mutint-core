@@ -73,7 +73,7 @@ class BreseqTablePageTestCase(TestCase):
 
     def test_every_mutation_of_the_sample_is_a_row(self):
         rows = build_rows(list(MutationCall.objects.all()))
-        self.assertEqual(36, len(rows))
+        self.assertEqual(40, len(rows))
         self.assertTrue(all(row["annotated"] for row in rows))
 
     def test_it_names_the_columns_for_what_they_hold(self):

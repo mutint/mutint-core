@@ -217,25 +217,37 @@ class Feature(object):
             annotated_sequence.get_stranded_sequence_1(loc.strand, loc.start_1, loc.end_1)
             for loc in self.locations)
 
-    def genomic_position_to_index_strand_1(self, position_1):
-        """
-        Map a genomic position to a 1-based index into the spliced, strand-oriented
-        gene sequence. reference_sequence.cpp:114-135
+    def location_offset_0(self, location):
+        """Bases of the spliced sequence that come before this sublocation."""
+        offset = 0
+        for loc in self.locations:
+            if loc is location:
+                return offset
+            offset += loc.end_1 - loc.start_1 + 1
+        return 0
 
-        When the position is not inside the feature, breseq falls through leaving
-        index == the gene length and strand == 0. Callers test `index != 0` as
-        their found-check, so that fallthrough is load-bearing; do not "fix" it.
+    def genomic_position_indices(self, position_1):
         """
-        index_1 = 0
+        Every (sublocation, 1-based index, strand) at which a genomic position is read in
+        the spliced, strand-oriented gene sequence.
+
+        Usually one. A `join()` may list one base in two pieces -- ribosomal slippage, as
+        in dnaX `join(492092..493375,493375..493386)` -- and it is then read twice, as the
+        last base of one codon and the first of the next.
+        """
+        found, offset = [], 0
         for loc in self.locations:
             if loc.start_1 <= position_1 <= loc.end_1:
-                if loc.strand == 1:
-                    index_1 += position_1 - loc.start_1 + 1
-                else:
-                    index_1 += loc.end_1 - position_1 + 1
-                return index_1, loc.strand
-            index_1 += loc.end_1 - loc.start_1 + 1
-        return index_1, 0
+                within = (position_1 - loc.start_1 if loc.strand == 1
+                          else loc.end_1 - position_1) + 1
+                found.append((loc, offset + within, loc.strand))
+            offset += loc.end_1 - loc.start_1 + 1
+        return found
+
+    def genomic_position_to_index_strand_1(self, position_1):
+        """The first such (index, strand), or (0, 0) for a position outside the gene."""
+        found = self.genomic_position_indices(position_1)
+        return found[0][1:] if found else (0, 0)
 
     def __repr__(self):
         return 'Feature(%s %s)' % (self.type, self.name)

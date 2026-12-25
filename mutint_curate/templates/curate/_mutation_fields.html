@@ -56,6 +56,7 @@ it.
     <div class="form-group me-field" data-field="strand">
         <label for="me-f-strand">Strand</label>
         <select class="form-control me-input" id="me-f-strand" data-name="strand">
+            <option value="" selected>Not given</option>
             <option value="1">1 (forward)</option>
             <option value="-1">-1 (reverse)</option>
         </select>
@@ -71,6 +72,59 @@ it.
         <label for="me-f-region">Source region</label>
         <input type="text" class="form-control me-input" id="me-f-region"
                data-name="region" placeholder="NC_000913:1000-2000">
+        <p class="help-block"></p>
+    </div>
+    <div class="form-group me-field" data-field="mediated">
+        <label for="me-f-mediated">New mobile element (optional)</label>
+        <input type="text" class="form-control me-input" id="me-f-mediated"
+               data-name="mediated" placeholder="IS3">
+        <p class="help-block"></p>
+    </div>
+    <div class="form-group me-field" data-field="mediated_strand">
+        <label for="me-f-mediated_strand">New element's strand</label>
+        <select class="form-control me-input" id="me-f-mediated_strand" data-name="mediated_strand">
+            <option value="" selected>Not given</option>
+            <option value="1">1 (forward)</option>
+            <option value="-1">-1 (reverse)</option>
+        </select>
+        <p class="help-block"></p>
+    </div>
+    <div class="form-group me-field" data-field="ins_start">
+        <label for="me-f-ins_start">Added at the element's start (optional)</label>
+        <input type="text" class="form-control me-input" id="me-f-ins_start"
+               data-name="ins_start" placeholder="A" style="text-transform: uppercase;">
+        <p class="help-block"></p>
+    </div>
+    <div class="form-group me-field" data-field="ins_end">
+        <label for="me-f-ins_end">Added at the element's end (optional)</label>
+        <input type="text" class="form-control me-input" id="me-f-ins_end"
+               data-name="ins_end" placeholder="A" style="text-transform: uppercase;">
+        <p class="help-block"></p>
+    </div>
+    <div class="form-group me-field" data-field="del_start">
+        <label for="me-f-del_start">Missing from the element's start (optional)</label>
+        <input type="text" class="form-control me-input" id="me-f-del_start"
+               data-name="del_start" placeholder="2">
+        <p class="help-block"></p>
+    </div>
+    <div class="form-group me-field" data-field="del_end">
+        <label for="me-f-del_end">Missing from the element's end (optional)</label>
+        <input type="text" class="form-control me-input" id="me-f-del_end"
+               data-name="del_end" placeholder="2">
+        <p class="help-block"></p>
+    </div>
+    <div class="form-group me-field" data-field="mob_region">
+        <label for="me-f-mob_region">Copy of the element to use (optional)</label>
+        <input type="text" class="form-control me-input" id="me-f-mob_region"
+               data-name="mob_region" placeholder="NC_000913:1000-2000">
+        <p class="help-block"></p>
+    </div>
+    <div class="form-group me-field" data-field="delete">
+        <label for="me-f-delete">Source sequence</label>
+        <select class="form-control me-input" id="me-f-delete" data-name="delete">
+            <option value="" selected>Copied: it is still where it was</option>
+            <option value="1">Moved: remove it from where it was</option>
+        </select>
         <p class="help-block"></p>
     </div>
 </div>

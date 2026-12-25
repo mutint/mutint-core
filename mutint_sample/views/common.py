@@ -28,7 +28,7 @@ from mutint_sample.functional_change import (  # noqa: F401  (re-export)
 )
 from mutint_experiment import paths
 
-MUTATION_TYPE_LIST = ['SNP', 'SUB', 'DEL', 'INS', 'MOB', 'AMP', 'CON', 'INV', UNANNOTATED]
+MUTATION_TYPE_LIST = ['SNP', 'SUB', 'DEL', 'INS', 'MOB', 'AMP', 'CON', 'INT', 'INV', UNANNOTATED]
 
 #: What each type is called on a page. A real mapping between two vocabularies -- breseq's
 #: three-letter codes and English -- so unlike the functional-change tokens it cannot be
@@ -44,6 +44,7 @@ MUTATION_TYPE_LABELS = {
     'MOB': 'Mobile Element Insertions',
     'AMP': 'Amplifications',
     'CON': 'Gene Conversions',
+    'INT': 'Integrations',
     'INV': 'Inversions',
     UNANNOTATED: 'Unannotated',
 }

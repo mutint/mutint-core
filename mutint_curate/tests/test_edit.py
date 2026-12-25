@@ -42,6 +42,32 @@ class ChangeMutationTestCase(EditorTestCase):
         payload.update(fields)
         return self.client.post(APPLY, payload)
 
+    def test_editing_an_integration_keeps_its_donor_keys(self):
+        """An edit rebuilds the record from the form, so a key the form does not offer is one
+        that moving a position would silently drop -- and `delete` or `strand` lost is a
+        different genome."""
+        keys = {"region": "NC_000913:900-950", "size": 0, "strand": -1, "mediated": "IS3",
+                "mediated_strand": 1, "delete": 1}
+        first = self.edit(mutation_type="INT", position=500, **keys)
+        self.assertEqual(200, first.status_code, first.content)
+        page = self.client.get(PAGE, {"experiment_id": self.experiment.id,
+                                      "mutation_id": self.mut_1.id})
+        offered = {entry["name"]: entry["fields"] + entry["optional"]
+                   for entry in page.context["schema"]["types"]}["INT"]
+        initial = page.context["initial"]
+        self.assertEqual(set(), set(initial) - set(offered))
+
+        self.assertEqual(200, self.edit(mutation_type="INT",
+                                        **dict(initial, position=501)).status_code)
+        self.mut_1.refresh_from_db()
+        self.assertEqual(dict(keys, position=501),
+                         {name: self.mut_1.genome_diff[name] for name in list(keys) + ["position"]})
+        # And changing only a key is a change, to the row's identity as well as its record.
+        self.assertEqual(200, self.edit(mutation_type="INT",
+                                        **dict(initial, position=501, delete="")).status_code)
+        self.mut_1.refresh_from_db()
+        self.assertNotIn("delete", self.mut_1.sequence_change)
+
     # --- the page -------------------------------------------------------------------------
 
     def test_the_page_opens_on_what_is_stored(self):
