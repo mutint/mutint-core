@@ -7,55 +7,12 @@
 {% block content %}
 <div class="col-lg-10">
 
-    <h3 style="margin-top: 0;">Installed Components</h3>
-
-    <table class="table table-condensed" id="update-components">
-        <thead>
-            <tr>
-                <th>Component</th>
-                <th>Version</th>
-                <th>Revision</th>
-                {% comment %} A hash says which commit and nothing about how old it is, and
-                   how old is the question this page exists to answer. The available version
-                   is described the same way, by the same formatter. {% endcomment %}
-                <th>Committed</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for component in components %}
-                <tr>
-                    <td>{% if component.repository_url %}<a href="{{ component.repository_url }}"
-                           target="_blank" rel="noopener">{{ component.name }}</a>{% else %}{{ component.name }}{% endif %}</td>
-                    <td>{% if component.version %}{{ component.version }}{% else %}
-                        <span style="color: #999;">&mdash;</span>{% endif %}</td>
-                    <td>
-                        {% comment %} A plain link to github.com is fine here; loading an
-                           *asset* from an external host is what test_offline forbids, and
-                           this page loads none. {% endcomment %}
-                        {% if component.revision_url %}
-                            <a href="{{ component.revision_url }}" target="_blank"
-                               rel="noopener"><code>{{ component.revision }}</code></a>
-                        {% elif component.revision %}
-                            <code>{{ component.revision }}</code>
-                        {% else %}
-                            <span style="color: #999;">no git history</span>
-                        {% endif %}
-                    </td>
-                    <td>{% if component.committed %}<small>{{ component.committed }}</small>
-                        {% else %}<span style="color: #999;">&mdash;</span>{% endif %}</td>
-                </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-
     {% if not enabled %}
 
         <p style="color: #666;">Updating is not enabled on this deployment. Its operator
            updates it by hand.</p>
 
     {% else %}
-
-        <h3 style="margin-top: 2em;">Updates</h3>
 
         {% if last_result and not requested %}
             {% if last_result.ok %}
@@ -173,6 +130,47 @@
         </div>
 
     {% endif %}
+
+    <h3 style="margin-top: 2em;">Installed Components</h3>
+
+    <table class="table table-condensed" id="update-components">
+        <thead>
+            <tr>
+                <th>Component</th>
+                <th>Version</th>
+                <th>Revision</th>
+                {% comment %} A hash says which commit and nothing about how old it is, and
+                   how old is the question this page exists to answer. The available version
+                   is described the same way, by the same formatter. {% endcomment %}
+                <th>Committed</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for component in components %}
+                <tr>
+                    <td>{% if component.repository_url %}<a href="{{ component.repository_url }}"
+                           target="_blank" rel="noopener">{{ component.name }}</a>{% else %}{{ component.name }}{% endif %}</td>
+                    <td>{% if component.version %}{{ component.version }}{% else %}
+                        <span style="color: #999;">&mdash;</span>{% endif %}</td>
+                    <td>
+                        {% comment %} A plain link to github.com is fine here; loading an
+                           *asset* from an external host is what test_offline forbids, and
+                           this page loads none. {% endcomment %}
+                        {% if component.revision_url %}
+                            <a href="{{ component.revision_url }}" target="_blank"
+                               rel="noopener"><code>{{ component.revision }}</code></a>
+                        {% elif component.revision %}
+                            <code>{{ component.revision }}</code>
+                        {% else %}
+                            <span style="color: #999;">no git history</span>
+                        {% endif %}
+                    </td>
+                    <td>{% if component.committed %}<small>{{ component.committed }}</small>
+                        {% else %}<span style="color: #999;">&mdash;</span>{% endif %}</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 
     {% csrf_token %}
 </div>
