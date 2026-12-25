@@ -16,6 +16,11 @@ def tile(number, word, *, url="", kind="", large=False):
     return {"number": number, "word": word, "url": url, "kind": kind, "large": large}
 
 
+def _experiment_tile(number, word):
+    """A project's and an experiment's tiles are all alike: large, green, and not links."""
+    return tile(number, word, kind="experiment", large=True)
+
+
 def experiment_tiles(experiment, mutations):
     """An experiment's numbers. `mutations` is the N of the bar under them, so the two agree."""
     # One row per place a sample can sit, which is all four numbers from one query.
@@ -27,15 +32,13 @@ def experiment_tiles(experiment, mutations):
                      paths.to_sample_treatment())
         .annotate(total=Count("pk")))
     treatments = {treatment for _, _, treatment, _ in places if treatment}
-    tiles = [tile(len(treatments), "Treatment")] if treatments else []
+    tiles = [_experiment_tile(len(treatments), "Treatment")] if treatments else []
     return tiles + [
-        tile(len({population for population, _, _, _ in places}), "Population"),
-        tile(len({(population, time_point) for population, time_point, _, _ in places
-                  if time_point is not None}), "Time point"),
-        tile(sum(total for _, _, _, total in places), "Sample", kind="experiment", large=True,
-             url="/experiment/%d/samples/" % experiment.id),
-        tile(mutations, "Mutation", kind="experiment", large=True,
-             url="/mutations/breseq?experiment_id=%d" % experiment.id),
+        _experiment_tile(len({population for population, _, _, _ in places}), "Population"),
+        _experiment_tile(len({(population, time_point) for population, time_point, _, _ in places
+                              if time_point is not None}), "Time point"),
+        _experiment_tile(sum(total for _, _, _, total in places), "Sample"),
+        _experiment_tile(mutations, "Mutation"),
     ]
 
 
@@ -44,7 +47,7 @@ def project_tiles(experiments, mutations):
     samples = exclude_ancestor_samples(
         Sample.objects.filter(**{paths.to_experiment() + "__in": experiments}))
     return [
-        tile(experiments.count(), "Experiment", kind="experiment", large=True),
-        tile(samples.count(), "Sample"),
-        tile(mutations, "Mutation"),
+        _experiment_tile(experiments.count(), "Experiment"),
+        _experiment_tile(samples.count(), "Sample"),
+        _experiment_tile(mutations, "Mutation"),
     ]

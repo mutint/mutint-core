@@ -11,6 +11,9 @@
 .overview-tile-large { flex: 2 1 190px; border-width: 2px; }
 .overview-tile-large .overview-number { font-size: 44px; font-weight: bold; line-height: 1.1; }
 .overview-tile-large .overview-word { font-size: 18px; }
+.overview-tiles-compact .overview-tile-large { flex: 1 1 140px; }
+.overview-tiles-compact .overview-tile-large .overview-number { font-size: 34px; }
+.overview-tiles-compact .overview-tile-large .overview-word { font-size: 16px; }
 a.overview-tile:hover, a.overview-tile:focus { text-decoration: none; background: #f7f7f7; }
 .overview-tile-project { border-color: var(--mutint-project); }
 .overview-tile-project .overview-number, .overview-tile-project .overview-word { color: var(--mutint-project); }

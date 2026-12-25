@@ -35,7 +35,7 @@
         <div class="panel-body">{{ project.description|linebreaks }}</div>
     </div>
     {% endif %}
-    {% include "number_tiles.html" %}
+    {% include "number_tiles.html" with compact=True %}
     {% include "count_bar.html" %}
     <div class="row">
         <p class="project-intro">Click on an
