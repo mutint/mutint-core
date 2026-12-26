@@ -7,7 +7,7 @@ loads commands through `importlib.import_module` on a string, so this is fine; n
 
 from django.core.management import BaseCommand, CommandError
 
-from mutint_import.experiments import import_paths, resolve_experiment
+from mutint_import.experiments import import_paths, require_paths, resolve_experiment
 from mutint_import.metadata import MetadataError
 from mutint_sample.call_sets import CallSetError
 
@@ -19,8 +19,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('path(s)', nargs='+', type=str,
-                            help='Path(s) to import. A directory is walked the way a '
-                                 'dropped folder is.')
+                            help='Path(s) to import: folders, .gd and VCF files, reference '
+                                 'files, or an experiment archive. A folder is walked the '
+                                 'way a dropped one is; files named directly are imported '
+                                 'together, as one drop.')
         parser.add_argument('--experiment-id', type=int,
                             help='Primary key of an existing experiment to add to. This is '
                                  'what the Import data page uses, and two experiments may share a '
@@ -52,6 +54,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
+            # Before the experiment is resolved, which may create it.
+            require_paths(options['path(s)'])
             experiment, user = resolve_experiment(
                 experiment_id=options.get('experiment_id'),
                 project_name=options.get('project'),

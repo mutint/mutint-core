@@ -15,7 +15,17 @@ rows.
 ./mutint delete 4 20 19
 ```
 
-Each path is the root of a breseq output directory — the one holding `output/` and `data/`.
+A path may be a breseq output directory (the one holding `output/` and `data/`), a folder of
+them, or a file: a `.gd` or VCF, a reference genome, or an exported experiment's zip. Files named
+directly are imported together, as one drop, so a reference and the `metadata.csv` that places
+the samples can be named beside them:
+
+```bash
+./mutint import reference.gff3 reference.fasta metadata.csv *.gd --experiment-id 4
+```
+
+A path that does not exist stops the command before anything is imported.
+
 Deleting is **soft**: rows are flagged, and `./mutint purge_deleted --older-than <days>` is what
 finally removes them.
 

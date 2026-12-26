@@ -11,6 +11,7 @@ It was `./mutint upload`, and it read the project, experiment and owner out of
 options now, which is what the web always did.
 """
 
+import contextlib
 import io
 import os
 import shutil
@@ -19,6 +20,7 @@ import tempfile
 from datetime import datetime
 
 from django.contrib.auth.models import User
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 
 from mutint_common.rebuild_registry import (
@@ -45,8 +47,8 @@ from mutint_sample.models import (
     Sample,
 )
 
-class ImportCommandTestCase(TestCase):
-    """A breseq tree on disk, imported the way ``./mutint import <path>`` does."""
+class _BreseqTreeTestCase(TestCase):
+    """A user, a store and one breseq folder on disk."""
 
     def setUp(self):
         annotation.clear_cache()
@@ -65,6 +67,10 @@ class ImportCommandTestCase(TestCase):
         self.root = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.root, True)
         breseq_fixture.write_sample(self.root, "1-10000-1-1")
+
+
+class ImportCommandTestCase(_BreseqTreeTestCase):
+    """A breseq tree on disk, imported the way ``./mutint import <path>`` does."""
 
     def upload(self):
         experiment, user = resolve_experiment(
@@ -307,3 +313,55 @@ class ShellHelpersTestCase(TestCase):
         self.assertEqual("Created Project", created.name)
         self.assertEqual(self.user, created.user)
         self.assertEqual(2, Project.objects.count())
+
+
+class FilesNamedDirectlyTestCase(_BreseqTreeTestCase):
+    """`./mutint import` given files rather than the folder they are in."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = os.path.join(self.root, "1-10000-1-1", "data")
+        self.loose = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.loose, True)
+        self.reference = [os.path.join(self.folder, "reference.gff3"),
+                          os.path.join(self.folder, "reference.fasta")]
+
+    def gd(self, relative):
+        path = os.path.join(self.loose, relative)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        shutil.copy(os.path.join(self.folder, "output.gd"), path)
+        return path
+
+    def command(self, *paths):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            call_command("import", *paths, project="P", experiment="E", owner="pphaneuf")
+        return out.getvalue()
+
+    def test_a_reference_and_its_samples_are_one_drop(self):
+        self.command(self.gd("a/1-500-1-1.gd"), self.gd("b/2-500-1-1.gd"), *self.reference)
+        self.assertEqual(1, ReferenceSequences.objects.count())
+        self.assertEqual(2, Sample.objects.count())
+        self.assertEqual(4, MutationCall.objects.count())
+        # Links went into the temporary folder, so the files themselves are where they were.
+        self.assertTrue(all(os.path.isfile(path) for path in self.reference))
+
+    def test_a_metadata_csv_places_the_files_beside_it(self):
+        path = self.gd("clone.gd")
+        table = os.path.join(self.loose, "metadata.csv")
+        with open(table, "w") as handle:
+            handle.write("sample,population,time point,data\nc1,Ara-3,30000,clone.gd\n")
+        self.command(table, path, *self.reference)
+        self.assertEqual("Ara-3", Sample.objects.get().population.name)
+
+    def test_a_folder_and_a_file_together(self):
+        self.command(self.root, self.gd("2-500-1-1.gd"))
+        self.assertEqual(2, Sample.objects.count())
+
+    def test_a_path_that_is_not_there_stops_before_anything_is_created(self):
+        with self.assertRaisesMessage(CommandError, "no such file or folder: /nowhere/x.gd"):
+            self.command(self.root, "/nowhere/x.gd")
+        self.assertFalse(Experiment.objects.exists())
+
+    def test_an_empty_folder_says_so(self):
+        self.assertIn("nothing to import in %s" % self.loose, self.command(self.loose))

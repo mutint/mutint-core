@@ -56,6 +56,7 @@ class CopyTestCase(EditorTestCase):
 
     def test_a_frequency_out_of_range_is_refused(self):
         self.assertEqual(400, self._copy([self.mut_2], [self.sample_b], frequency="2").status_code)
+        self.assertEqual(400, self._copy([self.mut_2], [self.sample_b], frequency="0").status_code)
         self.assertFalse(MutationCall.objects.filter(sample=self.sample_b, mutation=self.mut_2).exists())
 
     def test_a_batch_is_one_edit_set(self):

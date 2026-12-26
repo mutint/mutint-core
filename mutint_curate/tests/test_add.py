@@ -102,6 +102,15 @@ class AddTestCase(EditorTestCase):
         for call in MutationCall.objects.filter(mutation__start_position=5000):
             self.assertEqual(0.25, call.frequency)
 
+    def test_a_frequency_of_zero_is_refused(self):
+        """Absence is said by removing the mutation or ignoring the call, not by a zero."""
+        for frequency in ("0", "0.0", "-0"):
+            with self.subTest(frequency=frequency):
+                response = self.snp(frequency=frequency)
+                self.assertEqual(400, response.status_code)
+                self.assertIn("remove it or ignore", response.json()["errors"]["frequency"])
+        self.assertFalse(Mutation.objects.filter(start_position=5000).exists())
+
     def test_frequency_defaults_to_one(self):
         self.snp()
         self.assertEqual(1.0,

@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest import mock
 
 from django.test import TestCase
 
@@ -147,8 +148,15 @@ class ExternalServerTestCase(TestCase):
 class DescribeTestCase(TestCase):
 
     def test_it_answers_on_a_tree_where_nothing_is_provisioned(self):
-        """Which is what makes `db status` usable as the first command anybody runs."""
-        lines = pg.Cluster("/nonexistent/checkout").describe()
+        """Which is what makes `db status` usable as the first command anybody runs.
+
+        Without the two variables, whatever this suite is itself connected to: run against
+        somebody else's server, `describe` would rightly answer "external" instead.
+        """
+        with mock.patch.dict(os.environ):
+            os.environ.pop("MUTINT_DB_HOST", None)
+            os.environ.pop("MUTINT_DB_MANAGED", None)
+            lines = pg.Cluster("/nonexistent/checkout").describe()
 
         self.assertIn("server:    not installed", lines)
         self.assertTrue(any(line.startswith("database:") for line in lines))

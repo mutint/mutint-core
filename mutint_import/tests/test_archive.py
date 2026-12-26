@@ -367,6 +367,14 @@ class ArchiveTestCase(TestCase):
         summaries = import_paths([folder], target, self.user)
         self._assert_rehydrated(target, summaries[0])
 
+    def test_the_cli_imports_the_zip_named_directly(self):
+        from mutint_import.experiments import import_paths
+        path = os.path.join(self._drop(), "exported.zip")
+        shutil.make_archive(path[:-4], "zip", self._unzip(self._archive()))
+        target = self._experiment("empty")
+        summaries = import_paths([path], target, self.user)
+        self._assert_rehydrated(target, summaries[0])
+
     def test_a_zip_reaching_outside_itself_is_refused(self):
         drop = self._drop()
         path = os.path.join(drop, "evil.zip")

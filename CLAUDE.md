@@ -95,8 +95,9 @@ things cause it:
    of the command currently running it, so it kills itself and exits 144. If you want to clear
    a genuinely orphaned run, match on the Python process (`pkill -f "django test"`) instead.
 
-**Baseline: 3674 run, 0 failures** standalone; **4783** assembled (both 2026-12-25), measured with `PYTHONPATH`
-pointed at the root checkouts (`mutint/`'s copies are submodule clones of the last commit).
+**Baseline: 3684 run, 0 failures** standalone; **4715** assembled (both 2026-12-26). Count from one
+run, CI's or your own: adding up parts run in separate processes counts a test class twice where
+one test module imports it from another.
 The suite is green; treat *any* failure as yours. **Re-measure rather than adjusting these by
 what you think you added**: every figure here that was arithmetic instead of a run was later
 found wrong.
@@ -2772,7 +2773,8 @@ builds the file from DataTables' data, never the DOM (`deferRender` leaves only 
 page in the document, and a hidden column's cells are not in it at all): `collect` interprets
 the two choices once for every format, `csv` writes the UTF-8 byte-order mark then RFC-4180
 fields with `\r\n` ends, a text cell's `<key>_text` twin where the server wrote one and the
-markup's words (buttons dropped, hidden halves kept) otherwise, a sample cell the bare number
+markup's words (buttons dropped, hidden halves kept, entities decoded to characters by a
+list a test holds to the annotator's source) otherwise, a sample cell the bare number
 it shows; `html` writes a standalone document **with every cell's formatting inline**,
 because that is all Excel's HTML importer reads -- inline `style`, `<i>`, simple colours and
 its own `mso-rotate` for the vertical sample names, and nothing of the custom properties,
@@ -4329,7 +4331,10 @@ All apps use the `mutint_*` namespace. Key apps:
     `.gd` -- see `Mutation.supplemental_data` for what belongs there and what does not.
   - CLI import — `./mutint import <path>` resolves the target experiment from its options and
     hands every path to the same `import_registry` handlers the Import data page uses, so the
-    shell and the web agree by construction.
+    shell and the web agree by construction. A folder is one drop; the files named directly are
+    one drop together, linked into a temporary folder (`experiments._drops`), because
+    `run_import` walks a folder and because a reference's files and a `metadata.csv` need the
+    files beside them. A missing path is refused before the experiment is created.
   - **Annotation is internal** (`annotation.py` + `annotate/`). Gene, codon and amino-acid
     fields are derived from the experiment's stored reference at import, not read out of
     the `.gd`, so breseq's plain `output.gd` is enough and `gdtools ANNOTATE` is not needed.

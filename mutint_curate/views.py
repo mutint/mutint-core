@@ -1105,7 +1105,8 @@ def _frequency(request):
                           errors={"frequency": "Must be a number between 0 and 1."})
     if not 0 < value <= 1:
         raise EditorError("That mutation cannot be added as entered.",
-                          errors={"frequency": "Frequencies run from just above 0 to 1."})
+                          errors={"frequency": "Must be above 0 and at most 1. To say a sample does not "
+                                               "have a mutation, remove it or ignore the call."})
     return value
 
 

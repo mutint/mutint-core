@@ -57,6 +57,25 @@
             .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     }
 
+    /* The named entities the server's cell markup uses; numbered ones need no list. The
+       characters are what a CSV wants: nothing that opens one decodes `&rarr;`. A name missing
+       here is left as written, and test_matrix_export_js.py reads the annotator's source for
+       any this does not know. */
+    var ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+                     rarr: "\u2192", larr: "\u2190", Delta: "\u0394", dagger: "\u2020",
+                     Dagger: "\u2021", ordm: "\u00ba" };
+
+    /* One pass, so a literal `&amp;lt;` comes out as `&lt;` and not as `<`. */
+    function decodeEntities(text) {
+        return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, function (entity, decimal, hex, name) {
+            if (name) {
+                return Object.prototype.hasOwnProperty.call(ENTITIES, name) ? ENTITIES[name] : entity;
+            }
+            var code = decimal ? parseInt(decimal, 10) : parseInt(hex, 16);
+            return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+        });
+    }
+
     /* A tag-stripper that needs no DOM, so the CSV can be made under node too: buttons go with
        their text (a collapsed list's Show button is not a gene), every other tag goes and its
        text stays -- the hidden half of a collapsed list included, because the CSV wants the
@@ -64,10 +83,8 @@
     function stripTags(html) {
         if (html === null || html === undefined) { return ""; }
         var text = String(html).replace(/<button\b[\s\S]*?<\/button>/gi, "")
-            .replace(/<[^>]+>/g, "")
-            .replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-            .replace(/&quot;/g, '"').replace(/&#0*39;/g, "'").replace(/&amp;/g, "&");
-        return text.replace(/\s+/g, " ").trim();
+            .replace(/<[^>]+>/g, "");
+        return decodeEntities(text).replace(/\s+/g, " ").trim();
     }
 
     /* A cell's markup for the HTML file: buttons out, `hidden` lifted so a collapsed list

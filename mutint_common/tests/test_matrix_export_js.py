@@ -6,8 +6,11 @@ the two pure halves over a hand-built collection -- the shape `collect` returns 
 nothing on the server reads either file. Skipped, saying why, where node is not installed.
 """
 
+import glob
+import html
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -83,6 +86,37 @@ class CellTextTestCase(unittest.TestCase):
         text = run({"columns": COLUMNS, "rows": ROWS})["text"]
         self.assertEqual(["42", "✓"], text[0][3:])
         self.assertEqual(["", "100"], text[1][3:])
+
+
+@unittest.skipUnless(NODE, SKIP_REASON)
+class EntityTestCase(unittest.TestCase):
+    """A CSV holds characters. Nothing that opens one decodes `&rarr;`."""
+
+    def cell(self, markup):
+        return run({"columns": [COLUMNS[1]], "rows": [{"description": markup}]})["text"][0][0]
+
+    def test_named_and_numbered_entities_become_characters(self):
+        self.assertEqual("C→A", self.cell("C&rarr;A"))
+        self.assertEqual("Δ1,200 bp", self.cell("&Delta;1,200&nbsp;bp"))
+        self.assertEqual("1–2", self.cell("1&#8211;2"))
+        self.assertEqual("1–2", self.cell("1&#x2013;2"))
+
+    def test_an_escaped_entity_is_decoded_once(self):
+        self.assertEqual("&lt;b&gt; & <i>", self.cell("&amp;lt;b&amp;gt; &amp; &lt;i&gt;"))
+
+    def test_every_entity_the_server_writes_is_known(self):
+        """The script carries a list of names, so a new one in the cell markup must join it."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(mutint_common.__file__)))
+        entities = set()
+        for path in (glob.glob(os.path.join(root, "mutint_import", "annotate", "*.py"))
+                     + glob.glob(os.path.join(root, "mutint_sample", "*.py"))):
+            with open(path, encoding="utf-8") as source:
+                entities.update(re.findall(r"&(?:[A-Za-z]+|#[0-9]+);", source.read()))
+        self.assertIn("&rarr;", entities)
+        for entity in sorted(entities):
+            with self.subTest(entity=entity):
+                expected = "x" + html.unescape(entity).replace("\xa0", " ") + "x"
+                self.assertEqual(expected, self.cell("x" + entity + "x"))
 
 
 @unittest.skipUnless(NODE, SKIP_REASON)

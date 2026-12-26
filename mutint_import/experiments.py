@@ -1,3 +1,7 @@
+import os
+import tempfile
+from contextlib import contextmanager
+
 import mutint_experiment.models
 from mutint_import import breseq_folder
 import mutint_sample.models
@@ -124,6 +128,43 @@ def _print_metadata_report(report):
         print("    warning: %s" % warning)
 
 
+def require_paths(paths):
+    """Raise ValueError naming every path that is not there."""
+    missing = [path for path in paths if not os.path.exists(path)]
+    if missing:
+        raise ValueError("no such file or folder: %s" % ", ".join(missing))
+
+
+@contextmanager
+def _drops(paths):
+    """Yield `[(label, folder)]`: what each `run_import` is given, which is always a folder.
+
+    A folder is a drop of its own. **The files named directly are one drop together**, at the
+    place of the first of them, because they may need each other: a FASTA and the GFF3 that
+    annotates it are one reference, and a `metadata.csv` is about the files beside it. They
+    are links in a temporary folder, laid out as they sit under the folder they share, so two
+    files of one name stay two.
+    """
+    files = list(dict.fromkeys(
+        os.path.abspath(path) for path in paths if not os.path.isdir(path)))
+    with tempfile.TemporaryDirectory(prefix="mutint-import-") as gathered:
+        if files:
+            shared = os.path.commonpath([os.path.dirname(path) for path in files])
+            for path in files:
+                link = os.path.join(gathered, os.path.relpath(path, shared))
+                os.makedirs(os.path.dirname(link), exist_ok=True)
+                os.symlink(path, link)
+        drops = []
+        for path in paths:
+            if os.path.isdir(path):
+                drops.append((path, path))
+            elif files:
+                drops.append((files[0] if len(files) == 1 else "%d files" % len(files),
+                              gathered))
+                files = []
+        yield drops
+
+
 def import_paths(paths, experiment, user, options=None):
     """Import each path into `experiment`, exactly the way a web drop is imported.
 
@@ -131,7 +172,8 @@ def import_paths(paths, experiment, user, options=None):
     shell. The registry is `import_registry`, the handlers are import handlers and the page
     is `/import/`; `upload` was the one word in that chain saying something else.
 
-    One `run_import` per path with **no import type named**, so auto-detect routes every
+    One `run_import` per folder, and one for all the files named directly (`_drops`), with
+    **no import type named**, so auto-detect routes every
     file the way the Import data page does. That is the whole of the unification, and it is worth
     saying what the CLI gains by it: it used to call `breseq_folder.import_breseq_folders`
     directly, which is one handler of four, so a `.gd` sitting loose beside the folders was
@@ -148,28 +190,35 @@ def import_paths(paths, experiment, user, options=None):
 
     `options` are `run_import`'s: whose results these are and what becomes of hand edits. A
     shell is not asked, so what a page would ask about is printed before the import runs.
+
+    A path that does not exist is a ValueError before anything is imported, and a drop with
+    nothing in it says so: neither may look like an import that worked.
     """
     from mutint_common.import_registry import run_import
 
+    require_paths(paths)
     summaries = []
-    for path in paths:
-        print("Importing", path, "into", experiment.name)
-        summary = run_import(experiment, path, user, options=dict(
-            options or {}, notify=lambda sentence: print("  warning: " + sentence)))
-        for result in summary["files"]:
-            if result["error"]:
-                print("  %s: %s" % (result["file"], result["error"]))
-            else:
-                count = result.get("mutations")
-                print("  %s: %s" % (result["file"],
-                                    "reference" if count is None
-                                    else "%d mutations" % count))
-            for warning in result.get("warnings") or []:
-                print("    warning: %s" % warning)
-        print("  %d mutations from %d file(s)"
-              % (summary["total_mutations"], len(summary["files"])))
-        _print_metadata_report(summary.get("metadata"))
-        summaries.append(summary)
+    with _drops(paths) as drops:
+        for label, folder in drops:
+            print("Importing", label, "into", experiment.name)
+            summary = run_import(experiment, folder, user, options=dict(
+                options or {}, notify=lambda sentence: print("  warning: " + sentence)))
+            for result in summary["files"]:
+                if result["error"]:
+                    print("  %s: %s" % (result["file"], result["error"]))
+                else:
+                    count = result.get("mutations")
+                    print("  %s: %s" % (result["file"],
+                                        "reference" if count is None
+                                        else "%d mutations" % count))
+                for warning in result.get("warnings") or []:
+                    print("    warning: %s" % warning)
+            if not summary["files"]:
+                print("  nothing to import in %s" % label)
+            print("  %d mutations from %d file(s)"
+                  % (summary["total_mutations"], len(summary["files"])))
+            _print_metadata_report(summary.get("metadata"))
+            summaries.append(summary)
     return summaries
 
 
