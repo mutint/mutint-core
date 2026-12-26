@@ -170,7 +170,7 @@
 /* The three colors of the logo, defined once here: the purple a project and the green an
    experiment wear everywhere one is named -- the sidebar's selection, the page header, the
    button bar under it, the list pages, a page's prose -- and the orange of the sidebar's
-   User row. The first custom properties on :root in this stylesheet; a deployment's own
+   account block. The first custom properties on :root in this stylesheet; a deployment's own
    stylesheet may redefine them. */
 :root {
     --mutint-project: #7c4bd3;
@@ -225,10 +225,9 @@ a.mutint-experiment-name:hover, a.mutint-experiment-name:focus {
     padding-left: 37px;
 }
 
-/* The account block's first row, **User: <name>**, in the logo's orange: it opens the
-   submenu of what is about your own account, the way Manage opens the rest, so it keeps
-   the hover gradient every opener has; only the colour is its own, and the chevron takes it
-   by inheritance. */
+/* The account block at the foot of the menu -- User and Manage, or Login -- in the logo's
+   orange. An opener keeps the hover gradient every opener has; only the colour is its own,
+   and the chevron takes it by inheritance. */
 .sidebar .nav > li.mutint-sidebar-user > a {
     color: var(--mutint-user);
 }
@@ -281,7 +280,7 @@ a.mutint-experiment-name:hover, a.mutint-experiment-name:focus {
 
 .sidebar {
     /* Its own scrollbar once the menu is taller than the viewport, so a long
-       experiment section cannot push the watermark out of reach. */
+       experiment section cannot push the account block out of reach. */
     height: 100vh;
     max-height: 100vh;
     overflow-y: auto;
@@ -879,23 +878,21 @@ th.select-checkbox > input.mutint-select-all {
     padding-left: 37px;
 }
 
-/* mutint-core's attribution, closing the sidebar menu. Muted and small: it is a
-   watermark, not a nav entry, and must not compete with the links above it. */
+/* mutint-core's attribution, under the brand at the top of the sidebar. Muted and small: it
+   is a watermark, not a nav entry, and must not compete with the name above it or the links
+   below. Pulled up into the brand's own 15px of bottom padding, and on its left edge, so the
+   two read as one block. */
 .mutint-watermark {
-    /* Separation from the nav is margin, not extra padding: the box itself is the
-       <a>'s, below, which is a `.nav > li > a` and gets 10px 15px and the hover
-       gradient from Bootstrap and the rule near the top of this file. */
-    margin-top: 1.5em;
+    margin-top: -8px;
+    padding: 0 15px 4px;
     font-size: 13px;
     white-space: nowrap;
 }
 
-/* The mark is one link, icon and words, to aledb.org. Muted in every state: it is an
-   attribution rather than a nav entry, so it takes the hover gradient the links above
-   it have but never their text colour. */
-.sidebar .mutint-watermark > a,
-.sidebar .mutint-watermark > a:hover,
-.sidebar .mutint-watermark > a:focus {
+/* The mark is one link, icon and words, to aledb.org. Muted in every state. */
+.mutint-watermark > a,
+.mutint-watermark > a:hover,
+.mutint-watermark > a:focus {
     color: #999;
 }
 

@@ -6,7 +6,7 @@ Two separate things share this file because the point is that they are separate:
   sidebar, the logo upper-right, and the landing page. All configurable, all
   absent by default, because mutint-core is no deployment -- not even MutInt's own.
 - What *mutint-core* is -- the "Powered by ALEdb" watermark, which every
-  deployment carries and none can configure away.
+  deployment carries unless it sets `powered_by_ALEdb` to False, as ALEdb does.
 """
 
 import os
@@ -137,8 +137,11 @@ class BrandingTestCase(TestCase):
         self.assertContains(self.client.get("/no/such/page/here"),
                             "<title>MutInt 404</title>", status_code=404, html=False)
 
-    # --- the watermark is not configurable -----------------------------------
+    # --- the watermark is on unless a deployment says otherwise --------------
+    #
+    # Pinned to a branding of their own: ALEdb turns it off, and runs these tests too.
 
+    @override_settings(MUTINT_BRANDING={})
     def test_the_watermark_is_present_unbranded(self):
         content = self.client.get(INTERNAL_PAGE).content.decode()
         self.assertIn("Powered by ALEdb", content)
@@ -146,15 +149,23 @@ class BrandingTestCase(TestCase):
 
     @override_settings(MUTINT_BRANDING=BRANDED)
     def test_the_watermark_survives_being_branded_over(self):
-        """A deployment names itself; it does not get to drop the attribution."""
+        """A deployment names itself; naming itself does not drop the attribution."""
         self.assertIn("Powered by ALEdb",
                       self.client.get(INTERNAL_PAGE).content.decode())
 
+    @override_settings(MUTINT_BRANDING=dict(BRANDED, powered_by_ALEdb=False))
+    def test_a_deployment_can_turn_the_watermark_off(self):
+        content = self.client.get(INTERNAL_PAGE).content.decode()
+        self.assertIn("navbar-brand", content)
+        self.assertNotIn("Powered by ALEdb", content)
+
+    @override_settings(MUTINT_BRANDING={})
     def test_the_watermark_links_to_aledb(self):
         """Icon and words are one link to the project being credited."""
         content = self.client.get(INTERNAL_PAGE).content.decode()
         self.assertRegex(content, r'<a href="https://aledb\.org/"[^>]*><img [^>]*fav\.png[^>]*>Powered by ALEdb</a>')
 
+    @override_settings(MUTINT_BRANDING={})
     def test_the_watermark_carries_no_version(self):
         """It is an attribution, not a status line.
 
@@ -302,6 +313,7 @@ class HeadInjectionTestCase(TestCase):
 
         self.assertIn("ours.svg", content)
 
+    @override_settings(MUTINT_BRANDING={})
     def test_replacing_the_head_does_not_touch_the_watermark(self):
         """The whole reason this seam exists. A deployment supplying its own icons must not
         be able to change mutint-core's attribution, which shares the fav.png filename."""

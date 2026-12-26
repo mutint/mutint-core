@@ -220,12 +220,13 @@ is credited. A deployment adds its own through `MUTINT_BRANDING` and by supplyin
 known paths, because an assembled project's `templates/` directory is searched ahead of every
 app's.
 
-The `Powered by ALEdb` line at the foot of the sidebar is not branding and has no setting. It
-is mutint-core's attribution and renders on every deployment, and links to
+The `Powered by ALEdb` line under the name at the top of the sidebar is mutint-core's
+attribution. It is shown unless `MUTINT_BRANDING['powered_by_ALEdb']` is `False`, and links to
 [aledb.org](https://aledb.org/). It carries no version number:
 `./mutint version` reports the platform's, and `/about` lists the version and git revision of
 every installed component.
 
 The name at the top of the sidebar — whatever `MUTINT_BRANDING['name']` says, or the word
 **Overview** when there is no branding — links to `/dashboard`, the installation's inventory
-of projects, experiments, organisms and mutations. There is no separate sidebar entry for it.
+of projects, experiments, organisms and mutations. There is no separate sidebar entry for it
+unless `MUTINT_BRANDING['url']` sends the name somewhere else, which adds one.

@@ -469,8 +469,9 @@ password nobody types until they log out. Three things about it are easy to lose
   anonymously would silently become a signed-in superuser. `test_auto_login.py` turns it
   back on for itself, which is also why the real behaviour is checked by running `start`.
 
-**The sidebar's account block is the shell's own, not a nav entry.** Two submenus: **User:
-\<name\>**, in the logo's orange (`--mutint-user`, the opener and its entries alike), holding
+**The sidebar's account block is the shell's own, not a nav entry.** Two submenus at
+the foot of the menu, under About, or **Login** in their place for an anonymous reader, all in
+the logo's orange (`--mutint-user`, openers and entries alike): **User: \<name\>**, holding
 what is about your own account -- Logout, Change Password, Change Email -- and under it
 **Manage**, holding Jobs, Groups and -- for a superuser -- Update and Django admin. It is written into
 `base.html` rather than registered, because `nav_registry`'s one per-user gate --
@@ -530,8 +531,8 @@ selected is not something an app can register in `ready()`.
 **A project is purple and an experiment is green, everywhere one is named.** The two are
 the logo's colors, defined once as `--mutint-project` (`#7c4bd3`) and `--mutint-experiment`
 (`#2f9e5f`) on `:root` in `common.css` -- the first custom properties there, beside
-`--mutint-user` (`#d18b1e`), the logo's orange, which only the account block's User
-submenu wears -- and worn
+`--mutint-user` (`#d18b1e`), the logo's orange, which only the account block
+wears -- and worn
 through two classes, `mutint-project-name` and `mutint-experiment-name`: by the sidebar's
 selection (`li.mutint-sidebar-project` and `li.mutint-sidebar-experiment`, so the pages read
 as belonging to the experiment named above them), by the page header, by the button bar
@@ -615,20 +616,21 @@ replacing the head leaves the watermark alone.
 
 **A `brand_logo` replaces the name and version rather than joining them.** A wordmark carries
 the name already, and a version under a logo turns it into a status line -- the same argument
-that took the version off the watermark. MutInt does exactly this; ALEdb sets no `brand_logo`
-and still reads `ALEdb v2.0.0`.
+that took the version off the watermark. MutInt and ALEdb both do exactly this.
 
 **`url` moves the brand's link, and `mutint_dashboard` notices.** That app registers no nav
 entry precisely because the brand leads to the Overview; a deployment pointing the brand
-elsewhere -- MutInt sends it to the source repository -- would leave the Overview reachable
+elsewhere -- MutInt sends it to the source repository, ALEdb to its landing page -- would leave the Overview reachable
 from nowhere. So it registers one **when `MUTINT_BRANDING` names a `url`**, which is
 self-correcting in both directions rather than a rule somebody has to remember.
 
-**The `Powered by ALEdb` watermark is not part of this** and has no setting. It is
-mutint-core's attribution and renders on every deployment, branded or not. Icon and words
+**The `Powered by ALEdb` watermark is not the deployment's identity** but mutint-core's
+attribution, under the brand at the top of the sidebar, branded or not. It is on by default and
+`MUTINT_BRANDING['powered_by_ALEdb'] = False` drops it; ALEdb does, because its own logo sits right
+above and says the same thing. Icon and words
 are one link to https://aledb.org/, in a new tab, muted in every state so it never reads as a
 nav entry. **It carries no version**: a version there makes an attribution read as a status
-line at the foot of every page. `./mutint version` and `/about` are where a version belongs,
+line on every page. `./mutint version` and `/about` are where a version belongs,
 and About gives every installed component's rather than the platform's alone.
 `test_branding.test_the_watermark_carries_no_version` pins it.
 

@@ -117,11 +117,81 @@
                    The markup is branding/brand.html so a deployment can replace it outright.
                    {% endcomment %}
                 {% include "branding/brand.html" %}
+                {% comment %} mutint-core's attribution to ALEdb, the project the platform grew
+                   out of. On unless a deployment sets MUTINT_BRANDING['powered_by_ALEdb'] to False,
+                   which ALEdb does: its own logo is directly above.
+
+                   No version: it is an attribution rather than a status line.
+                   `./mutint version` and the About page are where versions belong. Icon and
+                   words are one link, in a new tab rather than navigating a deployment away
+                   from itself. {% endcomment %}
+                {% if branding.powered_by_ALEdb is not False %}
+                    <div class="mutint-watermark">
+                        <a href="https://aledb.org/" target="_blank" rel="noopener"><img src="{% static "img/fav.png" %}" alt="">Powered by ALEdb</a>
+                    </div>
+                {% endif %}
             </div>
             <ul class="nav in" id="side-menu">
+                {% for item in nav_main_items %}
+                    <li><a href="{{ item.url }}">{{ item.label|italicize }}</a></li>
+                    {% comment %} The selection, under the Experiments entry: the selected
+                       project, its experiment, and that experiment's pages, as one block --
+                       the third thing in this sidebar that is not a nav entry, after the
+                       brand and the account block above. A name a request happens to have
+                       selected is not something an app can register in `ready()`, so the
+                       shell draws it; `key` is how nav_registry says which entry it goes
+                       under (matching on the URL would work until the URL changed).
+
+                       All three are drawn here, inside the splice, so nothing a later app
+                       registers in MAIN_SECTION can land between them. The project's row is
+                       the logo's purple and the experiment's row with every page under it
+                       its green (see .mutint-sidebar-project in common.css), so the pages
+                       read as belonging to the experiment named above them; the pages are
+                       indented as the account block's entries are.
+
+                       Every experiment-scoped page carries `project_id` and `project_name`
+                       from `Experiment.experiment_context()`, and the three pages scoped to
+                       one project get them from `Project.project_context()`. An experiment
+                       whose `project` is null has no project row rather than an empty one.
+                       {% endcomment %}
+                    {% if item.key == 'experiments' %}
+                        {% if project_id %}
+                            <li class="mutint-sidebar-project">
+                                <a href="/project/{{ project_id }}/" class="mutint-sidebar-selection"><b>{{ project_name }}</b></a>
+                            </li>
+                        {% endif %}
+                        {% if experiment_id %}
+                            <li class="mutint-sidebar-experiment">
+                                {% comment %} The padlock goes here rather than in the page
+                                   header, because `{% block header %}` is overridden by almost
+                                   every experiment page and a badge added to the default would
+                                   render on none of them. This block is not overridden
+                                   anywhere. {% endcomment %}
+                                <a href="/stats?experiment_id={{ experiment_id }}" class="mutint-sidebar-selection"><b>{% if experiment_locked %}<i class="fa fa-lock" aria-hidden="true" title="This experiment is locked"></i> {% endif %}{{ experiment_name }}</b></a>
+                            </li>
+                            {% comment %} Through the tag, not the raw list: an entry marked
+                               `requires_edit` is left out for a reader with no write role on
+                               this project, because those pages have nothing to offer them.
+                               Only the template knows which experiment is selected, which is
+                               why the registry carries the flag and does not apply it.
+                               {% endcomment %}
+                            {% experiment_nav_items as visible_experiment_items %}
+                            {% for page in visible_experiment_items %}
+                                <li class="mutint-sidebar-experiment mutint-sidebar-page">
+                                    <a href="{{ page.url }}?experiment_id={{ experiment_id }}">{{ page.label|italicize }}</a>
+                                </li>
+                            {% endfor %}
+                        {% endif %}
+                    {% endif %}
+                {% endfor %}
+                {% comment %} END_SECTION: About, under the selected experiment's pages rather
+                   than above them. {% endcomment %}
+                {% for item in nav_end_items %}
+                    <li><a href="{{ item.url }}">{{ item.label|italicize }}</a></li>
+                {% endfor %}
                 {% if user.is_authenticated %}
-                    {% comment %} The account block: two submenus. **User: <name>**, in the
-                       logo's orange, opens what is about your own account -- sign out, change
+                    {% comment %} The account block: two submenus at the foot of the menu,
+                       under About, in the logo's orange throughout. **User: <name>** opens what is about your own account -- sign out, change
                        a password or email -- and **Manage** under it opens the rest: your
                        jobs, your groups, and for a superuser Update and Django admin.
                        Written into base.html rather than registered, because `nav_registry`
@@ -183,7 +253,7 @@
                             </li>
                         </ul>
                     </li>
-                    <li>
+                    <li class="mutint-sidebar-user">
                         <a href="#">
                             Manage
                             <span class="fa arrow"></span>
@@ -229,75 +299,8 @@
                         </ul>
                     </li>
                 {% else %}
-                    <li><a href="{% url 'accounts:login' %}">Login</a></li>
+                    <li class="mutint-sidebar-user"><a href="{% url 'accounts:login' %}">Login</a></li>
                 {% endif %}
-                {% for item in nav_main_items %}
-                    <li><a href="{{ item.url }}">{{ item.label|italicize }}</a></li>
-                    {% comment %} The selection, under the Experiments entry: the selected
-                       project, its experiment, and that experiment's pages, as one block --
-                       the third thing in this sidebar that is not a nav entry, after the
-                       brand and the account block above. A name a request happens to have
-                       selected is not something an app can register in `ready()`, so the
-                       shell draws it; `key` is how nav_registry says which entry it goes
-                       under (matching on the URL would work until the URL changed).
-
-                       All three are drawn here, inside the splice, so nothing a later app
-                       registers in MAIN_SECTION can land between them. The project's row is
-                       the logo's purple and the experiment's row with every page under it
-                       its green (see .mutint-sidebar-project in common.css), so the pages
-                       read as belonging to the experiment named above them; the pages are
-                       indented as the account block's entries are.
-
-                       Every experiment-scoped page carries `project_id` and `project_name`
-                       from `Experiment.experiment_context()`, and the three pages scoped to
-                       one project get them from `Project.project_context()`. An experiment
-                       whose `project` is null has no project row rather than an empty one.
-                       {% endcomment %}
-                    {% if item.key == 'experiments' %}
-                        {% if project_id %}
-                            <li class="mutint-sidebar-project">
-                                <a href="/project/{{ project_id }}/" class="mutint-sidebar-selection"><b>{{ project_name }}</b></a>
-                            </li>
-                        {% endif %}
-                        {% if experiment_id %}
-                            <li class="mutint-sidebar-experiment">
-                                {% comment %} The padlock goes here rather than in the page
-                                   header, because `{% block header %}` is overridden by almost
-                                   every experiment page and a badge added to the default would
-                                   render on none of them. This block is not overridden
-                                   anywhere. {% endcomment %}
-                                <a href="/stats?experiment_id={{ experiment_id }}" class="mutint-sidebar-selection"><b>{% if experiment_locked %}<i class="fa fa-lock" aria-hidden="true" title="This experiment is locked"></i> {% endif %}{{ experiment_name }}</b></a>
-                            </li>
-                            {% comment %} Through the tag, not the raw list: an entry marked
-                               `requires_edit` is left out for a reader with no write role on
-                               this project, because those pages have nothing to offer them.
-                               Only the template knows which experiment is selected, which is
-                               why the registry carries the flag and does not apply it.
-                               {% endcomment %}
-                            {% experiment_nav_items as visible_experiment_items %}
-                            {% for page in visible_experiment_items %}
-                                <li class="mutint-sidebar-experiment mutint-sidebar-page">
-                                    <a href="{{ page.url }}?experiment_id={{ experiment_id }}">{{ page.label|italicize }}</a>
-                                </li>
-                            {% endfor %}
-                        {% endif %}
-                    {% endif %}
-                {% endfor %}
-                {% comment %} END_SECTION: About, under the selected experiment's pages rather
-                   than above them. {% endcomment %}
-                {% for item in nav_end_items %}
-                    <li><a href="{{ item.url }}">{{ item.label|italicize }}</a></li>
-                {% endfor %}
-                <li class="mutint-watermark">
-                    {% comment %} No version. It is an attribution rather than a status line,
-                       and a version number at the foot of every page is a detail nobody
-                       reading the science needs. `./mutint version` and the About page, which
-                       lists every component's version and revision, are where it belongs.
-                       The whole mark -- icon and words -- is one link to aledb.org, the
-                       project being credited. External, so it opens in a new tab rather
-                       than navigating a deployment away from itself. {% endcomment %}
-                    <a href="https://aledb.org/" target="_blank" rel="noopener"><img src="{% static "img/fav.png" %}" alt="">Powered by ALEdb</a>
-                </li>
             </ul>
         </div>
     </div>

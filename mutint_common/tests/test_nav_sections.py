@@ -22,8 +22,15 @@ class NavSectionsTestCase(TestCase):
                         source.index("{% experiment_nav_items as visible_experiment_items %}"))
         self.assertLess(source.index("{% experiment_nav_items as visible_experiment_items %}"),
                         source.index("{% for item in nav_end_items %}"))
+
+    def test_the_account_block_is_last_and_the_attribution_first(self):
+        source = loader.get_template("base.html").template.source
         self.assertLess(source.index("{% for item in nav_end_items %}"),
+                        source.index("{% if user.is_authenticated %}"))
+        self.assertLess(source.index("branding/brand.html\" %}"),
                         source.index("mutint-watermark"))
+        self.assertLess(source.index("mutint-watermark"),
+                        source.index("{% for item in nav_main_items %}"))
 
     def test_the_experiments_entry_carries_the_key_the_shell_anchors_to(self):
         """base.html draws the selection under `key == 'experiments'`.

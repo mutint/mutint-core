@@ -88,6 +88,8 @@ def get_base_settings(base_dir, mutint_core_dir=None):
         #                    name and version -- a wordmark usually says both already
         #   brand_logo_alt   its alt text; falls back to `name`
         #   url              where the brand links; defaults to /dashboard
+        #   powered_by_ALEdb False drops the "Powered by ALEdb" line under the brand; it is
+        #                    shown when the key is absent
         #
         # Two of these have a template behind them rather than only a value:
         # `branding/brand.html` for the brand itself and `branding/head.html` for icons and
