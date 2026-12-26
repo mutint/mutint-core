@@ -488,10 +488,13 @@ class EnabledSettingTestCase(TestCase):
     """The old setting name still turns the feature off."""
 
     def test_the_old_name_is_honoured_when_the_new_one_is_absent(self):
+        from django.conf import settings
         from django.test import override_settings
         from mutint_update.views import _enabled
 
-        with override_settings(MUTINT_UPGRADE_ENABLED=False):
+        # Set and then deleted, because an assembled project may set the new name itself.
+        with override_settings(MUTINT_UPGRADE_ENABLED=False, MUTINT_UPDATE_ENABLED=True):
+            del settings.MUTINT_UPDATE_ENABLED
             self.assertFalse(_enabled())
 
     def test_the_new_name_wins(self):
