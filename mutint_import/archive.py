@@ -20,7 +20,8 @@ since the export is verbatim and the `.gd` path would lose its QUAL, FILTER and 
 
 **Version 2 is for samples with several callers' results.** Each of those lists its `calls`: one
 file per call set, and one for what was added by hand. An experiment without any is written as
-version 1, which an older MutInt reads. A sample whose results were deleted lists none, so that
+version 1, which an older MutInt reads. A call somebody ignored or kept is in its file like any
+other, and the manifest's `reviews` say which those are. A sample whose results were deleted lists none, so that
 it does not arrive as one breseq found nothing in.
 
 **The manifest is authoritative on import.** The importer places every sample through the
@@ -46,7 +47,7 @@ from datetime import datetime, timezone
 from django.db import transaction
 
 from mutint_common import store
-from mutint_experiment import paths
+from mutint_experiment import caller_policy, paths
 from mutint_experiment.models import Population
 from mutint_import import metadata as sample_metadata
 from mutint_import import reference_store
@@ -55,9 +56,10 @@ from mutint_import.gd_import import (
     export_gd_text,
 )
 from mutint_import.vcf_export import VCF_RECORD, export_vcf_text
-from mutint_sample import call_sets
+from mutint_curate import history
+from mutint_sample import call_sets, callers
 from mutint_sample.flags import FLAG_FIELDS
-from mutint_sample.models import CallSet, MutationCall, ReferenceSequences, Sample
+from mutint_sample.models import CallSet, Mutation, MutationCall, ReferenceSequences, Sample
 
 logger = logging.getLogger("mutint_import.archive")
 
@@ -137,6 +139,7 @@ def _manifest_and_files(experiment):
             "tax_rank": experiment.tax_rank,
             "lineage": experiment.lineage,
             "ancestor": ancestor_file,
+            "callers_not_counted": list(caller_policy.not_counted(experiment)),
         },
         "reference": {
             "gff3": "%s/%s" % (REFERENCE_DIR, store.REFERENCE_GFF3),
@@ -190,6 +193,10 @@ def _entries_and_files(samples):
     """
     taken = set()
     entries, files = [], {}
+    reviewed = {}
+    for call in (MutationCall.objects.filter(sample__in=samples, review__isnull=False)
+                 .select_related("mutation").order_by("pk")):
+        reviewed.setdefault(call.sample_id, []).append(call)
 
     def add(sample, sources, stem, suffix, extension):
         candidate, counter = stem, 1
@@ -210,6 +217,7 @@ def _entries_and_files(samples):
                 sample, None, stem, "", ".vcf" if sample.record(VCF_RECORD) else ".gd"))
             if not sources:
                 entry["calls"] = []
+            _add_reviews(entry, reviewed.get(sample.pk, ()))
             entries.append(entry)
             continue
         calls = []
@@ -226,8 +234,47 @@ def _entries_and_files(samples):
                                 if call_set is not None else ""),
                 "file": add(sample, [name], stem, "." + name, extension),
                 "format": extension[1:]})
+            _add_reviews(calls[-1], [
+                call for call in reviewed.get(sample.pk, ())
+                if (call.source if call.source in sets else callers.MANUAL) == name])
         entries.append(dict(_sample_entry(sample, calls[0]["file"]), calls=calls))
     return entries, files
+
+
+def _add_reviews(entry, calls):
+    """Say which of a file's mutations somebody ignored or kept, as enough of each mutation to
+    find it again."""
+    if calls:
+        entry["reviews"] = [dict(
+            {field: getattr(call.mutation, field)
+             for field in history.MUTATION_KEY_FIELDS + ("allele_key",)},
+            record=call.mutation.genome_diff, review=call.review) for call in calls]
+
+
+def _apply_reviews(sample, experiment, entry, user):
+    """Ignore and keep what the file's own MutInt did, as an edit that can be undone."""
+    wanted = {}
+    for one in entry.get("reviews") or []:
+        if not isinstance(one, dict) or one.get("review") not in (
+                MutationCall.IGNORED, MutationCall.KEPT):
+            continue
+        identity = dict(one, supplemental_data={
+            Mutation.COMPONENT: {Mutation.GENOME_DIFF: one.get("record") or {}}})
+        wanted[history.key_from_identity(
+            history.keyed_identity(experiment, identity))] = one["review"]
+    if not wanted:
+        return
+    calls = MutationCall.objects.filter(sample=sample).select_related("mutation")
+    if entry.get("caller") == callers.MANUAL:
+        calls = calls.filter(source=callers.MANUAL)
+    elif entry.get("name") and entry.get("caller"):
+        calls = calls.filter(source=entry["name"])
+    for review in (MutationCall.IGNORED, MutationCall.KEPT):
+        history.review_calls(
+            experiment, user,
+            [call for call in calls if wanted.get(history.mutation_key(call.mutation)) == review],
+            review, note="%s where the archive came from."
+                         % dict(MutationCall.REVIEWS)[review])
 
 
 def metadata_csv(manifest):
@@ -276,7 +323,7 @@ def write_archive(experiment, fileobj):
                           "%s/%s/%s" % (root, REFERENCE_DIR, filename))
         for file, (sample, sources) in files.items():
             write = export_vcf_text if file.endswith(".vcf") else export_gd_text
-            text = write(sample, sources)
+            text = write(sample, sources, ignored=True)
             archive.writestr("%s/%s" % (root, file), text)
     return manifest
 
@@ -473,6 +520,11 @@ def apply_manifest(experiment, manifest, imported, user=None):
                 sample.set_record(Sample.COMPONENT, group, groups[group], save=False)
         sample.save()
         _apply_calls(sample, entry)
+        for described_calls in [entry] + list(entry.get("calls") or []):
+            _apply_reviews(sample, experiment, described_calls, user)
+
+    if "callers_not_counted" in described:
+        caller_policy.set_not_counted(experiment, described["callers_not_counted"], user)
 
     if "publications" in manifest:
         Publication.objects.filter(experiment=experiment).delete()

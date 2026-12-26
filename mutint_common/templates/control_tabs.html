@@ -1,7 +1,8 @@
 {% comment %} The tab strip above a mutation table, in this order: Mutations (the reader's
-   filter, key `filter`), Treatments, Populations, Samples, Time Points, Mutations (the
-   mutation types, key `types`), References, Columns, Frequencies, Filter (rules over the
-   columns, key `match` -- `filter` was taken, above), Sets, Export -- and a page passes only
+   filter, key `filter`), Treatments, Populations, Samples, Time Points, Callers (where
+   several were run), Mutations (the mutation types, key `types`), References, Columns,
+   Frequencies, Filter (rules over the columns, key `match` -- `filter` was taken, above),
+   Sets, Compare callers (one sample's), Export -- and a page passes only
    the ones it has content for. The two Mutations never share a strip: the per-sample page
    has the first, and Compare and Search the second. Compare passes most of them
    (mutation_matrix/page.html), Search the matrix's own seven, the per-sample page five.
@@ -31,11 +32,13 @@
     {% if populations %}<li{% if active == "populations" %} class="active"{% endif %}><a data-toggle="tab" data-tab="populations" href="#{{ page }}-pane-populations">Populations</a></li>{% endif %}
     {% if samples and not single_sample %}<li{% if active == "samples" %} class="active"{% endif %}><a data-toggle="tab" data-tab="samples" href="#{{ page }}-pane-samples">Samples</a></li>{% endif %}
     {% if time %}<li{% if active == "time" %} class="active"{% endif %}><a data-toggle="tab" data-tab="time" href="#{{ page }}-pane-time">Time Points</a></li>{% endif %}
+    {% if callers %}<li{% if active == "callers" %} class="active"{% endif %}><a data-toggle="tab" data-tab="callers" href="#{{ page }}-pane-callers">Callers</a></li>{% endif %}
     {% if types %}<li{% if active == "types" %} class="active"{% endif %}><a data-toggle="tab" data-tab="types" href="#{{ page }}-pane-types">Mutations</a></li>{% endif %}
     {% if references %}<li{% if active == "references" %} class="active"{% endif %}><a data-toggle="tab" data-tab="references" href="#{{ page }}-pane-references">References</a></li>{% endif %}
     {% if columns %}<li{% if active == "columns" %} class="active"{% endif %}><a data-toggle="tab" data-tab="columns" href="#{{ page }}-pane-columns">Columns</a></li>{% endif %}
     {% if frequency %}<li{% if active == "frequency" %} class="active"{% endif %}><a data-toggle="tab" data-tab="frequency" href="#{{ page }}-pane-frequency">Frequencies</a></li>{% endif %}
     {% if match %}<li{% if active == "match" %} class="active"{% endif %}><a data-toggle="tab" data-tab="match" href="#{{ page }}-pane-match">Filter</a></li>{% endif %}
     {% if sets %}<li{% if active == "sets" %} class="active"{% endif %}><a data-toggle="tab" data-tab="sets" href="#{{ page }}-pane-sets">Sets</a></li>{% endif %}
+    {% if compare_callers %}<li{% if active == "compare_callers" %} class="active"{% endif %}><a data-toggle="tab" data-tab="compare_callers" href="#{{ page }}-pane-compare_callers">Compare callers</a></li>{% endif %}
     {% if export %}<li{% if active == "export" %} class="active"{% endif %}><a data-toggle="tab" data-tab="export" href="#{{ page }}-pane-export">Export</a></li>{% endif %}
 </ul>

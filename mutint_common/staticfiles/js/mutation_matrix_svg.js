@@ -190,7 +190,7 @@
         var width = Math.max(x, 1);
         var height = headerHeight + rows.length * rowHeight;
 
-        var out = [];
+        var out = [], late = [];
         out.push('<?xml version="1.0" encoding="UTF-8"?>');
         out.push('<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height +
                  '" viewBox="0 0 ' + width + " " + height + '" font-family="' + FONT + '">');
@@ -234,6 +234,13 @@
                 if (!cell) { return; }
                 var f = typeof cell.s === "number" ? cell.s : 1;
                 var cellTop = middle - barHeight / 2;
+                // The callers' letters, in the corner so that no format's drawing is under them.
+                if (cell.m) {
+                    late.push('<text x="' + (c.x + c.width - 1) + '" y="' + (top + 1) +
+                              '" text-anchor="end" dominant-baseline="hanging" font-size="7" ' +
+                              'font-weight="bold" fill="#a94442" stroke="#ffffff" stroke-width="1.5" ' +
+                              'paint-order="stroke">' + escape(cell.m) + "</text>");
+                }
                 if (format === "bars") {
                     var fill = cell.p ? mixSrgb("#ffffff", c.color, 0.5) : c.color;
                     var h = f * barHeight;
@@ -259,6 +266,7 @@
                      (top + rowHeight) + '" stroke="' + GRID + '" stroke-width="0.5"/>');
         });
 
+        out = out.concat(late);
         out.push("</svg>");
         return out.join("\n");
     }

@@ -28,7 +28,7 @@ from mutint_filter.view_filter import ViewFilter, get_view_filter, set_view_filt
 def filter_json(view_filter):
     """What the browser keeps: the normalized filter, cutoffs as whole percentages."""
     return {"min_freq": view_filter.min_freq, "max_freq": view_filter.max_freq,
-            "genes": list(view_filter.genes)}
+            "genes": list(view_filter.genes), "hide_callers": list(view_filter.hide_callers)}
 
 
 @require_POST
@@ -46,7 +46,12 @@ def filter_set(request):
         try:
             view_filter = ViewFilter.parse(min_freq=given.get("min_freq"),
                                            max_freq=given.get("max_freq"),
-                                           genes=given.get("genes"))
+                                           genes=given.get("genes"),
+                                           # A page without the box leaves the choice alone.
+                                           hide_callers=given.get(
+                                               "hide_callers",
+                                               get_view_filter(request, experiment_id)
+                                               .hide_callers))
         except ValueError as bad:
             return JsonResponse({"error": str(bad)}, status=400)
         set_view_filter(request, experiment_id, view_filter)

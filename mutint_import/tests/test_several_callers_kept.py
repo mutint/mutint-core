@@ -157,6 +157,13 @@ class PagesTestCase(SecondCallerMixin, _Case):
         super().setUp()
         self.drop({"Ara-1_500gen_c1.gd": BRESEQ, "Ara-1_900gen_c1.gd": BRESEQ})
 
+    def counted_answers(self):
+        """Without what lists or subtracts whatever is stored: Curate, and the page an ancestor
+        is built on."""
+        answers = self.answers()
+        del answers[7], answers[1:3]
+        return answers
+
     def answers(self):
         one = Sample.objects.order_by("time_point")[1]
         page = self.client.get("/mutations/breseq", {

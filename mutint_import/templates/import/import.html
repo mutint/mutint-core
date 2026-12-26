@@ -923,9 +923,11 @@
 
         var hand = ask.hand_edits, keepEdits = null;
         if (hand) {
-            var what = ["added", "changed", "deleted"].filter(function (key) {
+            var what = ["added", "changed", "deleted", "reviewed"].filter(function (key) {
                 return hand[key];
-            }).map(function (key) { return hand[key] + " " + key; }).join(", ");
+            }).map(function (key) {
+                return hand[key] + " " + (key === "reviewed" ? "ignored or kept" : key);
+            }).join(", ");
             sentence(hand.samples + " sample(s) have mutations edited by hand (" + what
                      + "). Importing replaces them.");
             var edits = document.createElement("div");

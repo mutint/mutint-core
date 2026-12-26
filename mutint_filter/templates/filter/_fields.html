@@ -32,6 +32,21 @@ buttons that discard each other's edits.
         <input type="text" name="{{ genes_param }}" size="18" placeholder="none" class="form-control"
                value="{{ genes_text }}"/>
     </label>
+    {% if caller_boxes %}
+        {% comment %} An unticked box posts nothing, so the hidden field carries the names of
+           the unticked ones. {% endcomment %}
+        <span class="view-filter-field" style="margin-left: 10px;" data-role="caller-boxes">
+            callers
+            <input type="hidden" name="{{ callers_param }}" value="{{ callers_text }}"/>
+            {% for box in caller_boxes %}
+            <label style="font-weight: normal; margin: 0 0 0 6px;">
+                <input type="checkbox" value="{{ box.key }}"{% if box.shown %} checked{% endif %}
+                       onchange="var group = this.closest('[data-role=caller-boxes]'); group.querySelector('[type=hidden]').value = Array.prototype.filter.call(group.querySelectorAll('[type=checkbox]'), function (one) { return !one.checked; }).map(function (one) { return one.value; }).join(',');"/>
+                {{ box.label }}</label>
+            {% endfor %}
+        </span>
+    {% elif callers_text %}<input type="hidden" name="{{ callers_param }}" value="{{ callers_text }}"/>
+    {% endif %}
     {% if standalone %}
         <input type="submit" class="btn btn-default btn-primary" value="Apply"/>
     {% endif %}
@@ -39,7 +54,7 @@ buttons that discard each other's edits.
         {% comment %} The parameters are present and empty, which is what clears it: the
            resolver tests for presence, not truthiness, so this is how a URL says "no
            filter". Shown only when there is something to clear. {% endcomment %}
-        <a href="?experiment_id={{ experiment_id }}&amp;{{ min_param }}=&amp;{{ max_param }}=&amp;{{ genes_param }}="
+        <a href="?experiment_id={{ experiment_id }}&amp;{{ min_param }}=&amp;{{ max_param }}=&amp;{{ genes_param }}=&amp;{{ callers_param }}="
            class="btn btn-link btn-sm">clear</a>
     {% endif %}
     {% if standalone %}</form>{% endif %}

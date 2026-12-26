@@ -21,7 +21,10 @@ from django import template
 
 from mutint_experiment.ancestor import ancestral_shown, ancestral_toggle_url, describe_ancestor
 from mutint_filter.util import describe_filters
-from mutint_filter.view_filter import GENES_PARAM, MAX_PARAM, MIN_PARAM, get_view_filter
+from mutint_experiment.caller_policy import not_counted_by_id, sentence
+from mutint_filter.view_filter import (
+    CALLERS_PARAM, GENES_PARAM, MAX_PARAM, MIN_PARAM, get_view_filter,
+)
 
 register = template.Library()
 
@@ -47,7 +50,18 @@ def _fields_context(context, standalone):
         "min_param": MIN_PARAM,
         "max_param": MAX_PARAM,
         "genes_param": GENES_PARAM,
+        "callers_param": CALLERS_PARAM,
+        "callers_text": ",".join(view_filter.hide_callers),
+        "caller_boxes": _caller_boxes(experiment_id, view_filter),
     }
+
+
+def _caller_boxes(experiment_id, view_filter):
+    """A tick box per caller the reader can hide: none where one caller was run."""
+    from mutint_sample.agreement import choices
+
+    return [dict(one, shown=one["key"] not in view_filter.hide_callers)
+            for one in choices(experiment_id) if one["counts"]]
 
 
 @register.inclusion_tag("filter/_fields.html", takes_context=True)
@@ -118,6 +132,8 @@ def view_filter_summary(context, own_rules=None, ancestral=ANCESTRAL_SUBTRACTED,
         "ancestral_shown": shown,
         "ancestral_toggle_url": toggle_url,
         "ancestral_count": ancestral_count,
+        # The experiment's own setting: like the ancestor, not something a reader chose.
+        "not_counted": sentence(not_counted_by_id(experiment_id)) if experiment_id else "",
     }
     if own_rules:
         # `experiment_id` is carried even here: the ancestor sentence links to that sample,

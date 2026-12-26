@@ -1,6 +1,12 @@
 from django.apps import AppConfig
 
 
+def _several_callers(experiment_id):
+    from mutint_sample.agreement import has_several
+
+    return has_several(experiment_id)
+
+
 class CurateConfig(AppConfig):
     name = "mutint_curate"
 
@@ -28,6 +34,8 @@ class CurateConfig(AppConfig):
         register_curate_tab("delete", "Delete", url="/curate/delete")
         register_curate_tab("add", "Add", url="/curate/add")
         register_curate_tab("copy", "Copy", url="/curate/copy")
+        register_curate_tab("disagreements", "Disagreements", url="/curate/disagreements",
+                            visible=_several_callers)
         register_curate_tab("history", "History", url="/curate/history", last=True)
 
         # Deliberately no register_about_section() here. About entries are keyed by the

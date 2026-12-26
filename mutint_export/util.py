@@ -64,7 +64,7 @@ def get_csv_str(exp_id, mut_type_str, view_filter=None):
     sample carries the mutation, as before.
     """
     if mut_type_str == MUT_TYPE_STR:
-        call_qryset = get_counted_call_queryset(exp_id)
+        call_qryset = get_counted_call_queryset(exp_id, view_filter)
     else:
         handler = get_export_handler(mut_type_str)
         if handler is None:

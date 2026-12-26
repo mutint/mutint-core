@@ -14,7 +14,7 @@ else. A route added below is a route, not a trap.
 from django.urls import re_path
 
 from mutint_experiment.callers_views import (
-    experiment_callers, experiment_callers_delete, experiment_callers_use,
+    experiment_callers, experiment_callers_count, experiment_callers_delete, experiment_callers_use,
 )
 from mutint_experiment.sample_views import (
     experiment_samples, experiment_samples_metadata, experiment_samples_read_metadata,
@@ -51,6 +51,8 @@ urlpatterns = [
     re_path(r'^(?P<pk>[0-9]+)/callers/$', experiment_callers, name="experiment_callers"),
     re_path(r'^(?P<pk>[0-9]+)/callers/delete/$',
             experiment_callers_delete, name="experiment_callers_delete"),
+    re_path(r'^(?P<pk>[0-9]+)/callers/count/$',
+            experiment_callers_count, name="experiment_callers_count"),
     re_path(r'^(?P<pk>[0-9]+)/callers/use/$',
             experiment_callers_use, name="experiment_callers_use"),
     # The same samples as a metadata.csv -- the import's own format -- and that file read

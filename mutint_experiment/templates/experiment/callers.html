@@ -15,6 +15,12 @@
         belong to the sample and stay when its calls are deleted.
     </p>
     {% if lock_refusal %}<div class="alert alert-warning">{{ lock_refusal }}</div>{% endif %}
+    {% if not_counted %}
+    <p id="cl-policy">{{ not_counted }}{% if not_counted_at %}
+        <span style="color: #666;">Set{% if not_counted_by %} by {{ not_counted_by }}{% endif %} on {{ not_counted_at|date:"j F Y" }}.</span>{% endif %}</p>
+    {% endif %}
+    {% if no_results %}<div class="alert alert-warning">No results that count: {{ no_results|join:", " }}.
+        Their mutations are unknown, and pages say so rather than showing none.</div>{% endif %}
     <div id="cl-error" style="color: #a00; margin-bottom: 0.5em;"></div>
     {% if not columns and not by_hand %}
         <p>This experiment has no results yet.</p>
@@ -28,9 +34,12 @@
                 <span style="font-weight: normal; opacity: 0.75;">{{ column.samples }} sample{{ column.samples|pluralize }}</span>
                 {% if can_edit %}<button type="button" class="btn btn-default btn-xs cl-delete"
                     data-caller="{{ column.caller }}" data-what="{{ column.label }}'s results in every sample">Delete all</button>{% endif %}
+                {% if choosing %}<br><label style="font-weight: normal; margin: 0;" title="Whether every page counts these results. Nothing is deleted.">
+                    <input type="checkbox" class="cl-counts" value="{{ column.caller }}"{% if column.counts %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> Counts</label>{% endif %}
             </th>
             {% endfor %}
-            {% if by_hand %}<th>By hand</th>{% endif %}
+            {% if by_hand %}<th>By hand{% if choosing %}<br><label style="font-weight: normal; margin: 0;" title="Whether every page counts mutations added by hand. Nothing is deleted.">
+                    <input type="checkbox" class="cl-counts" value="manual"{% if by_hand_counts %} checked{% endif %}{% if not can_edit %} disabled{% endif %}> Counts</label>{% endif %}</th>{% endif %}
         </tr></thead>
         <tbody>
         {% for row in rows %}
@@ -60,6 +69,11 @@
     </table>
     </div>
     {% endif %}
+    <div id="cl-change" hidden style="margin: 0 0 12px;">
+        <span id="cl-change-text"></span>
+        <button type="button" class="btn btn-primary btn-sm" id="cl-save">Save</button>
+        <button type="button" class="btn btn-default btn-sm" id="cl-undo">Cancel</button>
+    </div>
     <a class="btn btn-default" href="/experiment/{{ experiment.id }}/samples/">Back to samples</a>
 
 <script type="text/javascript">
@@ -83,7 +97,8 @@
                     }
                     return window.mutintConfirmTyped(
                         "Delete " + button.getAttribute("data-what") + "?",
-                        text + " The history page cannot undo this; importing the files again can.",
+                        text + " The history page cannot undo this; importing the files again can."
+                            + (document.querySelector(".cl-counts") ? " To leave results out without deleting them, untick Counts instead." : ""),
                         "Delete", "DELETE");
                 }).then(function (confirmed) {
                     if (!confirmed) { return; }
@@ -91,6 +106,43 @@
                         .then(function () { window.location.reload(); });
                 }).catch(fail);
         });
+    });
+    /* Ticking says what it would do before anything is saved. */
+    var boxes = Array.prototype.slice.call(document.querySelectorAll(".cl-counts"));
+    var change = document.getElementById("cl-change"), changeText = document.getElementById("cl-change-text");
+    var asked = 0;
+    function choice(extra) {
+        var data = {not_counted: boxes.filter(function (box) { return !box.checked; })
+            .map(function (box) { return box.value; }).join(",")};
+        if (extra) { data[extra] = "1"; }
+        return data;
+    }
+    function asSaved() { return boxes.every(function (box) { return box.checked === box.defaultChecked; }); }
+    function showChange() {
+        error.textContent = "";
+        change.hidden = asSaved();
+        var mine = asked += 1;
+        if (change.hidden) { return; }
+        changeText.textContent = "Working out what changes\u2026";
+        window.mutintPost(base + "count/", choice("preview")).then(function (answer) {
+            if (mine !== asked) { return; }
+            var text = answer.gained || answer.lost
+                ? [answer.gained ? answer.gained + " more mutation(s)" : "",
+                   answer.lost ? answer.lost + " fewer mutation(s)" : ""].filter(Boolean).join(" and ") + " will count."
+                : "The same mutations count; frequencies may change.";
+            if (answer.no_results.length) {
+                text += " No results that count are left for " + answer.no_results.join(", ") + ".";
+            }
+            changeText.textContent = text;
+        }).catch(fail);
+    }
+    boxes.forEach(function (box) { box.addEventListener("change", showChange); });
+    document.getElementById("cl-undo").addEventListener("click", function () {
+        boxes.forEach(function (box) { box.checked = box.defaultChecked; });
+        showChange();
+    });
+    document.getElementById("cl-save").addEventListener("click", function () {
+        window.mutintPost(base + "count/", choice()).then(function () { window.location.reload(); }).catch(fail);
     });
     document.querySelectorAll(".cl-use").forEach(function (button) {
         button.addEventListener("click", function () {

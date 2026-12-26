@@ -172,6 +172,20 @@
     {% include "number_tiles.html" with compact=True %}
     {% include "count_bar.html" %}
 
+    {% if callers_not_counted %}<p id="callers-not-counted">{{ callers_not_counted }}</p>{% endif %}
+    {% if agreement %}
+    <h2>Caller agreement</h2>
+    <table class="table table-condensed" id="caller-agreement" style="width: auto;">
+        <thead><tr><th>Found by</th><th>Mutations</th></tr></thead>
+        <tbody>{% for row in agreement.rows %}
+            <tr><td>{% if row.single %}Only {% endif %}{{ row.found }}</td>
+                <td>{{ row.n|intcomma }}{% if row.only %} <span style="color: #666;">({{ row.only|intcomma }} of a kind no other caller reports)</span>{% endif %}</td></tr>
+        {% endfor %}</tbody>
+    </table>
+    <p>Counted once in each of the {{ agreement.samples }} sample{{ agreement.samples|pluralize }} that several callers were run on.
+        {% if agreement.disagree %}{% if can_edit %}<a href="/curate/disagreements?experiment_id={{ experiment_id }}">{{ agreement.disagree|intcomma }} disagreement{{ agreement.disagree|pluralize }}</a>{% else %}{{ agreement.disagree|intcomma }} disagreement{{ agreement.disagree|pluralize }}{% endif %} not settled.{% endif %}</p>
+    {% endif %}
+
     <h2>Sample sequencing stats</h2>
     <div class="row">
         <table id="runs" class="table">

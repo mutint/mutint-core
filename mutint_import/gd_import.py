@@ -1016,11 +1016,12 @@ def _database_uncalled_regions(seq_experiment, document, call_set):
             source=call_set.name)
 
 
-def export_gd_text(seq_experiment, sources=None):
+def export_gd_text(seq_experiment, sources=None, ignored=False):
     """Reconstruct a GenomeDiff (.gd) file for a Sample.
 
     `sources` names whose calls: one call set's, or `manual`, for that file alone, and several
-    for one file merging them. None is everything that counts (`call_sets.exported`).
+    for one file merging them. None is everything that counts (`call_sets.exported`). A call
+    somebody ignored is left out unless `ignored`.
 
     The result is a valid ``.gd`` accepted by ``gdtools APPLY`` (resolution of MOB
     ``repeat_name`` / CON/INT ``region`` still requires the reference genbank named
@@ -1028,7 +1029,7 @@ def export_gd_text(seq_experiment, sources=None):
     is the file's own, replayed, followed by the lines MutInt writes itself. See
     `export_gd_header`.
     """
-    export = call_sets.exported(seq_experiment, sources)
+    export = call_sets.exported(seq_experiment, sources, ignored)
     lines = export_gd_header(seq_experiment, export)
     calls = sorted(export.calls.select_related("mutation").order_by("pk"),
                    key=_written_position)

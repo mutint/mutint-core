@@ -689,6 +689,15 @@ class MutationCall(SupplementalDataMixin):
     # would misrepresent them.
     source = models.CharField(max_length=50, db_index=True, blank=True, null=True)
 
+    IGNORED = "ignored"
+    KEPT = "kept"
+    REVIEWS = [(IGNORED, "Ignored"), (KEPT, "Kept")]
+    #: What a person decided where callers disagree: this call is wrong and counts nowhere, or
+    #: it stands although another caller did not report it. Null is undecided. Set through the
+    #: edit log (`mutint_curate.history`) and read by `merged_calls` and `agreement`.
+    review = models.CharField(max_length=10, blank=True, null=True,
+                              choices=REVIEWS)
+
     class Meta:
         indexes = [models.Index(fields=["sample", "source"], name="call_sample_source")]
 

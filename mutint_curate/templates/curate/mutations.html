@@ -8,6 +8,8 @@
        makes the Show button on a wide deletion's gene list work here too. {% endcomment %}
     <link rel="stylesheet" type="text/css" href="{% static 'css/breseq_table.css' %}?v={{ asset_version }}"/>
     <script src="{% static 'js/breseq_table.js' %}?v={{ asset_version }}"></script>
+    <script src="{% static 'js/caller_marks.js' %}?v={{ asset_version }}"></script>
+    <script src="{% static 'js/caller_cells.js' %}?v={{ asset_version }}"></script>
     {% comment %} base.html does not load sweetalert; every page that confirms something has
        to pull it in. {% endcomment %}
     <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
@@ -72,6 +74,7 @@
             </p>
         </div>
 
+        {% if not_counted %}<p style="color: #666;">{{ not_counted }} They are listed here because they are stored.</p>{% endif %}
         {% if is_delete_mode %}
         <div class="btn-row" id="me-toolbar" style="margin-bottom: 10px;">
             <button type="button" class="btn btn-danger" id="me-apply">&minus; Delete selected</button>
@@ -92,7 +95,8 @@
 
                If a cell in this table ever becomes editable, this reasoning stops holding and
                the table has to become a plain one. {% endcomment %}
-            <table class="table breseq-table" id="me-table">
+            <table class="table breseq-table" id="me-table"{% if several_callers %} data-callers="{{ callers_json }}"
+                   data-review-url="{% url 'mutation_review_apply' %}" data-experiment-id="{{ experiment_id }}"{% endif %}>
                 <thead>
                     <tr>
                         {% comment %} The mode's control, first in both tabs: a checkbox to
@@ -113,6 +117,7 @@
                         <th class="breseq-position">Position</th>
                         <th class="breseq-mutation">Mutation</th>
                         {% if is_mixed %}<th class="breseq-freq">Freq</th>{% endif %}
+                        {% if several_callers %}<th class="breseq-callers">Callers</th>{% endif %}
                         <th class="breseq-annotation">Annotation</th>
                         <th class="breseq-gene">Gene</th>
                         <th class="breseq-description">Description</th>
@@ -136,6 +141,7 @@
                         <td class="breseq-position">{{ row.position|safe }}</td>
                         <td class="breseq-mutation">{{ row.mutation|safe }}</td>
                         {% if is_mixed %}<td class="breseq-freq">{{ row.freq }}</td>{% endif %}
+                        {% if several_callers %}<td class="breseq-callers">{% include "breseq_table/_callers_cell.html" with said=row.callers can_review=can_edit sample_id=selected_sample_id mutation_id=row.mutation_id %}</td>{% endif %}
                         <td class="breseq-annotation">{{ row.annotation|safe }}</td>
                         <td class="breseq-gene">{{ row.gene|safe }}</td>
                         <td class="breseq-description">{{ row.description|safe }}</td>
@@ -145,7 +151,7 @@
                         {% comment %} Nine columns plus the mode's own, plus Freq for a
                            population sample. Both modes add exactly one column, so the count
                            is the same either way. {% endcomment %}
-                        <td colspan="{% if is_mixed %}10{% else %}9{% endif %}">
+                        <td colspan="{% if is_mixed %}11{% else %}10{% endif %}">
                             This sample has no mutations stored.</td>
                     </tr>
                 {% endfor %}

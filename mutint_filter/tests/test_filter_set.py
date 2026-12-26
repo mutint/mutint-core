@@ -32,7 +32,8 @@ class FilterSetTestCase(TestCase):
         self.assertEqual(200, response.status_code)
         # 100 is the end of the scale and hides nothing, so it is no bound; the gene list is
         # split, de-duplicated and kept in the order typed.
-        self.assertEqual({"min_freq": 10, "max_freq": None, "genes": ["thrA", "thrB"]},
+        self.assertEqual({"min_freq": 10, "max_freq": None, "genes": ["thrA", "thrB"],
+                          "hide_callers": []},
                          response.json()["filter"])
         view_filter, _shown = self.read_back()
         self.assertEqual(10, view_filter.min_freq)

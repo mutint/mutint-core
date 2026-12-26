@@ -27,8 +27,9 @@ from mutint_sample.breseq_report import build_rows, is_mixed
 from mutint_import.annotate.annotator import mutation_interval
 from mutint_sample.locus import LOCUS_BUFFER_BASES, format_locus, mutation_extent, parse_locus
 from mutint_sample.tracks import MUTATION_TRACK_ID, database_tracks
-from mutint_sample import callers
-from mutint_sample.merged_calls import calls_by_caller, primary_calls
+from mutint_experiment.caller_policy import not_counted
+from mutint_sample import agreement, callers
+from mutint_sample.merged_calls import calls_by_caller, counting_calls
 from mutint_sample.models import (ReferenceSequences, Mutation, MutationCall,
                               Sample)
 from mutint_sample.util import get_mutation_call_queryset, get_ordered_sample_queryset
@@ -104,26 +105,47 @@ def _resolve(request):
             sample.experiment.id).filter(mutation=mutation).exists():
         raise Http404("That mutation is not in this sample's experiment.")
 
-    return sample, mutation, next(iter(calls_by_caller(sample.pk, mutation.pk)), None)
+    return sample, mutation, next(
+        (call for call in calls_by_caller(sample.pk, mutation.pk) if call.counts), None)
 
 
 def _callers(sample, mutation):
-    """What each caller reported, for a mutation more than one of them found in the sample:
-    `[{caller, where, frequency}]`, else empty.
+    """What each caller says of the mutation in the sample, where several were run on it or
+    several found it: `{found: [{caller, position, frequency, state}], silent, unable,
+    not_run}`, else None.
 
     Each gives its own position, which is where its reads show the gap: an indel in a repeat
-    is one mutation wherever in the repeat it is written.
+    is one mutation wherever in the repeat it is written. `not_run` is the callers run on some
+    other sample of the experiment.
     """
     if sample is None or mutation is None:
-        return []
-    calls = calls_by_caller(sample.pk, mutation.pk)
-    if len({call.source for call in calls}) < 2:
-        return []
-    return [{
-        "caller": callers.label(call.source),
-        "position": call.genome_diff.get("position") or mutation.start_position,
-        "frequency": None if call.frequency is None else 100 * call.frequency,
-    } for call in calls]
+        return None
+    left_out = set(not_counted(sample.experiment))
+    run = agreement.callers_run([sample.pk]).get(sample.pk, [])
+    calls = [call for call in calls_by_caller(sample.pk, mutation.pk) if call.present]
+    if len(set(run) | {call.source for call in calls}) < 2:
+        return None
+    caller_of = {one.name: one.caller for one in sample.call_sets.all()}
+    found = {caller_of.get(call.source, callers.MANUAL) for call in calls}
+    able = agreement.able_to_report(run, mutation.mutation_type, mutation.feature_length,
+                                    mutation.sequence_change)
+
+    def names(keys):
+        return callers.label_list([key for key in keys if key not in left_out])
+
+    return {
+        "found": [{
+            "caller": callers.label(call.source),
+            "position": call.genome_diff.get("position") or mutation.start_position,
+            "frequency": None if call.frequency is None else 100 * call.frequency,
+            "state": ("ignored" if call.review == MutationCall.IGNORED else
+                      "not counted" if not call.counts else ""),
+        } for call in calls],
+        "silent": names(key for key in run if key in able and key not in found),
+        "unable": names(key for key in run if key not in able and key not in found),
+        "not_run": names(key for key in agreement.callers_of(sample.experiment)
+                         if key not in run and key not in found),
+    }
 
 
 def _row_call(sample, mutation, call):
@@ -420,5 +442,5 @@ def _samples_calling(mutation):
     """
     if mutation is None:
         return set()
-    return set(primary_calls(MutationCall.objects.filter(mutation=mutation, present=True))
+    return set(counting_calls(MutationCall.objects.filter(mutation=mutation, present=True))
                .values_list("sample_id", flat=True))

@@ -1,0 +1,33 @@
+{% comment %} Two sets of one sample's results side by side: views/compare_callers.py. Fetched into
+   the Compare callers tab, so it is a fragment. {% endcomment %}
+{% for part in parts %}
+<h4>{{ part.title }}: {{ part.rows|length }}</h4>
+{% if part.rows %}
+<table class="table breseq-table compare-callers">
+    <thead><tr>
+        <th class="breseq-evidence">Type</th>
+        <th class="breseq-seq-id">Reference</th>
+        <th class="breseq-position">Position</th>
+        <th class="breseq-mutation">Mutation</th>
+        {% if part.first %}<th class="breseq-freq">{{ first.label }}</th>{% endif %}
+        {% if part.second %}<th class="breseq-freq">{{ second.label }}</th>{% endif %}
+        <th class="breseq-annotation">Annotation</th>
+        <th class="breseq-gene">Gene</th>
+    </tr></thead>
+    <tbody>
+    {% for row in part.rows %}
+    <tr class="{% cycle 'alternate_table_row_0' 'alternate_table_row_1' %}">
+        <td class="breseq-evidence">{{ row.mutation_type }}</td>
+        <td class="breseq-seq-id">{{ row.what.seq_id|safe }}</td>
+        <td class="breseq-position">{{ row.what.position|safe }}</td>
+        <td class="breseq-mutation">{{ row.what.mutation|safe }}</td>
+        {% if part.first %}<td class="breseq-freq{% if row.apart %} compare-callers-apart{% endif %}">{{ row.first }}</td>{% endif %}
+        {% if part.second %}<td class="breseq-freq{% if row.apart %} compare-callers-apart{% endif %}">{{ row.second }}</td>{% endif %}
+        <td class="breseq-annotation">{{ row.what.annotation|safe }}</td>
+        <td class="breseq-gene">{{ row.what.gene|safe }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% endfor %}

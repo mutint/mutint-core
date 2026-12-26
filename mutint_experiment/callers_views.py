@@ -5,7 +5,10 @@ somebody kept two runs -- each with its number of calls, its version and the fil
 Mutations added by hand have a column too, counted only: they are nobody's results, and the
 Curate page is where they are deleted.
 
-Both writes are `mutint_sample.call_sets`'. Deleting asks first, with the counts the same
+**Counts** in a caller's heading is whether every page counts it (`caller_policy`): nothing is
+deleted by unticking it, and ticking it again brings it all back.
+
+The other two writes are `mutint_sample.call_sets`'. Deleting asks first, with the counts the same
 endpoint gives for `preview`, because it is not in the edit history and so cannot be undone
 there. It takes the import lock: an import decides what it replaces before it writes.
 """
@@ -15,10 +18,12 @@ from collections import Counter
 
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
 
 from mutint_common.logger import user_extra
 from mutint_common.util import get_user_context
+from mutint_experiment import caller_policy
 from mutint_experiment.models import Experiment
 from mutint_experiment.permissions import (
     can_edit_experiment, can_edit_project, experiment_lock_refusal,
@@ -72,12 +77,24 @@ def experiment_callers(request, pk):
     if not can_edit_project(request.user, experiment.project):
         return render(request, "403.html", context, status=403)
     columns, rows, by_hand = caller_table(experiment)
+    left_out = caller_policy.not_counted(experiment)
+    for column in columns:
+        column["counts"] = column["caller"] not in left_out
+    policy = experiment.caller_policy or {}
     context.update(experiment.experiment_context())
     context.update({
         "experiment": experiment,
         "columns": columns,
         "rows": rows,
         "by_hand": by_hand,
+        "by_hand_counts": callers.MANUAL not in left_out,
+        # With one source of mutations there is nothing to choose between -- unless it was
+        # unticked while there was another, when it has to be possible to tick it again.
+        "choosing": len(columns) + bool(by_hand) > 1 or bool(left_out),
+        "not_counted": caller_policy.sentence(left_out),
+        "not_counted_by": policy.get("set_by"),
+        "not_counted_at": parse_datetime(policy["set_at"]) if policy.get("set_at") else None,
+        "no_results": caller_policy.preview(experiment, left_out)["no_results"] if left_out else [],
         "can_edit": can_edit_experiment(request.user, experiment),
         "lock_refusal": experiment_lock_refusal(experiment),
         "title": "%s callers" % experiment.name,
@@ -127,6 +144,27 @@ def experiment_callers_delete(request, pk):
     rebuild_after_edit(experiment)
     logger.info("calls deleted", extra=user_extra(request))
     return JsonResponse(counts)
+
+
+@require_POST
+def experiment_callers_count(request, pk):
+    """Set which callers do not count: `not_counted`, their slugs separated by commas.
+
+    With `preview` it writes nothing and answers what would change (`caller_policy.preview`).
+    """
+    experiment = get_object_or_404(Experiment, pk=pk)
+    refusal = _refusal(request, experiment)
+    if refusal is not None:
+        return refusal
+    names = callers.slugs(request.POST.get("not_counted"))
+    if request.POST.get("preview"):
+        return JsonResponse(caller_policy.preview(experiment, names))
+
+    from mutint_curate.history import rebuild_after_edit
+    if caller_policy.set_not_counted(experiment, names, request.user):
+        rebuild_after_edit(experiment)
+        logger.info("counted callers changed", extra=user_extra(request))
+    return JsonResponse({"not_counted": list(caller_policy.not_counted(experiment))})
 
 
 @require_POST

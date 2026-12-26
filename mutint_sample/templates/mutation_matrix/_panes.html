@@ -132,6 +132,7 @@
             <span class="mutation-matrix-legend" data-role="frequency-legend" hidden>0% <span class="mutation-matrix-legend-bar"></span> 100%</span>
         </div>
     </div>
+    {% if matrix.callers %}<div class="mutation-matrix-summary" data-role="caller-key"></div>{% endif %}
     {% if frequency_bounds %}
         {% comment %} The reader's frequency range -- their own filter, shared with every other
            page that reads it -- applied in the browser as it is typed and written back to the

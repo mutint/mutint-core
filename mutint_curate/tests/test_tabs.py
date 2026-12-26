@@ -7,7 +7,7 @@ before History, which is `last`.
 
 import re
 
-from django.test import SimpleTestCase
+from django.test import TestCase
 
 from mutint_common.curate_tab_registry import (
     get_curate_tabs, register_curate_tab, unregister_curate_tab,
@@ -32,7 +32,7 @@ def _in_order(labels, wanted):
     return positions == sorted(positions)
 
 
-class RegistryTestCase(SimpleTestCase):
+class RegistryTestCase(TestCase):
 
     def test_core_registers_its_five_in_order_with_history_last(self):
         labels = _labels()
@@ -61,6 +61,12 @@ class RegistryTestCase(SimpleTestCase):
         self.addCleanup(unregister_curate_tab, "named")
         urls = {tab["label"]: tab["url"] for tab in get_curate_tabs(3)}
         self.assertEqual("/curate/history?experiment_id=3", urls["Named"])
+
+    def test_a_tab_can_be_absent_from_an_experiment_with_no_use_for_it(self):
+        register_curate_tab("extra", "Extra", url="/extra/", visible=lambda pk: pk == 3)
+        self.addCleanup(unregister_curate_tab, "extra")
+        self.assertIn("Extra", _labels(3))
+        self.assertNotIn("Extra", _labels(4))
 
     def test_registering_a_key_again_replaces_it(self):
         register_curate_tab("extra", "One", url="/one/")

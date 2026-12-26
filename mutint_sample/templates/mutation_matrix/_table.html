@@ -21,7 +21,8 @@
      data-csv-title="{{ matrix.csv_title }}"
      data-empty-message="{{ empty_message }}"{% if matrix.curate_ancestor_id %}
      data-curate-ancestor-id="{{ matrix.curate_ancestor_id }}"
-     data-curate-copy-apply="{{ matrix.curate_copy_apply_url }}"{% endif %}>
+     data-curate-copy-apply="{{ matrix.curate_copy_apply_url }}"{% endif %}{% if matrix.callers %}
+     data-callers="{{ matrix.callers_json }}" data-review-url="{{ matrix.review_url }}"{% endif %}>
     <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
     {% if controls %}
         {% include "control_tabs.html" with page="mutation_matrix" active="samples" prefs_id=prefs_id authenticated=authenticated preferences_url=preferences_url samples=True types=True references=True sets=matrix.offers_sets columns=True frequency=True match=True export=True %}
@@ -46,7 +47,7 @@
                     <th class="{{ column.css_class }}" data-key="{{ column.key }}">{{ column.header_text }}</th>
                 {% endfor %}
                 {% for sample in matrix.samples %}
-                    <th class="breseq-sample sample-palette-{{ sample.palette }} treatment-palette-{{ sample.treatment_palette|default_if_none:'none' }}" data-sample="{{ sample.id }}" data-index="{{ sample.index }}" data-population="{{ sample.population_id|default_if_none:'' }}" data-treatment="{{ sample.treatment }}" data-time="{% if sample.time_point is not None %}{{ sample.time_point|stringformat:'r' }}{% endif %}" data-clonal="{% if sample.clonal %}1{% else %}0{% endif %}"><a class="mutation-matrix-vertical" href="{{ sample.url }}" title="{{ sample.label }}{% if sample.treatment %} ({{ sample.treatment }}){% endif %} &mdash; view this sample's mutations">{{ sample.label }} {% sample_flag_badges flags=sample.flags %}</a></th>
+                    <th class="breseq-sample sample-palette-{{ sample.palette }} treatment-palette-{{ sample.treatment_palette|default_if_none:'none' }}" data-sample="{{ sample.id }}" data-index="{{ sample.index }}" data-population="{{ sample.population_id|default_if_none:'' }}" data-treatment="{{ sample.treatment }}" data-time="{% if sample.time_point is not None %}{{ sample.time_point|stringformat:'r' }}{% endif %}" data-clonal="{% if sample.clonal %}1{% else %}0{% endif %}"{% if matrix.callers %} data-callers="{{ sample.callers }}"{% endif %}><a class="mutation-matrix-vertical" href="{{ sample.url }}" title="{{ sample.label }}{% if sample.treatment %} ({{ sample.treatment }}){% endif %} &mdash; view this sample's mutations">{{ sample.label }} {% if sample.no_results %}<span class="sample-flag sample-no-results" title="No caller that counts was run on this sample, so its mutations are unknown">no results</span> {% endif %}{% sample_flag_badges flags=sample.flags %}</a></th>
                 {% endfor %}
             </tr>
         </thead>

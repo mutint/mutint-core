@@ -16,7 +16,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from mutint_sample import callers
-from mutint_sample.merged_calls import one_per_mutation
+from mutint_sample.merged_calls import one_per_mutation, primary_calls
 from mutint_sample.models import CallSet, Mutation, MutationCall, Sample, UncalledRegion
 
 #: The `supplemental_data` groups a set keeps and its sample repeats while the set leads: the
@@ -81,7 +81,7 @@ def sources_of(sample):
     lead = leading(sets)
     names = [call_set.name for call_set in sorted(sets, key=lambda one: (
         one != lead, callers.rank(one.caller), one.pk))]
-    if _by_hand(sample, names).exists():
+    if by_hand(sample, names).exists():
         names.append(callers.MANUAL)
     return names
 
@@ -97,11 +97,15 @@ def source_choices(sample):
              "counts": name not in by_name or by_name[name].is_primary} for name in names]
 
 
-def _by_hand(sample, names):
+def by_hand(sample, names):
     """The calls no call set claims: hand-added ones, and those from before calls said who
     made them. Spelled out because `source` may be null, which no comparison matches."""
     return MutationCall.objects.filter(
         Q(source__isnull=True) | ~Q(source__in=names), sample=sample)
+
+
+def _in_file(calls, ignored):
+    return calls if ignored else calls.exclude(review=MutationCall.IGNORED)
 
 
 @dataclass(frozen=True)
@@ -118,7 +122,7 @@ class Export:
         return self.caller == callers.MERGED
 
 
-def exported(sample, sources=None):
+def exported(sample, sources=None, ignored=False):
     """The `Export` of some of a sample's sources, or of everything that counts.
 
     One source is that caller's own file, a person being a source like any other. **Several are
@@ -128,6 +132,9 @@ def exported(sample, sources=None):
 
     A sample one caller was run on has one file, which carries what was added by hand as well:
     there is no other caller to tell it from.
+
+    What somebody ignored is left out, as what they deleted is, unless `ignored`: an archive
+    carries it and says so. Which callers an experiment counts has no say here.
     """
     sets = sets_of(sample)
     held = sources_of(sample)
@@ -144,17 +151,17 @@ def exported(sample, sources=None):
         details = CallSet()
         details.set_record(CallSet.COMPONENT, Sample.SEQUENCING, {
             "reference_genome": sample.sequencing.get("reference_genome", "")}, save=False)
-        return Export(_by_hand(sample, names), details, callers.MANUAL, callers.MANUAL, chosen)
+        return Export(_in_file(by_hand(sample, names), ignored), details, callers.MANUAL, callers.MANUAL, chosen)
 
-    calls = MutationCall.objects.filter(sample=sample)
+    calls = _in_file(MutationCall.objects.filter(sample=sample), ignored)
     if len(chosen) != len(held):
         wanted = Q(source__in=chosen)
         if callers.MANUAL in chosen:
-            wanted |= Q(pk__in=_by_hand(sample, names).values("pk"))
+            wanted |= Q(pk__in=by_hand(sample, names).values("pk"))
         calls = calls.filter(wanted)
     if len(chosen) > 1:
         # Asked for by name, a set counts whether or not it is its caller's primary one.
-        calls = one_per_mutation(calls, primary_only=not sources)
+        calls = one_per_mutation(calls if sources else primary_calls(calls, ignored))
     if len(chosen) > 1 and len(sets) > 1:
         return Export(calls, CallSet(supplemental_data=sample.supplemental_data),
                       callers.MERGED, callers.MERGED, chosen)

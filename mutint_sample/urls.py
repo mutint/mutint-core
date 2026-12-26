@@ -2,6 +2,7 @@ from django.urls import include, re_path
 import mutint_sample.views.alignments
 import mutint_sample.views.breseq_table
 import mutint_sample.views.browse
+import mutint_sample.views.compare_callers
 import mutint_sample.views.ncbi_view
 import mutint_sample.views.report
 
@@ -14,6 +15,9 @@ urlpatterns = [
     # out. The tag endpoints that used to sit here went with tagging itself.
     re_path(r'^breseq$', mutint_sample.views.breseq_table.breseq_table, name="breseq_table"),
 
+    # Two sets of one sample's results side by side, fetched into that page's Compare callers tab.
+    re_path(r'^compare_callers$', mutint_sample.views.compare_callers.compare_callers,
+            name='compare_callers'),
     # breseq's own HTML report for one sample, kept at import. Two routes: the viewer, which
     # is a MutInt page framing it, and the files themselves. The file route takes a
     # client-named path because breseq's report links to whatever it wrote, and it is

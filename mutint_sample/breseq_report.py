@@ -150,7 +150,10 @@ def _frequency(call):
 
     Returns ``(text, is_polymorphism)``.
     """
-    frequency = call.frequency
+    return frequency_text(call.frequency)
+
+
+def frequency_text(frequency):
     if frequency is None:
         return "", False
     value = float(frequency)

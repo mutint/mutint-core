@@ -1,10 +1,13 @@
-{% comment %} What each caller reported, when more than one found this mutation in the sample. The
-   positions differ for an indel in a repeat: it is one mutation, and each caller's reads show
-   the gap where that caller put it. {% endcomment %}
+{% comment %} What each caller says here, where there is more than one to ask. The positions
+   differ for an indel in a repeat: it is one mutation, and each caller's reads show the gap
+   where that caller put it. {% endcomment %}
 {% if callers %}
 <p class="browse-callers help-block">
-    Called by
-    {% for one in callers %}{{ one.caller }} at {{ one.position }}{% if one.frequency is not None %}
-    ({{ one.frequency|floatformat:1 }}%){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}.
+    {% if callers.found %}Called by
+    {% for one in callers.found %}{{ one.caller }} at {{ one.position }}{% if one.frequency is not None %}
+    ({{ one.frequency|floatformat:1 }}%){% endif %}{% if one.state %}, {{ one.state }}{% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}.{% else %}Called by nobody in this sample.{% endif %}
+    {% if callers.silent %}Not found by {{ callers.silent }}.{% endif %}
+    {% if callers.unable %}Of a kind {{ callers.unable }} does not report.{% endif %}
+    {% if callers.not_run %}{{ callers.not_run }} not run on this sample.{% endif %}
 </p>
 {% endif %}

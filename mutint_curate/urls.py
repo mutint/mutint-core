@@ -17,6 +17,7 @@ urlpatterns = [
     re_path(r'^delete$', views.mutation_delete, name='mutation_delete'),
     re_path(r'^add$', views.mutation_add, name='mutation_add'),
     re_path(r'^copy$', views.mutation_copy, name='mutation_copy'),
+    re_path(r'^disagreements$', views.mutation_disagreements, name='mutation_disagreements'),
     re_path(r'^history$', views.mutation_history, name='mutation_history'),
 
     # One mutation's own fields. Reached from a row of the Edit tab rather than from the
@@ -33,5 +34,6 @@ urlpatterns = [
     re_path(r'^add/apply$', views.mutation_add_apply, name='mutation_add_apply'),
     re_path(r'^copy/apply$', views.mutation_copy_apply, name='mutation_copy_apply'),
     re_path(r'^edit/apply$', views.mutation_edit_apply, name='mutation_edit_apply'),
+    re_path(r'^review/apply$', views.mutation_review_apply, name='mutation_review_apply'),
     re_path(r'^restore$', views.mutation_restore, name='mutation_restore'),
 ]

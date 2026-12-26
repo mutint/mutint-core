@@ -1,7 +1,7 @@
 from mutint_dashboard.models import InstallationCounts
 from collections import Counter
 
-from mutint_sample.merged_calls import primary_calls
+from mutint_sample.merged_calls import counting_calls
 from mutint_sample.models import Mutation, MutationCall
 from mutint_sample.views.common import MUTATION_TYPE_LIST, UNANNOTATED
 from mutint_experiment.ancestor import (exclude_all_ancestry,
@@ -123,7 +123,7 @@ def live_calls():
     as evolution inflates the number this page exists to report. One exclusion covers every
     experiment -- see `exclude_all_ancestry` for why that is safe.
     """
-    return exclude_all_ancestry(primary_calls(MutationCall.objects.filter(
+    return exclude_all_ancestry(counting_calls(MutationCall.objects.filter(
         **{"%s__deleted_at__isnull" % _EXPERIMENT_PATH: True,
            "%s__project__deleted_at__isnull" % _EXPERIMENT_PATH: True})))
 

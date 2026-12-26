@@ -830,6 +830,53 @@ table.dataTable.mutation-matrix-table tbody > tr > td.breseq-sample {
     line-height: 1;
 }
 
+/* Where callers disagree: their letters in the cell's corner, over whatever the display format
+   draws. A button where the reader can settle it (caller_marks.js). */
+.mutation-matrix-marked { position: relative; }
+.mutation-matrix-mark {
+    position: absolute;
+    top: 0;
+    right: 0;
+    z-index: 1;
+    padding: 0 1px;
+    border: 0;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.8);
+    color: #a94442;
+    font-size: 8px;
+    font-weight: bold;
+    line-height: 9px;
+}
+button.mutation-matrix-mark { cursor: pointer; }
+button.mutation-matrix-mark:hover, button.mutation-matrix-mark:focus { background: #f2dede; }
+/* The Callers column: one caller's word to a line. */
+.caller-cell { display: inline-block; padding: 0 3px; border: 1px solid transparent; border-radius: 3px;
+    background: none; text-align: left; font-size: 12px; line-height: 1.35; white-space: nowrap; }
+button.caller-cell:hover, button.caller-cell:focus { border-color: #999; background: #fff; }
+.caller-word { display: block; }
+.caller-word-out { color: #888; text-decoration: line-through; }
+.caller-cell-disagree .caller-word-silent, .disagreement-missed { color: #a94442; }
+.disagreement-ignored { color: #888; text-decoration: line-through; }
+.disagreement-kept { font-weight: bold; }
+.compare-callers-apart { color: #a94442; font-weight: bold; }
+.caller-menu {
+    position: fixed;
+    z-index: 1060;
+    padding: 6px 8px;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    box-shadow: 0 6px 12px rgba(0, 0, 0, 0.175);
+    font-size: 13px;
+}
+.caller-menu > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 2px 0;
+}
+
 /* The Frequency display formats; `freq-number` needs no rule of its own. */
 
 /* Bars: the fraction of the cell's height, from a faint baseline, in the population's

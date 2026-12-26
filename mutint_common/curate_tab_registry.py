@@ -16,15 +16,17 @@ a dead tab), and order is `INSTALLED_APPS` order -- core's five are registered f
 included, which `INSTALLED_APPS` cannot express because plugins are appended after every
 core app.
 
-There is no visibility flag here. Every tab of this strip is about editing an experiment's
+Nothing here is about who is reading. Every tab of this strip is about editing an experiment's
 mutations, and the Curate sidebar entry already carries `requires_edit`; a plugin's tab
-refuses its own writes, as core's do.
+refuses its own writes, as core's do. `visible` is about the experiment: a tab with nothing to
+offer one -- Disagreements, where a single caller was run -- is absent from it.
 """
 
 _tabs = []
 
 
-def register_curate_tab(key, label, *, url_name=None, url=None, last=False):
+def register_curate_tab(key, label, *, url_name=None, url=None, last=False,
+                        visible=None):
     """Register a tab on the Curate page (from `AppConfig.ready()`).
 
     key       identifies the tab; a page marks the matching one active with
@@ -34,12 +36,13 @@ def register_curate_tab(key, label, *, url_name=None, url=None, last=False):
     url       a literal path, for the same, when reversing is not wanted -- core's own tabs
               use these because `^$` is the Edit tab and reversing it adds nothing
     last      sort after every other tab, plugins' included
+    visible   `fn(experiment_id)`: whether this experiment has a use for it; always, without
     """
     if sum(x is not None for x in (url_name, url)) != 1:
         raise ValueError("register_curate_tab() needs exactly one of url_name, url")
     _tabs[:] = [t for t in _tabs if t["key"] != key]
     _tabs.append({"key": key, "label": label, "url_name": url_name, "url": url,
-                  "last": last})
+                  "last": last, "visible": visible})
 
 
 def unregister_curate_tab(key):
@@ -57,6 +60,8 @@ def get_curate_tabs(experiment_id):
 
     tabs = []
     for tab in sorted(_tabs, key=lambda entry: 1 if entry.get("last") else 0):
+        if tab["visible"] is not None and not tab["visible"](experiment_id):
+            continue
         try:
             path = tab["url"] if tab["url"] is not None else reverse(tab["url_name"])
         except NoReverseMatch:

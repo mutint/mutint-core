@@ -12,6 +12,8 @@
        mutint_common.tests.test_templates keeps the pair together. {% endcomment %}
     <link rel="stylesheet" type="text/css" href="{% static 'css/breseq_table.css' %}?v={{ asset_version }}"/>
     <script src="{% static 'js/breseq_table.js' %}?v={{ asset_version }}"></script>
+    <script src="{% static 'js/caller_marks.js' %}?v={{ asset_version }}"></script>
+    <script src="{% static 'js/caller_cells.js' %}?v={{ asset_version }}"></script>
     {% comment %} The References menu is this page's alone, unlike the row handler above:
        it hides rows by `data-seq-id` and re-stripes what is left. {% endcomment %}
     <script src="{% static 'js/breseq_references.js' %}?v={{ asset_version }}"></script>
@@ -50,7 +52,7 @@
        that chooses it decides what everything else is about. The chosen tab is remembered as
        `breseq_table.tab`, embedded beside the References choice in the json_script below.
        {% endcomment %}
-    {% include "control_tabs.html" with page="breseq_table" active=selected_sample|yesno:"filter,samples" prefs_id="breseq-references-prefs" authenticated=user.is_authenticated preferences_url=preferences_url filter=selected_sample samples=True single_sample=True references=selected_sample columns=selected_sample match=selected_sample export=selected_sample %}
+    {% include "control_tabs.html" with page="breseq_table" active=selected_sample|yesno:"filter,samples" prefs_id="breseq-references-prefs" authenticated=user.is_authenticated preferences_url=preferences_url filter=selected_sample samples=True single_sample=True references=selected_sample columns=selected_sample match=selected_sample compare_callers=compare_sets export=selected_sample %}
     <div class="tab-content">
     {% if selected_sample %}
     <div class="tab-pane active" id="breseq_table-pane-filter">
@@ -145,6 +147,34 @@
             </span>
         </div>
     </div>
+    {% if compare_sets %}
+    <div class="tab-pane" id="breseq_table-pane-compare_callers">
+        <form class="form-inline" id="compare-callers" action="{% url 'compare_callers' %}" style="margin-bottom: 12px;">
+            <input type="hidden" name="sample_id" value="{{ selected_sample_id }}">
+            Compare <select name="first" class="form-control input-sm">{% for one in compare_sets %}<option value="{{ one.name }}">{{ one.label }}</option>{% endfor %}</select>
+            with <select name="second" class="form-control input-sm">{% for one in compare_sets %}<option value="{{ one.name }}"{% if forloop.counter == 2 %} selected{% endif %}>{{ one.label }}</option>{% endfor %}</select>
+            <button type="submit" class="btn btn-default btn-sm">Compare</button>
+        </form>
+        <div id="compare-callers-answer"></div>
+        <script type="text/javascript">
+        (function () {
+            "use strict";
+            var form = document.getElementById("compare-callers");
+            var answer = document.getElementById("compare-callers-answer");
+            form.addEventListener("submit", function (event) {
+                event.preventDefault();
+                answer.textContent = "Comparing\u2026";
+                fetch(form.action + "?" + new URLSearchParams(new FormData(form)))
+                    .then(function (reply) {
+                        return reply.text().then(function (text) {
+                            if (reply.ok) { answer.innerHTML = text; } else { answer.textContent = "That did not work."; }
+                        });
+                    }).catch(function () { answer.textContent = "That did not work."; });
+            });
+        }());
+        </script>
+    </div>
+    {% endif %}
     {% comment %} This sample as a file. With one source there is nothing to choose; with
        several, one ticked gives that caller's own file and more give one merged file, because
        gdtools applies every line it is given. An ordinary form: the ticked boxes are the
@@ -200,6 +230,10 @@
     {% if not selected_sample %}
         <p>This experiment has no samples to show.</p>
     {% else %}
+        {% if no_results %}
+        <p><b>No results that count for this sample</b>, so its mutations are unknown: no caller
+            was run on it, its results were deleted, or they are left out on the Callers page.</p>
+        {% endif %}
         <div class="row">
             {% include "breseq_table/_mutation_table.html" with empty_message="No mutations passed the current filters for this sample." gene_list_columns=gene_list_columns %}
         </div>

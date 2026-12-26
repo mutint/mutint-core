@@ -11,6 +11,7 @@ is the same code that produced the HTML in the breseq report the sample came fro
 """
 
 import collections
+import json
 import logging
 import time
 
@@ -23,12 +24,12 @@ from mutint_common.logger import join_extras, user_extra
 from mutint_common.preferences import get_preference
 from mutint_common.util import get_user_context
 from mutint_experiment.models import Experiment
-from mutint_experiment.permissions import can_edit_project
+from mutint_experiment.permissions import can_edit_experiment, can_edit_project
 from mutint_filter.util import filter_mutation_calls
 from mutint_filter.view_filter import get_view_filter
 from mutint_sample.breseq_report import build_rows, is_mixed
-from mutint_sample import call_sets
-from mutint_sample.merged_calls import listed_calls
+from mutint_sample import agreement, call_sets
+from mutint_sample.merged_calls import listed_calls, samples_with_results
 from mutint_sample.models import ReferenceSequences
 from mutint_sample.mutation_matrix import (DESCRIPTIVE, FILTER_PREFERENCE_PREFIX,
                                            GENE_LIST_COLUMNS, REFERENCES_PREFERENCE_PREFIX,
@@ -75,6 +76,9 @@ def breseq_table(request):
                       show_ancestral=shown or is_ancestor)
             if sample is not None else ([], 0))
 
+        choices = agreement.choices(experiment.id)
+        if choices and sample is not None:
+            agreement.for_rows(experiment, sample, rows, view_filter.hide_callers)
         reference = _reference(experiment)
         context.update(experiment.experiment_context())
         context.update({
@@ -103,7 +107,17 @@ def breseq_table(request):
             "embedded_preferences": _embedded_preferences(request.user, experiment.id),
             # The Display tab's Columns menu, and the optional gene-list columns the table partial
             # adds after Description.
-            "table_columns": _columns(is_mixed(sample)),
+            "table_columns": _columns(is_mixed(sample), bool(choices)),
+            # Who found what, where several callers were run: a column, its Ignore and Keep
+            # menu for whoever may edit, and the Compare callers tab where this sample has two
+            # sets of results.
+            "several_callers": bool(choices),
+            "callers_json": json.dumps(agreement.described(
+                [choice["key"] for choice in choices])),
+            "can_review": can_edit_experiment(request.user, experiment),
+            "compare_sets": call_sets.source_choices(sample) if sample is not None else [],
+            "no_results": (sample is not None
+                           and not samples_with_results([sample.id])),
             "gene_list_columns": GENE_LIST_COLUMNS,
             "export_sources": call_sets.source_choices(sample) if sample else [],
             "preferences_url": reverse("preferences"),
@@ -143,7 +157,7 @@ TAB_PREFERENCE_KEY = "breseq_table.tab"
 COLUMNS_PREFERENCE_KEY = "breseq_table.columns"
 
 
-def _columns(mixed):
+def _columns(mixed, several_callers=False):
     """What the Columns menu offers, in the table's order: breseq's own columns, shown, then
     the gene lists, hidden. Freq only where the table has it."""
     columns = [
@@ -155,6 +169,7 @@ def _columns(mixed):
     if mixed:
         columns.append(Column("freq", "Freq", "breseq-freq"))
     columns += [
+        *([Column("callers", "Callers", "breseq-callers")] if several_callers else []),
         SNP_TYPE_COLUMN,
         Column("annotation", "Annotation", "breseq-annotation"),
         Column("gene", "Gene", "breseq-gene"),
@@ -252,7 +267,7 @@ def _rows_for(experiment, sample, view_filter=None, ancestral_ids=frozenset(), *
     the tint, and `ancestral_mutation_ids` says why it should not go back to the database.
     """
     call = filter_mutation_calls(
-        listed_calls(sample).select_related("mutation"),
+        listed_calls(sample, view_filter).select_related("mutation"),
         view_filter=view_filter)
     # filter_mutation_calls orders across samples; within one sample breseq
     # orders by reference then position.

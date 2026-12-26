@@ -95,7 +95,7 @@ things cause it:
    of the command currently running it, so it kills itself and exits 144. If you want to clear
    a genuinely orphaned run, match on the Python process (`pkill -f "django test"`) instead.
 
-**Baseline: 3632 run, 0 failures** standalone; **4729** assembled (both 2026-12-25), measured with `PYTHONPATH`
+**Baseline: 3674 run, 0 failures** standalone; **4783** assembled (both 2026-12-25), measured with `PYTHONPATH`
 pointed at the root checkouts (`mutint/`'s copies are submodule clones of the last commit).
 The suite is green; treat *any* failure as yours. **Re-measure rather than adjusting these by
 what you think you added**: every figure here that was arithmetic instead of a run was later
@@ -1078,7 +1078,39 @@ rest), never an average. `calls_for_samples`, `get_evolved_call_queryset` and
 `get_all_calls_filtered` already return counted calls. **Apply a frequency filter after merging**,
 or a call breseq puts below the cutoff is counted on GATK's word.
 `mutint_sample/tests/second_caller.py` is the test for a new reader: a second caller with the same
-mutations must change no answer.
+mutations must change no answer, and one with others must change it back when it is left out or
+its calls are ignored.
+
+**Which callers count is the experiment's setting** (`mutint_experiment/caller_policy.py`,
+`Experiment.caller_policy`), ticked on the Callers page. What is stored is the ones that do *not*
+count, so a caller imported later does. `"manual"` stands for every call no set claims. It is
+applied inside `counting_calls`, **before** the leading call is chosen, so with breseq left out a
+mutation shows GATK's frequency; and it is read per experiment, so a page spanning several
+follows each one's own. Three things ignore it: the ancestor's subtraction (and the page an
+ancestor is built on), Curate, and files, which hold what is stored. A sample with no counted
+caller's results is unknown rather than free of mutations (`samples_with_results`). A reader can
+hide more for themselves, as `ViewFilter.hide_callers`, and cannot bring one back.
+
+**Where callers disagree is defined once**, in `mutint_sample/agreement.py`: one that was run
+there could have reported the mutation and did not, or frequencies differ by more than 0.1.
+"Could have" is `Caller.reports`, without which GATK's silence about every IS element would be a
+disagreement. It changes marks and lists, never what counts. `js/caller_marks.js` is a port, for
+Compare's reader who hides a caller without a round trip, and `test_agreement.py` runs both on
+the same cases.
+
+**A person settles one by ignoring or keeping** (`MutationCall.review`, `/curate/review/apply`).
+An ignored call counts nowhere, the ancestor's subtraction included, but stays stored: deleting
+it would lose what the caller said and leave the cell looking like a disagreement. Keeping
+changes no number and is for the other case, where the mutation is right and a caller missed it,
+so there is no call to ignore. Both go through `history.review_calls`, so they are logged,
+restorable, and carried over a re-import by `hand_edits`. Downloads leave ignored calls out; the
+archive carries both choices. `primary_calls` drops ignored calls, and `ignored=True` is for the
+readers that show what is stored.
+
+The matrix sends what every caller said of a cell as `c` (`agreement.said`), only where there
+are several callers, so a one-caller payload has none of it. Every control this adds -- the
+Callers tab, column and marks, Curate's Disagreements tab, the Overview's agreement table --
+is absent from an experiment with one caller.
 
 **Which caller a file is from** (`callers.from_headers`, `incoming.choose`): the `metadata.csv` row, then what the
 person importing typed, then `#=CALLER` or `##caller=`, which may be any name, then `#=PROGRAM`,
@@ -1107,7 +1139,8 @@ the sample back. With several, or none named, it is one merged file with each mu
 (`#=CALLER merged`), because gdtools applies every line it is given. A sample with one caller and
 some hand-added mutations stays one file. The Export tab on the sample's page offers the choice.
 
-**The Callers page** (`/experiment/<pk>/callers/`, from Edit samples) deletes a caller's results
+**The Callers page** (`/experiment/<pk>/callers/`, from Edit samples) sets which callers count,
+saying first what would appear and disappear, deletes a caller's results
 and switches which of two runs counts; `./mutint delete_calls` does the first. Deleting is not in
 the change log, so it is typed to confirm, and a restore that would bring back a deleted set's
 call skips it and says so. What is left is what never having imported the caller would have left.

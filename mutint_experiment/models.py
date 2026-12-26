@@ -174,6 +174,10 @@ class Experiment(SoftDeleteMixin):
     ancestor_set_by = models.ForeignKey(User, on_delete=models.SET_NULL, related_name="+",
                                         **blank_field)
 
+    #: The callers whose results do not count here, and who said so: `{"not_counted": [...],
+    #: "set_by", "set_at"}`. Null means they all count. See mutint_experiment/caller_policy.py.
+    caller_policy = models.JSONField(**blank_field)
+
     class Meta:
         verbose_name_plural = "experiments"
 

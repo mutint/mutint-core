@@ -40,8 +40,46 @@ the results back.
 On the Curate page a mutation is one row, and deleting it deletes every caller's call of it.
 With several callers, **Called by** narrows that to one.
 
+## Choosing which ones count
+
+Every caller counts to begin with. On the **Callers** page, untick **Counts** under one to leave
+its results out of every page, for everybody. The page says how many mutations would come or go
+before you save. Nothing is deleted, and ticking it again brings everything back. The
+ancestor's mutations are still subtracted whoever found them, and exported files still hold
+everything.
+
+To hide a caller for yourself alone, use the **Callers** tab on Compare, or the boxes beside the
+frequency range on a sample's Mutations page.
+
+A sample whose only results are from callers that do not count is marked *no results*: its
+mutations are unknown, which is not the same as having none.
+
+## Where they disagree
+
+A small letter beside a number on Compare says who found a mutation that another caller could
+have found and did not: `B` for *breseq*, `G` for GATK, `C` for CNVnator. `≠` marks frequencies
+more than 10% apart. Point at it to see what each caller said. A caller is only held to what it
+can report: GATK finds base changes and short indels, and CNVnator deletions and
+amplifications of 1,000 bp or more.
+
+Click the mark to settle it:
+
+- **Ignore** a call that is wrong. It then counts nowhere, and the next caller's frequency shows.
+  If nobody else found the mutation, the sample no longer has it.
+- **Keep** a mutation that is right as it stands. Nothing changes but the mark.
+
+The **Callers** column on a sample's Mutations page opens the same menu. To settle many at once,
+use the **Disagreements** tab on the Curate page: narrow the list, tick rows, and ignore or keep
+them together. It also lists what was ignored or kept, and both can be undone there or from the
+history.
+
+**Compare callers**, on a sample's Mutations page, shows any two of its sets of results side by
+side, including two runs of *breseq*.
+
 ## Exporting
 
-The **Export** tab on a sample's Mutations page gives a GenomeDiff or a VCF. Tick one source for
+The **Export** tab on a sample's Mutations page gives a GenomeDiff or a VCF, without
+ignored calls. Tick one source for
 that program's own file, or several for one merged file with each mutation once. Hand-added
-mutations are a source of their own. An experiment's archive carries every program's results.
+mutations are a source of their own. An experiment's archive carries every program's results, which
+ones count, and what was ignored or kept.

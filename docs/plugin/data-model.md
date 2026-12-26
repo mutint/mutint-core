@@ -52,10 +52,15 @@ from mutint_sample.merged_calls import counted_calls
 calls = counted_calls(MutationCall.objects.filter(...)).filter(frequency__gte=0.1)
 ```
 
+It leaves out what the experiment does not count and what a curator ignored, before choosing
+whose frequency to show. Where you honour the reader's filter, pass it (`view_filter=`), for the
+callers they hide.
+
 Filter on frequency after `counted_calls`, not before: the frequency to test is the leading
 caller's. `CallSet` rows say which callers were run on a sample, and `samples_with_results` which
 samples have anything to go by. To check a reader of yours, subclass
 `mutint_sample.tests.second_caller.SecondCallerMixin` beside your fixture and return its answer.
+It leaves the second caller out both ways and expects your first answer back.
 
 ## Mutation ids are stable; call rows are not
 

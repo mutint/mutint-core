@@ -20,17 +20,17 @@ def get_mutation_call_queryset(experiment_id):
     return mutint_sample.models.MutationCall.objects.filter(**{paths.to_experiment_id(paths.FROM_CALL): experiment_id})
 
 
-def get_counted_call_queryset(experiment_id):
+def get_counted_call_queryset(experiment_id, view_filter=None):
     """This experiment's calls, one per mutation in each sample, ancestor included.
 
     What a listing of everything reads. `mutint_sample.merged_calls` says which caller's call
-    stands for the others.
+    stands for the others, and takes the reader's `view_filter` for the callers it hides.
     """
     from mutint_sample.merged_calls import counted_calls
-    return counted_calls(get_mutation_call_queryset(experiment_id))
+    return counted_calls(get_mutation_call_queryset(experiment_id), view_filter)
 
 
-def get_evolved_call_queryset(experiment_id):
+def get_evolved_call_queryset(experiment_id, view_filter=None):
     """This experiment's calls, one per mutation in each sample, with its designated ancestor
     subtracted.
 
@@ -39,7 +39,7 @@ def get_evolved_call_queryset(experiment_id):
     filter. With no ancestor designated this is `get_counted_call_queryset` exactly.
     """
     from mutint_experiment.ancestor import exclude_ancestry
-    return exclude_ancestry(get_counted_call_queryset(experiment_id), experiment_id)
+    return exclude_ancestry(get_counted_call_queryset(experiment_id, view_filter), experiment_id)
 
 
 def get_all_calls_filtered(experiment_id, *, filter_type=None, view_filter=None,
@@ -57,12 +57,12 @@ def get_all_calls_filtered(experiment_id, *, filter_type=None, view_filter=None,
     for want of a column. Never hand it to anything that derives: the sets, the counts and
     the trees subtract, whatever the reader is looking at.
     """
-    queryset = (get_counted_call_queryset(experiment_id) if include_ancestral
-                else get_evolved_call_queryset(experiment_id))
+    queryset = (get_counted_call_queryset(experiment_id, view_filter) if include_ancestral
+                else get_evolved_call_queryset(experiment_id, view_filter))
     return filter_mutation_calls(queryset, filter_type=filter_type, view_filter=view_filter)
 
 
-def calls_for_samples(sample_id_list, experiment_id):
+def calls_for_samples(sample_id_list, experiment_id, view_filter=None):
     """Calls in these samples, one per mutation in each, with the experiment's designated
     ancestor subtracted.
 
@@ -80,7 +80,7 @@ def calls_for_samples(sample_id_list, experiment_id):
     from mutint_experiment.ancestor import exclude_ancestry
     from mutint_sample.merged_calls import counted_calls
     queryset = counted_calls(mutint_sample.models.MutationCall.objects.filter(
-        sample_id__in=sample_id_list))
+        sample_id__in=sample_id_list), view_filter)
     return exclude_ancestry(queryset, experiment_id)
 
 

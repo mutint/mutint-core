@@ -15,7 +15,7 @@ from mutint_experiment.ancestor import exclude_all_ancestry
 from mutint_experiment.storage_views import (
     experiment_storage_context, project_storage_context,
 )
-from mutint_sample.merged_calls import primary_calls
+from mutint_sample.merged_calls import counting_calls
 from mutint_sample.models import MutationCall
 from mutint_stats.counts import category_counts, count_bar
 from mutint_stats.tiles import project_tiles
@@ -97,7 +97,7 @@ def project_detail(request, pk):
             "show_publications": experiments.filter(publication__isnull=False).exists(),
         }
         context["count_bar"] = count_bar(category_counts(exclude_all_ancestry(
-            primary_calls(MutationCall.objects.filter(
+            counting_calls(MutationCall.objects.filter(
                 sample__population__experiment__in=experiments)))))
         context["tiles"] = project_tiles(experiments, context["count_bar"]["n"])
         # After the permission check, so the 403 below never names the project. This is what

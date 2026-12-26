@@ -34,6 +34,7 @@ from mutint_common.util import get_gene_list
 from mutint_experiment.ordering import sample_order
 from mutint_filter.view_filter import EMPTY
 from mutint_experiment import paths
+from mutint_sample.callers import label_list
 
 __author__ = 'Patrick Phaneuf, Muyao :)'
 
@@ -42,6 +43,10 @@ def filtered_mutation_call_queryset(mutation_call_queryset, *, view_filter=None)
     """The part of filtering that SQL can express, plus the genes that it cannot.
 
     Returns `(queryset, ignored_genes)`. The queryset has the frequency-cutoff exclusion applied;
+    The callers a reader hides are not excluded here but where the calls are built
+    (`merged_calls.counted_calls(..., view_filter)`): by now one caller's row already stands
+    for the others.
+
     `ignored_genes` is the set `filter_mutation_calls` below still has to walk rows to apply,
     because "every gene this mutation touches is in the ignore list" is a set-subset test over a
     parsed column and there is no SQL for it.
@@ -137,7 +142,8 @@ def describe_filters(view_filter=None):
 
         {'applied': bool,      anything at all is being hidden
          'cutoff': (min, max), the range in force, or None
-         'genes': [names]}     ignored genes, in the order they were typed
+         'genes': [names],     ignored genes, in the order they were typed
+         'callers': "..."}     the callers left out, as words
 
     `applied` is the question a page actually asks, and it is **not** "is a filter configured".
     It used to have to be careful about that, because a stored 0-100 row was configured and hid
@@ -153,4 +159,5 @@ def describe_filters(view_filter=None):
         "applied": not view_filter.is_empty,
         "cutoff": cutoff,
         "genes": list(view_filter.genes),
+        "callers": label_list(view_filter.hide_callers),
     }

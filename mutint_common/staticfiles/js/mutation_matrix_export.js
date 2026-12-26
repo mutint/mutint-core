@@ -240,8 +240,10 @@
                     var shade = sampleShade(cell, c, options.format, ground);
                     td = { "background-color": shade.background, "color": shade.ink, "text-align": "center" };
                     out.push('<td class="' + escape(c.className) + '"' + style(td) +
-                             (cell ? ' title="' + escape(cell.f) + '"' : "") + ">" +
-                             (cell ? escape(compact(cell)) : "") + "</td>");
+                             (cell ? ' title="' + escape(cell.t || cell.f) + '"' : "") + ">" +
+                             (cell ? escape(compact(cell)) : "") +
+                             (cell && cell.m ? '<sup style="font-size: 6pt">' + escape(cell.m) + "</sup>" : "") +
+                             "</td>");
                     return;
                 }
                 inner = exportMarkup(row[c.key]);

@@ -88,3 +88,28 @@
     </div>
 </div>
 {% endif %}
+{% if matrix.callers %}
+{% comment %} Whose results the reader looks at, part of their own filter: a caller hidden here
+   is left out before the call that shows is chosen, so the frequency becomes the next
+   caller's. One the experiment leaves out cannot be ticked. {% endcomment %}
+<div class="tab-pane" id="{{ page }}-pane-callers">
+    <div class="mutation-matrix-controls">
+        <div class="btn-group">
+            <button type="button" class="btn btn-default dropdown-toggle"
+                    data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                Callers (<span data-role="caller-count"></span>
+                of {{ matrix.offered_callers|length }}) <span class="caret"></span>
+            </button>
+            <ul class="dropdown-menu mutint-menu mutint-select-list" data-role="callers">
+                {% for caller in matrix.offered_callers %}
+                    <li data-value="{{ caller.key }}" class="active"><a href="#">{{ caller.label }}</a></li>
+                {% endfor %}
+            </ul>
+        </div>
+        <label class="checkbox-inline" title="Only mutations two callers disagree about in some sample shown">
+            <input type="checkbox" data-role="disagreements-only"/> Disagreements only</label>
+    </div>
+    {% if matrix.callers_not_counted %}<div class="mutation-matrix-summary">{{ matrix.callers_not_counted }}</div>{% endif %}
+    <div class="mutation-matrix-summary" data-role="caller-key"></div>
+</div>
+{% endif %}

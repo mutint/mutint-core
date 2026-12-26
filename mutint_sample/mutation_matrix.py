@@ -24,7 +24,8 @@ read-only view; whoever wants to change the data has the mutation editor. A samp
 the column; they are edited on the sample's own page.
 """
 
-from dataclasses import dataclass, field
+import json
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -32,7 +33,11 @@ from django.urls import reverse
 
 from mutint_common.util import get_gene_list
 from mutint_sample.breseq_report import GENE_LIST_FIELDS, _frequency, describe_mutation
+from mutint_experiment import caller_policy
+from mutint_sample import agreement
+from mutint_sample import callers as caller_names
 from mutint_sample.flags import flags_of
+from mutint_sample.merged_calls import samples_with_results
 from mutint_sample.ncbi import verified_contig_names
 
 #: What a present call with no recorded frequency shows -- a hand-added mutation need not
@@ -86,6 +91,10 @@ class SampleColumn:
     population: str = ""
     time_point: Optional[float] = None
     clonal: bool = True
+    #: The callers run on the sample that count, comma-separated, where the table compares them.
+    callers: str = ""
+    #: Whether nothing that counts was run on it, so its empty column is unknown, not absent.
+    no_results: bool = False
 
 
 @dataclass(frozen=True)
@@ -193,6 +202,26 @@ class MutationMatrix:
     #: endpoint the copy is posted to. None where there is no ancestor or no Curate column.
     curate_ancestor_id: Optional[int] = None
     curate_copy_apply_url: str = ""
+    #: The callers to tell apart (`agreement.described`), where there are several; and where
+    #: Ignore and Keep are posted, for a reader who can edit.
+    callers: tuple = ()
+    review_url: str = ""
+    #: The ones a reader may hide, for the Callers tab: `agreement.choices`.
+    caller_choices: tuple = ()
+
+    @property
+    def offered_callers(self):
+        return [choice for choice in self.caller_choices if choice["counts"]]
+
+    @property
+    def callers_json(self):
+        left_out = {choice["key"] for choice in self.caller_choices if not choice["counts"]}
+        return json.dumps([dict(one, counts=one["key"] not in left_out) for one in self.callers])
+
+    @property
+    def callers_not_counted(self):
+        return caller_policy.sentence([choice["key"] for choice in self.caller_choices
+                                       if not choice["counts"]])
 
     @property
     def offers_sets(self):
@@ -223,6 +252,9 @@ GENE_LIST_COLUMNS = tuple(Column(key, title, GENE_LIST_CSS_CLASS, default_visibl
 #: A row's actions -- Edit and Copy, from a small menu -- for a reader who can curate this
 #: experiment. First, and with no header so it stays slim; see `build_matrix(curate=)`.
 CURATE_COLUMN = Column("curate", "Curate", "breseq-curate", header="")
+
+#: Who found the row's mutation, in any sample shown. Only where several callers were run.
+CALLERS_COLUMN = Column("callers", "Callers", "breseq-callers", default_visible=False)
 
 #: breseq's `snp_type`, in its words and the Annotation cell's colours, blank for a non-SNP;
 #: `breseq_report.snp_type_cells` writes it and its `_text` twin. Both tables carry it.
@@ -414,12 +446,14 @@ def build_matrix(mutation_calls, sample_dict, *, experiment=None, labels="plain"
                 row["curate_copy_source"] = first
                 row["curate_copy_url"] = "%s?experiment_id=%d&source_sample_id=%d&mutation_id=%d" % (
                     copy_url, experiment.id, first, row["id"])
+    samples, callers, caller_choices = _add_callers(rows, samples, sample_dict, experiment)
     populations = []
     for sample in samples:
         if (sample.population_id, sample.population) not in populations:
             populations.append((sample.population_id, sample.population))
     curating = curate and experiment is not None
-    columns = ([CURATE_COLUMN] if curating else []) + list(DESCRIPTIVE)
+    columns = ([CURATE_COLUMN] if curating else []) + list(DESCRIPTIVE) + (
+        [CALLERS_COLUMN] if callers else [])
     reference = None
     if experiment is not None:
         try:
@@ -441,7 +475,61 @@ def build_matrix(mutation_calls, sample_dict, *, experiment=None, labels="plain"
                                                     if s.time_point is not None})),
                           untimed=sum(1 for s in samples if s.time_point is None),
                           curate_ancestor_id=experiment.ancestor_id if curating else None,
-                          curate_copy_apply_url=reverse("mutation_copy_apply") if curating else "")
+                          curate_copy_apply_url=reverse("mutation_copy_apply") if curating else "",
+                          callers=tuple(callers), caller_choices=tuple(caller_choices),
+                          review_url=reverse("mutation_review_apply")
+                          if curating and callers else "")
+
+
+def _add_callers(rows, samples, sample_dict, experiment):
+    """Say who reported what, where there are several callers to tell apart.
+
+    Each cell gets `c`, what every caller reported there (`agreement.said`), and each row
+    `able`, the callers that could have reported it, and `callers`, those that did, in words.
+    The script makes the marks, since it is what knows whom the reader is hiding.
+
+    On a page of one experiment every cell has them, so that a caller can be hidden there; on
+    one that spans experiments, only the samples several callers were run on.
+
+    Returns `(samples, the callers, those a reader may hide)`; with one caller, nothing is
+    added.
+    """
+    blank = {sample.id for sample in samples} - {
+        samples[i].id for row in rows for i, cell in enumerate(row["samples"]) if cell}
+    if blank:
+        blank -= samples_with_results(blank)
+        samples = [replace(sample, no_results=sample.id in blank) for sample in samples]
+    run = agreement.callers_run(sample_dict)
+    if experiment is not None:
+        choices = agreement.choices(experiment.id)
+        compared = set(sample_dict) if choices else set()
+    else:
+        choices, compared = [], {sample_id for sample_id, keys in run.items() if len(keys) > 1}
+    if not compared:
+        for row in rows:
+            del row["_length"], row["_change"]
+        return samples, [], []
+    left_out = agreement.left_out_by_sample(sample_dict.values())
+    said = agreement.said(compared, [row["id"] for row in rows], left_out)
+    seen = {key for sample_id in compared for key in run.get(sample_id, ())}
+    index_of = {sample.index: sample.id for sample in samples}
+    for row in rows:
+        found = set()
+        for index, cell in enumerate(row["samples"]):
+            words = said.get((index_of[index], row["id"])) if cell else None
+            if words:
+                cell["c"] = words
+                found.update(word[0] for word in words
+                             if word[4] in ("", agreement.KEPT))
+        seen |= found
+        row["callers"] = ", ".join(caller_names.label(key) for key in agreement.order(found))
+        row["able"] = agreement.able_to_report(
+            sorted(seen), row["type"], row.pop("_length"), row.pop("_change"))
+    samples = [replace(sample, callers=",".join(
+        key for key in run.get(sample.id, ()) if key not in left_out.get(sample.id, ())))
+        if sample.id in compared else sample for sample in samples]
+    return samples, agreement.described(agreement.order(seen | {
+        choice["key"] for choice in choices})), choices
 
 
 def _type_url(cells):
@@ -475,5 +563,8 @@ def _describe(mutation, refseq_url, width):
         # `mutint_filter.util.gene_is_filtered` does, and a row set can count genes.
         "genes": get_gene_list(mutation.gene) if mutation.gene is not None else [],
         "samples": [None] * width,
+        # Taken out again below: how long it is decides who could have reported it.
+        "_length": mutation.feature_length,
+        "_change": mutation.sequence_change,
     })
     return row

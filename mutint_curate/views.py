@@ -43,10 +43,11 @@ from mutint_curate import history, record_builder, validation
 from mutint_curate.models import (
     KIND_ADD, KIND_COPY, KIND_DELETE, KIND_EDIT, MutationEditSet,
 )
-from mutint_sample.breseq_report import build_rows, is_mixed
-from mutint_sample import callers
+from mutint_sample.breseq_report import build_rows, describe_mutation, frequency_text, is_mixed
+from mutint_experiment.caller_policy import not_counted, sentence
+from mutint_sample import agreement, callers
 from mutint_sample.merged_calls import counted_calls, listed_calls, primary_calls
-from mutint_sample.models import Mutation, MutationCall
+from mutint_sample.models import CallSet, Mutation, MutationCall
 # `include_ancestor=True` on every call below: the editor curates rather than reads, so
 # it must show the designated ancestor, which every reading page hides. It is also why
 # `history.calls_for` uses the raw call queryset -- this app shows what is
@@ -109,25 +110,27 @@ def _selected_sample(request, sample_dict, param=REQUEST_SAMPLE_ID):
     return None
 
 
-def _rows_for(sample):
+def _rows_for(sample, experiment=None):
     """One sample's mutations as breseq-style rows, one per mutation however many callers
-    found it, carrying the call id.
+    found it, carrying the call id. With `experiment`, each says what every caller said
+    (`agreement.for_rows`).
 
     `build_rows` is mutint_sample's, shared with the Samples page and the genome browser, so the
     editor's table reads identically to the one people already know. It is rendered from this
     app's own template rather than by including `breseq_table/_mutation_table.html`, which is
     shared between those two and must not grow a third caller's checkbox column.
     """
-    calls = list(listed_calls(sample).select_related("mutation"))
+    calls = list(listed_calls(sample, everything=True).select_related("mutation"))
     calls.sort(key=lambda o: (o.mutation.seq_id or "", o.mutation.start_position))
-    return build_rows(calls)
+    rows = build_rows(calls)
+    return rows if experiment is None else agreement.for_rows(experiment, sample, rows)
 
 
 def _sources_in(samples):
     """`[{name, label}]` of the callers whose calls these samples hold, when there are several:
     what a delete may be narrowed to."""
-    names = set(primary_calls(MutationCall.objects.filter(sample__in=[s.pk for s in samples]))
-                .order_by().values_list("source", flat=True).distinct())
+    names = set(primary_calls(MutationCall.objects.filter(sample__in=[s.pk for s in samples]),
+                              ignored=True).order_by().values_list("source", flat=True).distinct())
     names.discard(None)
     if len(names) < 2:
         return []
@@ -144,7 +147,7 @@ def _with_other_callers(experiment, calls):
     wanted = {(call.sample_id, call.mutation_id): call.source for call in calls}
     others = primary_calls(history.calls_for(experiment).filter(
         sample_id__in={sample_id for sample_id, _ in wanted},
-        mutation_id__in={mutation_id for _, mutation_id in wanted}))
+        mutation_id__in={mutation_id for _, mutation_id in wanted}), ignored=True)
     have = {call.pk for call in calls}
     return list(calls) + [
         call for call in others if call.pk not in have
@@ -158,7 +161,9 @@ def _cell_for(call):
     in the same place, and a tick where there is not -- a call with no frequency is
     still an assertion that the mutation is there.
     """
-    if call.present is False:
+    if call.review == MutationCall.IGNORED:
+        state, label = "ignored", "ignored"
+    elif call.present is False:
         state, label = "absent", "\u2013"
     elif call.present:
         state = "present"
@@ -198,7 +203,7 @@ def _grid_mutations(experiment, sample_dict, query):
     sample: there is no cell on its row to select and nothing on it to delete. It is not being
     hidden, it is not there.
     """
-    calls_here = (primary_calls(history.calls_for(experiment))
+    calls_here = (primary_calls(history.calls_for(experiment), ignored=True)
                      .filter(sample_id__in=list(sample_dict))
                      .values("mutation_id"))
     mutations = Mutation.objects.filter(experiment=experiment,
@@ -249,7 +254,7 @@ def _grid_for(experiment, sample_dict, query=None):
     stored = MutationCall.objects.filter(mutation_id__in=list(rows),
                                          sample_id__in=list(sample_dict))
     # One caller's calls for each cell, the one whose frequency the other tables show.
-    shown = set(counted_calls(stored).values_list("sample_id", "mutation_id", "source"))
+    shown = set(counted_calls(stored, everything=True).values_list("sample_id", "mutation_id", "source"))
     calls = (history.calls_for(experiment)
                 .filter(mutation_id__in=list(rows))
                 .order_by("pk"))
@@ -413,6 +418,8 @@ def _listing(request, mode):
         sample_dict = get_ordered_sample_dict(experiment.id, include_ancestor=True)
         all_samples = request.GET.get(REQUEST_SAMPLE_ID) == ALL_SAMPLES
         sample = None if all_samples else _selected_sample(request, sample_dict)
+        callers_here = [choice["key"] for choice in agreement.choices(experiment.id)]
+        several = bool(callers_here)
 
         context = _page_context(request, experiment)
         context.update({
@@ -422,7 +429,11 @@ def _listing(request, mode):
             "selected_sample": sample,
             "selected_sample_id": sample.id if sample is not None else None,
             "is_mixed": is_mixed(sample),
-            "rows": _rows_for(sample) if sample is not None else [],
+            "rows": (_rows_for(sample, experiment if several else None)
+                     if sample is not None else []),
+            "several_callers": several,
+            "callers_json": json.dumps(agreement.described(callers_here)),
+            "not_counted": sentence(not_counted(experiment)),
             "recent_edits": _recent_edits(experiment),
             "mode": mode,
             "is_delete_mode": mode == MODE_DELETE,
@@ -630,6 +641,85 @@ def _preselected(request, rows):
     return wanted if any(row["mutation_id"] == wanted for row in rows) else None
 
 
+#: What the Disagreements tab can list, and how many at once.
+SHOW_DISAGREE, SHOW_IGNORED, SHOW_KEPT = "disagree", "ignored", "kept"
+DISAGREEMENT_LIMIT = 1000
+
+
+@ensure_csrf_cookie
+def mutation_disagreements(request):
+    """Every mutation the callers run on a sample disagree about there, to settle in bulk.
+
+    `show` lists instead what was ignored or kept, which is where either is taken back. Narrowed
+    by `caller` (one that found it), `type` and `sample_id`. The designated ancestor's mutations
+    are not here: they count nowhere.
+    """
+    context = get_user_context(request.user)
+    try:
+        experiment = _experiment_for_page(request, context)
+        sample_dict = get_ordered_sample_dict(experiment.id)
+        show = request.GET.get("show")
+        show = show if show in (SHOW_IGNORED, SHOW_KEPT) else SHOW_DISAGREE
+        caller, kind = request.GET.get("caller") or "", request.GET.get("type") or ""
+        sample = sample_dict.get(int(request.GET["sample_id"])) if (
+            request.GET.get("sample_id") or "").isdigit() else None
+
+        def wanted(row):
+            if show == SHOW_DISAGREE:
+                return row.verdict.disagree
+            review = MutationCall.IGNORED if show == SHOW_IGNORED else MutationCall.KEPT
+            return any(word.review == review for word in row.words)
+
+        listed = [row for row in agreement.rows(experiment, sample_dict) if wanted(row)]
+        kinds = sorted({row.mutation_type for row in listed})
+        listed = [row for row in listed
+                  if (not kind or row.mutation_type == kind)
+                  and (sample is None or row.sample_id == sample.id)
+                  and (not caller or any(word.caller == caller for word in row.words))]
+        mutations = Mutation.objects.in_bulk({row.mutation_id for row in listed})
+        place = {sample_id: index for index, sample_id in enumerate(sample_dict)}
+        listed.sort(key=lambda row: (mutations[row.mutation_id].seq_id or "",
+                                     mutations[row.mutation_id].start_position,
+                                     row.mutation_id, place[row.sample_id]))
+        total, listed = len(listed), listed[:DISAGREEMENT_LIMIT]
+        keys = [choice["key"] for choice in agreement.choices(experiment.id)]
+        described = {}
+        rows = []
+        for row in listed:
+            if row.mutation_id not in described:
+                described[row.mutation_id] = describe_mutation(mutations[row.mutation_id])
+            rows.append({
+                "sample": sample_dict[row.sample_id], "mutation_id": row.mutation_id,
+                "mutation_type": row.mutation_type, "what": described[row.mutation_id],
+                "found": ",".join(sorted({word.caller for word in row.words})),
+                "cells": [_disagreement_cell(row, key) for key in keys]})
+
+        context = _page_context(request, experiment)
+        context.update({
+            "rows": rows, "total": total, "limit": DISAGREEMENT_LIMIT, "show": show,
+            "callers": agreement.described(keys), "caller": caller, "kinds": kinds,
+            "kind": kind, "sample_list": list(sample_dict.values()), "selected_sample": sample,
+            "not_counted": sentence(not_counted(experiment)),
+            "title": "Caller disagreements in %s" % experiment.name,
+            "template_header": "Disagreements",
+        })
+        return render(request, "curate/disagreements.html", context)
+    except _NotForYou as refusal:
+        return refusal.response
+
+
+def _disagreement_cell(row, key):
+    """What one caller says of a row: `{text, state}`."""
+    said = [word for word in row.words if word.caller == key and word.present is True]
+    if said:
+        highest = max(said, key=lambda word: word.frequency or 0)
+        return {"text": frequency_text(highest.frequency)[0] or "\u2713",
+                "state": highest.review or "found"}
+    if key in row.verdict.missed:
+        return {"text": "not found", "state": "missed"}
+    return {"text": "", "state": ""}
+
+
 def mutation_history(request):
     """Every recorded change to this experiment's mutations, newest first."""
     context = get_user_context(request.user)
@@ -770,7 +860,8 @@ def mutation_copy_apply(request):
         frequency = _frequency(request) if request.POST.get("frequency", "").strip() else None
         source_id = request.POST.get(REQUEST_SOURCE_SAMPLE_ID)
         sources = list(counted_calls(history.calls_for(experiment).filter(
-            sample_id=source_id, mutation_id__in=mutation_ids)).select_related("mutation"))
+            sample_id=source_id, mutation_id__in=mutation_ids),
+            everything=True).select_related("mutation"))
         if not sources:
             raise EditorError("Those mutations are not in the source sample.", status=404)
 
@@ -796,10 +887,102 @@ def mutation_copy_apply(request):
                          "edit_set_id": edit_set.pk if edit_set else None})
 
 
+def _calls_to_review(experiment, items):
+    """The calls named by `items`, `[{sample_id, mutation_id, caller}]`; without a caller,
+    every caller's."""
+    wanted = {}
+    for item in items:
+        try:
+            pair = int(item["sample_id"]), int(item["mutation_id"])
+        except (TypeError, ValueError, KeyError):
+            raise EditorError("Malformed request: items must name a sample and a mutation.")
+        wanted.setdefault(pair, set()).add(item.get("caller") or None)
+    calls = primary_calls(history.calls_for(experiment).filter(
+        sample_id__in={sample_id for sample_id, _ in wanted},
+        mutation_id__in={mutation_id for _, mutation_id in wanted}), ignored=True)
+    caller_of = {(sample_id, name): caller for sample_id, name, caller in
+                 CallSet.objects.filter(sample_id__in={sample_id for sample_id, _ in wanted})
+                 .values_list("sample_id", "name", "caller")}
+    found = []
+    for call in calls.order_by("pk"):
+        names = wanted.get((call.sample_id, call.mutation_id), ())
+        if None in names or caller_of.get(
+                (call.sample_id, call.source), callers.MANUAL) in names:
+            found.append(call)
+    return found
+
+
+@require_POST
+def mutation_review_apply(request):
+    """Settle what callers disagree about: ignore one caller's call, keep the mutation as it is,
+    or take either back.
+
+    `items` is a JSON list of `{sample_id, mutation_id, caller}`, and `review` one of
+    `ignored`, `kept` or empty. Keeping is of the mutation rather than of one caller's call, so
+    it is recorded on the call that counts. The answer says what every caller now says of each,
+    in the matrix's own form, so a table can be brought up to date where it stands.
+    """
+    try:
+        experiment = _experiment_for_write(request)
+        review = request.POST.get("review") or None
+        if review not in (None, MutationCall.IGNORED, MutationCall.KEPT):
+            raise EditorError("Malformed request: review must be ignored, kept or empty.")
+        try:
+            items = json.loads(request.POST.get("items") or "[]")
+        except ValueError:
+            items = None
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise EditorError("Malformed request: items was not a list.")
+        if not items:
+            raise EditorError("Select at least one mutation.")
+        if review == MutationCall.IGNORED and not all(item.get("caller") for item in items):
+            raise EditorError("Say whose call to ignore.")
+        calls = _calls_to_review(experiment, items)
+        if not calls:
+            raise EditorError("Those calls are not in this experiment.", status=404)
+        if review == MutationCall.KEPT:
+            calls = list(counted_calls(MutationCall.objects.filter(
+                pk__in=[call.pk for call in calls])).select_related("mutation"))
+        edit_set = history.review_calls(
+            experiment, request.user, calls, review, note=_review_note(calls, review))
+    except EditorError as error:
+        return _error_response(error)
+
+    if edit_set is not None:
+        history.rebuild_after_edit(experiment)
+    logger.info("calls reviewed", extra=user_extra(request))
+    samples = {call.sample_id for call in calls}
+    left_out = not_counted(experiment)
+    said = agreement.said(samples, {call.mutation_id for call in calls},
+                          {sample_id: left_out for sample_id in samples})
+    return JsonResponse({
+        "experiment_id": experiment.id,
+        "changed": edit_set.edits.count() // 2 if edit_set else 0,
+        "edit_set_id": edit_set.pk if edit_set else None,
+        "said": [{"sample_id": sample_id, "mutation_id": mutation_id,
+                  "callers": said.get((sample_id, mutation_id), [])}
+                 for sample_id, mutation_id in sorted(
+                     {(call.sample_id, call.mutation_id) for call in calls})]})
+
+
+def _review_note(calls, review):
+    names = ", ".join(sorted({callers.label(call.source) for call in calls}))
+    samples = len({call.sample_id for call in calls})
+    what = "%d call(s) by %s in %d sample(s)" % (len(calls), names, samples)
+    if review == MutationCall.IGNORED:
+        return "Ignored %s." % what
+    if review == MutationCall.KEPT:
+        return "Kept %d mutation(s) that callers disagree about in %d sample(s)." % (
+            len(calls), samples)
+    return "Took back what was decided about %s." % what
+
+
 def _carried(experiment, targets):
-    """`{(sample id, mutation key)}` for what the target samples hold, whoever called it."""
+    """`{(sample id, mutation key)}` for what the target samples carry, whoever called it. A
+    sample whose every call of a mutation is ignored does not carry it."""
     return {(sample_id, key) for (sample_id, key, _source), entries in
-            history.live_state(experiment, sample_ids=list(targets)).items() if entries}
+            history.live_state(experiment, sample_ids=list(targets)).items()
+            if any(entry["snapshot"].get("review") != MutationCall.IGNORED for entry in entries)}
 
 
 def _plan_copy(experiment, sources, targets, frequency=None):
@@ -815,7 +998,7 @@ def _plan_copy(experiment, sources, targets, frequency=None):
     skipped = set()
     for call in sources:
         identity = history.mutation_identity(call.mutation)
-        snapshot = dict(history.moved_snapshot(call), source=callers.MANUAL)
+        snapshot = dict(history.moved_snapshot(call), source=callers.MANUAL, review=None)
         if frequency is not None:
             snapshot["frequency"] = frequency
         for target_id in targets:

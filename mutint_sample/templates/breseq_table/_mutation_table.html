@@ -13,12 +13,15 @@
    (breseq_report.snp_type_cells), a column of its own after Mutation on both tables so the
    Filter tab's rules, which the two share, name a column each has.
 
+   `several_callers` adds a Callers column: what each caller said, and where a reader who may
+   edit ignores or keeps it. Only the per-sample page passes it.
+
    `data-column` names each column for the per-sample page's Columns menu
    (breseq_columns.js), which hides a column by setting `hidden` on every cell carrying its
    key. `gene_list_columns` adds the gene-list fields after Description, rendered
    hidden because each is hidden until the reader asks for it; only that page passes it, so
    the genome browser and the curate listings keep exactly the columns they had. {% endcomment %}
-<table class="table breseq-table">
+<table class="table breseq-table"{% if several_callers %} data-callers="{{ callers_json }}" data-experiment-id="{{ experiment_id }}" data-review-url="{% url 'mutation_review_apply' %}"{% endif %}>
     <thead>
         <tr>
             <th class="breseq-evidence" data-column="type">Type</th>
@@ -26,6 +29,7 @@
             <th class="breseq-position" data-column="position">Position</th>
             <th class="breseq-mutation" data-column="mutation">Mutation</th>
             {% if is_mixed %}<th class="breseq-freq" data-column="freq">Freq</th>{% endif %}
+            {% if several_callers %}<th class="breseq-callers" data-column="callers">Callers</th>{% endif %}
             <th class="breseq-snp-type" data-column="snp_type">SNP type</th>
             <th class="breseq-annotation" data-column="annotation">Annotation</th>
             <th class="breseq-gene" data-column="gene">Gene</th>
@@ -58,6 +62,7 @@
             <td class="breseq-position" data-column="position">{{ row.position|safe }}</td>
             <td class="breseq-mutation" data-column="mutation">{{ row.mutation|safe }}</td>
             {% if is_mixed %}<td class="breseq-freq" data-column="freq">{{ row.freq }}</td>{% endif %}
+            {% if several_callers %}<td class="breseq-callers" data-column="callers">{% include "breseq_table/_callers_cell.html" with said=row.callers can_review=can_review sample_id=selected_sample_id mutation_id=row.mutation_id %}</td>{% endif %}
             <td class="breseq-snp-type" data-column="snp_type">{{ row.snp_type|safe }}</td>
             <td class="breseq-annotation" data-column="annotation">{{ row.annotation|safe }}</td>
             <td class="breseq-gene" data-column="gene">{{ row.gene|safe }}</td>
@@ -68,8 +73,8 @@
         <tr>
             {% comment %} Eight columns on a clonal sample: Freq is conditional. This was
                hardcoded, so the message ran a column past the table. Plus the gene-list
-               columns where the page has them. {% endcomment %}
-            <td colspan="{% if is_mixed %}{{ gene_list_columns|length|add:9 }}{% else %}{{ gene_list_columns|length|add:8 }}{% endif %}">{{ empty_message }}</td>
+               columns where the page has them, and Callers. {% endcomment %}
+            {% with callers=several_callers|yesno:"1,0,0" %}<td colspan="{% if is_mixed %}{{ gene_list_columns|length|add:9|add:callers }}{% else %}{{ gene_list_columns|length|add:8|add:callers }}{% endif %}">{{ empty_message }}</td>{% endwith %}
         </tr>
     {% endfor %}
     </tbody>

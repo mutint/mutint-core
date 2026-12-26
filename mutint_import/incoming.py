@@ -251,7 +251,8 @@ def check(experiment, inputs, ask=False, answered=False, notify=None):
     from mutint_curate import history
 
     taken, repeated, versions = {}, {}, {}
-    edits = {"samples": set(), "added": 0, "changed": 0, "deleted": 0}
+    edits = {"samples": set(), "added": 0, "changed": 0, "deleted": 0,
+             "reviewed": 0}
     inputs = list(inputs)
     landing = []
     for one in inputs:
@@ -296,7 +297,9 @@ def check(experiment, inputs, ask=False, answered=False, notify=None):
         if mine or added:
             edits["samples"].add(sample.pk)
             edits["added"] += added + sum(1 for e in mine if e.was is None)
-            edits["changed"] += sum(1 for e in mine if e.was and e.now)
+            edits["reviewed"] += sum(1 for e in mine if e.was and e.snapshot.get("review"))
+            edits["changed"] += sum(1 for e in mine if e.was and e.now
+                                    and not e.snapshot.get("review"))
             edits["deleted"] += sum(1 for e in mine if e.now is None)
 
     hand = dict(edits, samples=len(edits["samples"])) if edits["samples"] else None
@@ -320,8 +323,9 @@ def check(experiment, inputs, ask=False, answered=False, notify=None):
 
 
 def describe_edits(hand):
-    return ", ".join("%d %s" % (hand[key], key) for key in ("added", "changed", "deleted")
-                     if hand[key])
+    words = {"reviewed": "ignored or kept"}
+    return ", ".join("%d %s" % (hand[key], words.get(key, key))
+                     for key in ("added", "changed", "deleted", "reviewed") if hand[key])
 
 
 # --- reading a header without the file ----------------------------------------------------------

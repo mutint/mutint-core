@@ -13,7 +13,7 @@ database at all -- where pinning the gene-subset rule used to take six model row
 
 ## The value
 
-Three fields, normalized at construction. `min_freq`/`max_freq` are percentages, matched against
+Four fields, normalized at construction. `min_freq`/`max_freq` are percentages, matched against
 `MutationCall.frequency`, which is a fraction -- the division by 100 happens in `util.py`.
 
 **Normalization collapses two facts into one.** A stored row could be 0-100 with no genes, which
@@ -49,6 +49,7 @@ import logging
 from typing import Optional, Tuple
 
 from mutint_common.util import get_gene_list
+from mutint_sample.callers import slugs
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +69,8 @@ _SESSION_FORMAT = 1
 MIN_PARAM = "min_freq"
 MAX_PARAM = "max_freq"
 GENES_PARAM = "ignore_genes"
-PARAMS = (MIN_PARAM, MAX_PARAM, GENES_PARAM)
+CALLERS_PARAM = "hide_callers"
+PARAMS = (MIN_PARAM, MAX_PARAM, GENES_PARAM, CALLERS_PARAM)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -82,6 +84,10 @@ class ViewFilter:
     min_freq: Optional[int] = None
     max_freq: Optional[int] = None
     genes: Tuple[str, ...] = ()
+    #: Callers whose results this reader leaves out, on top of those the experiment does. Not
+    #: part of what `util.py` excludes: it has to reach `merged_calls` before one caller's row
+    #: is chosen to stand for the others, so whatever builds the calls passes the filter there.
+    hide_callers: Tuple[str, ...] = ()
 
     @property
     def is_empty(self):
@@ -95,7 +101,7 @@ class ViewFilter:
 
     # ---- construction ------------------------------------------------------------------
     @classmethod
-    def parse(cls, min_freq=None, max_freq=None, genes=None):
+    def parse(cls, min_freq=None, max_freq=None, genes=None, hide_callers=None):
         """The only place values are coerced. Raises `ValueError` on anything unusable.
 
         Raising rather than ignoring, because the two callers want to do different things and
@@ -112,14 +118,18 @@ class ViewFilter:
             low = None
         if high == 100:
             high = None
-        return cls(min_freq=low, max_freq=high, genes=_gene_tuple(genes))
+        return cls(min_freq=low, max_freq=high, genes=_gene_tuple(genes),
+                   hide_callers=slugs(hide_callers))
 
     @classmethod
     def from_params(cls, params):
         """Parse from a `QueryDict` or dict -- the form's GET, or the API's."""
         return cls.parse(min_freq=params.get(MIN_PARAM),
                          max_freq=params.get(MAX_PARAM),
-                         genes=params.get(GENES_PARAM))
+                         genes=params.get(GENES_PARAM),
+                         # Repeated in a URL or comma-separated, whichever was written.
+                         hide_callers=",".join(params.getlist(CALLERS_PARAM))
+                         if hasattr(params, "getlist") else params.get(CALLERS_PARAM))
 
     @classmethod
     def from_session_dict(cls, data):
@@ -132,7 +142,7 @@ class ViewFilter:
             return EMPTY
         try:
             return cls.parse(min_freq=data.get("min"), max_freq=data.get("max"),
-                             genes=data.get("genes"))
+                             genes=data.get("genes"), hide_callers=data.get("callers"))
         except (ValueError, TypeError):
             logger.debug("discarding an unreadable stored view filter: %r", data)
             return EMPTY
@@ -140,7 +150,7 @@ class ViewFilter:
     def to_session_dict(self):
         """JSON-native only -- a list, not a tuple or a set. See the module docstring."""
         return {"v": _SESSION_FORMAT, "min": self.min_freq, "max": self.max_freq,
-                "genes": list(self.genes)}
+                "genes": list(self.genes), "callers": list(self.hide_callers)}
 
 
 #: The filter that hides nothing. `is_empty` is defined against it.
@@ -196,7 +206,7 @@ def get_view_filter(request, experiment_id):
 
     Resolution, in order:
 
-    1. any of the three parameters **present** in the query string -- parse them, and remember
+    1. any of the four parameters **present** in the query string -- parse them, and remember
        the result in the session;
     2. otherwise whatever the session holds;
     3. otherwise `EMPTY`.

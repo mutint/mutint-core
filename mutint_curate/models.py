@@ -33,12 +33,15 @@ KIND_RESTORE = "restore"
 #: call -- each one moved from the old identity to the new. Nothing in `state_after`,
 #: `plan_restore` or `restore` needed to learn about it.
 KIND_EDIT = "edit"
+#: A caller's call was ignored or kept (`MutationCall.review`), or that was taken back.
+KIND_REVIEW = "review"
 
 KIND_CHOICES = [
     (KIND_DELETE, "Delete"),
     (KIND_COPY, "Copy"),
     (KIND_ADD, "Add"),
     (KIND_EDIT, "Edit"),
+    (KIND_REVIEW, "Review"),
     (KIND_RESTORE, "Restore"),
 ]
 

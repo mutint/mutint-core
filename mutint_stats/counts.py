@@ -79,7 +79,7 @@ def experiment_counts(experiment, view_filter=None):
     sample_ids = [sample.id for sample in samples]
 
     calls, ignored_genes = filtered_mutation_call_queryset(
-        calls_for_samples(sample_ids, experiment.id).filter(present=True),
+        calls_for_samples(sample_ids, experiment.id, view_filter).filter(present=True),
         view_filter=view_filter)
     pairs = set()
     for sample_id, mutation_id, gene in calls.values_list(

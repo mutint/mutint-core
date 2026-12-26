@@ -4,6 +4,8 @@ from django.template import loader
 from django.utils.safestring import mark_safe
 from django.conf import settings
 from mutint_sample.util import get_evolved_call_queryset, get_ordered_sample_queryset
+from mutint_experiment import caller_policy
+from mutint_sample import agreement
 from mutint_sample.views import common
 from mutint_stats.util import get_sample_info_list
 from mutint_common.util import get_user_context
@@ -71,6 +73,13 @@ def stats(request):
                         # installation's Overview does, and is not a set of rows to read.
                         "taxon_url": taxon_url(experiment.tax_id),
                         "count_bar": bar,
+                        # Where several callers were run: how far they agree. Every sample's,
+                        # whatever the page is narrowed to, as the tiles are.
+                        "agreement": agreement.summary(experiment, list(
+                            get_ordered_sample_queryset(experiment.id)
+                            .values_list("pk", flat=True))),
+                        "callers_not_counted": caller_policy.sentence(
+                            caller_policy.not_counted(experiment)),
                         "tiles": experiment_tiles(experiment, bar["n"]),
                         "sample_info_list": sample_info_list,
                         "panels": panels,

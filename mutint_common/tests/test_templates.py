@@ -97,17 +97,17 @@ class BreseqTableAssetsTravelTogetherTestCase(unittest.TestCase):
 
 
 class MutationMatrixAssetsTestCase(unittest.TestCase):
-    """A page that renders `{% mutation_matrix %}` needs five assets, not one.
+    """A page that renders `{% mutation_matrix %}` needs six assets, not one.
 
     The partial itself emits no <link> or <script>: the page owns its head. So a page that
     uses the tag and forgets the script gets a header and two menus that do nothing, and no
     error anywhere. Same rule, same shape as the breseq pair above.
     """
 
-    ASSETS = ("css/breseq_table.css", "js/breseq_table.js", "js/mutation_matrix.js",
+    ASSETS = ("css/breseq_table.css", "js/breseq_table.js", "js/caller_marks.js", "js/mutation_matrix.js",
               "js/mutation_matrix_svg.js", "js/mutation_matrix_export.js")
 
-    def test_every_template_using_the_tag_links_all_five(self):
+    def test_every_template_using_the_tag_links_all_six(self):
         users, missing = 0, []
         for path in _templates():
             with open(path, errors="ignore") as handle:

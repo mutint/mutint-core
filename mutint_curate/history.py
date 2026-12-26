@@ -36,7 +36,7 @@ from django.db import transaction
 
 from mutint_experiment.permissions import ExperimentLocked
 from mutint_curate.models import (
-    KIND_EDIT, KIND_RESTORE, OP_ADD, OP_REMOVE,
+    KIND_EDIT, KIND_RESTORE, KIND_REVIEW, OP_ADD, OP_REMOVE,
     MutationEdit, MutationEditSet,
 )
 from mutint_import.annotate.annotator import ANNOTATION_KEYS
@@ -57,7 +57,7 @@ logger = logging.getLogger(__name__)
 #: `MutationEdit.snapshot` blobs are simply never read again, and a blob written before
 #: `evidence` existed restores with it null. No migration either way.
 CALL_FIELDS = (
-    "present", "evidence", "frequency", "source", "supplemental_data",
+    "present", "evidence", "frequency", "source", "supplemental_data", "review",
 )
 
 #: Keys of a stored GenomeDiff record that are not about what the mutation is: the line's own
@@ -462,6 +462,35 @@ def apply_mutation_edit(experiment, user, mutation, identity, note=""):
     return edit_set
 
 
+@transaction.atomic
+def review_calls(experiment, user, calls, review, note=""):
+    """Mark `calls` ignored, kept or, with None, undecided. One edit set, or None where they all
+    say so already.
+
+    Logged as a removal and an addition, like any other edit, so the state before it can be
+    rebuilt; the rows themselves are changed where they stand.
+    """
+    if experiment is not None and experiment.is_locked:
+        raise ExperimentLocked(experiment.lock_message())
+    calls = [call for call in calls if call.review != review]
+    if not calls:
+        return None
+    edit_set = MutationEditSet.objects.create(
+        experiment=experiment,
+        created_by=user if getattr(user, "is_authenticated", False) else None,
+        kind=KIND_REVIEW, note=note)
+    edits = []
+    for call in calls:
+        identity, before = mutation_identity(call.mutation), call_snapshot(call)
+        for operation, snapshot in ((OP_REMOVE, before), (OP_ADD, dict(before, review=review))):
+            edits.append(MutationEdit(
+                edit_set=edit_set, operation=operation, sample_id=call.sample_id,
+                mutation=call.mutation, snapshot=snapshot, mutation_identity=identity))
+    MutationCall.objects.filter(pk__in=[call.pk for call in calls]).update(review=review)
+    MutationEdit.objects.bulk_create(edits)
+    return edit_set
+
+
 def rebuild_after_edit(experiment):
     """Recompute what an edit invalidated. Call outside the transaction.
 
@@ -562,7 +591,11 @@ def state_after(experiment, edit_set=None, sample_ids=None):
         if edit.operation == OP_ADD:
             bucket = state.get(key)
             if bucket:
-                bucket.pop()
+                # Of two calls by one caller, the one in the state this edit left it in.
+                bucket.remove(next(
+                    (one for one in reversed(bucket)
+                     if one["snapshot"].get("review") == edit.snapshot.get("review")),
+                    bucket[-1]))
                 if not bucket:
                     del state[key]
             else:
@@ -633,6 +666,19 @@ def plan_restore(experiment, edit_set=None, sample_ids=None):
             removals.extend(call for call, _ in pairs)
             additions.extend(wanted for _, wanted in pairs)
 
+    # Nor does it hold what somebody decided about a call.
+    leaving = {call.pk for call in removals}
+    for key, entries in target.items():
+        staying = [one for one in current.get(key, ()) if one["call"].pk not in leaving]
+        wanted = [one["snapshot"].get("review") for one in entries]
+        for one in list(staying):
+            if one["snapshot"].get("review") in wanted:
+                wanted.remove(one["snapshot"].get("review"))
+                staying.remove(one)
+        for one, review in zip(staying, wanted):
+            removals.append(one["call"])
+            additions.append(dict(one, snapshot=dict(one["snapshot"], review=review)))
+
     additions, skipped = _has_a_place(additions)
     return removals, additions, skipped
 
@@ -681,7 +727,8 @@ def _restore_note(edit_set, sample_ids):
 
 #: What somebody did to one of a call set's mutations, net of every step in between. `was` and
 #: `now` are logged identities: `was` alone is a deletion, `now` alone an addition, both a
-#: change from one to the other. `snapshot` is the call as they left it.
+#: change from one to the other, or the same mutation twice where they ignored or kept the call.
+#: `snapshot` is the call as they left it.
 HandEdit = namedtuple("HandEdit", ["was", "now", "snapshot"])
 
 
@@ -724,7 +771,8 @@ def hand_edits(experiment, call_set):
     for group in by_set.values():
         removed = [edit for edit in group if edit.operation == OP_REMOVE]
         added = [edit for edit in group if edit.operation == OP_ADD]
-        pairs = (list(zip(removed, added)) if group[0].edit_set.kind == KIND_EDIT else [])
+        pairs = (list(zip(removed, added))
+                 if group[0].edit_set.kind in (KIND_EDIT, KIND_REVIEW) else [])
         steps = [(before, after) for before, after in pairs]
         steps += [(edit, None) for edit in removed[len(pairs):]]
         steps += [(None, edit) for edit in added[len(pairs):]]
@@ -755,8 +803,8 @@ def hand_edits(experiment, call_set):
         if now is None:
             if was is not None and key_from_identity(was) not in live:
                 found.append(HandEdit(was, None, snapshot))
-        elif key_from_identity(now) in live and not (
-                was is not None and _same_mutation(was, now)):
+        elif key_from_identity(now) in live and (
+                was is None or not _same_mutation(was, now) or snapshot.get("review")):
             found.append(HandEdit(was, now, snapshot))
     return found
 
@@ -811,7 +859,16 @@ def reapply(experiment, user, call_set, edits):
                 unneeded += 1
             else:
                 additions.append(_entry(call_set.sample_id, edit.now, edit.snapshot))
-        elif was and not _same_mutation(mutation_identity(was[0].mutation), edit.now):
+        elif (was or now) and _same_mutation(
+                mutation_identity((was or now)[0].mutation), edit.now):
+            review = edit.snapshot.get("review")
+            again = [call for call in was or now if call.review != review]
+            changed.extend(
+                (call, _entry(call_set.sample_id, mutation_identity(call.mutation),
+                              dict(call_snapshot(call), review=review), mutation=call.mutation))
+                for call in again)
+            unneeded += not again
+        elif was:
             if key_from_identity(edit.was) == key_from_identity(edit.now) and (
                     was[0].mutation.mutationcall_set.exclude(
                         pk__in=[call.pk for call in was]).exists()):
@@ -820,8 +877,10 @@ def reapply(experiment, user, call_set, edits):
                 continue
             for call in was:
                 changed.append((call, _entry(call_set.sample_id, edit.now,
-                                             moved_snapshot(call), mutation=call.mutation)))
-        elif was or now:
+                                             dict(moved_snapshot(call),
+                                                  review=edit.snapshot.get("review")),
+                                             mutation=call.mutation)))
+        elif now:
             unneeded += 1
         else:
             unmatched.append(edit)

@@ -37,19 +37,21 @@ by everyone; the controls are on this page now, a few lines above.
             {% endif %}
         </div>
     {% endif %}
+    {% if not_counted %}<div data-role="callers-not-counted">{{ not_counted }}</div>{% endif %}
     {% if own_rules %}
         {{ own_rules }}
     {% elif not summary.applied %}
-        {% if ancestor %}
+        {% if ancestor or not_counted %}
             No filtering of your own: every other stored mutation is shown.
         {% else %}
             No filtering: every stored mutation for this experiment is shown.
         {% endif %}
     {% else %}
-        {% spaceless %}Showing only{% if summary.cutoff %} frequencies
+        {% if summary.cutoff or summary.genes %}{% spaceless %}Showing only{% if summary.cutoff %} frequencies
             {{ summary.cutoff.0 }}&ndash;{{ summary.cutoff.1 }}%{% endif %}{% if summary.cutoff and summary.genes %},
             and{% endif %}{% if summary.genes %} mutations outside {{ summary.genes|length }}
-            ignored gene{{ summary.genes|length|pluralize }} ({{ summary.genes|join:", " }}){% endif %}.{% endspaceless %}
+            ignored gene{{ summary.genes|length|pluralize }} ({{ summary.genes|join:", " }}){% endif %}.{% endspaceless %}{% endif %}
+        {% if summary.callers %}Not showing what {{ summary.callers }} reported.{% endif %}
         This is your own view; nobody else's page is affected.
     {% endif %}
 </div>

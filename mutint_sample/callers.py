@@ -11,6 +11,7 @@ file's `#=PROGRAM` or `##source` line.
 
 import re
 from dataclasses import dataclass
+from typing import Optional
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,18 @@ class Caller:
     mark: str              # one or two letters, for a table cell
     rank: int              # lower leads: whose frequency and position a merged row shows
     aliases: tuple = ()    # other words a file calls it by, lowercase
+    #: What it is able to report, as `(mutation types, smallest size, largest size)`; None is
+    #: anything. A caller disagrees by silence only about a mutation it could have reported
+    #: (`mutint_sample.agreement`). Has no say in what counts.
+    reports: Optional[tuple] = None
+
+    def can_report(self, mutation_type, size):
+        if self.reports is None:
+            return True
+        types, smallest, largest = self.reports
+        size = size or 1
+        return (mutation_type in types and size >= smallest
+                and (largest is None or size <= largest))
 
 
 MANUAL = "manual"
@@ -38,8 +51,11 @@ CALLERS = (
     Caller(MANUAL, "By hand", "M", 0),
     Caller(BRESEQ, "breseq", "B", 1),
     Caller(GATK, "GATK", "G", 2,
-           ("haplotypecaller", "mutect2", "unifiedgenotyper", "genomeanalysistk")),
-    Caller(CNVNATOR, "CNVnator", "C", OTHER_RANK),
+           ("haplotypecaller", "mutect2", "unifiedgenotyper", "genomeanalysistk"),
+           # Small variants, found by assembling reads across them.
+           reports=(("SNP", "SUB", "INS", "DEL"), 1, 100)),
+    # Changes in read depth over windows of the genome, never where one begins to the base.
+    Caller(CNVNATOR, "CNVnator", "C", OTHER_RANK, reports=(("AMP", "DEL"), 1000, None)),
     Caller("freebayes", "FreeBayes", "F", OTHER_RANK),
     Caller("bcftools", "BCFtools", "BC", OTHER_RANK, ("bcftools_call", "samtools")),
     Caller("lofreq", "LoFreq", "L", OTHER_RANK),
@@ -138,3 +154,18 @@ def from_headers(metadata, is_vcf=False):
     if named:
         return named, version if found == named else ""
     return found, version
+
+
+def slugs(names):
+    """Callers to leave out, as they are stored and compared: from a list, or from the comma-
+    separated text a URL carries. No blanks, no repeats, sorted."""
+    if isinstance(names, str):
+        names = names.split(",")
+    found = {slug(str(name)) for name in names or ()}
+    return tuple(sorted(found - {""}))
+
+
+def label_list(names):
+    """`GATK and CNVnator`."""
+    labels = [label(name) for name in sorted(names, key=lambda name: (rank(name), name))]
+    return " and ".join([", ".join(labels[:-1]), labels[-1]] if len(labels) > 1 else labels)

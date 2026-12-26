@@ -21,12 +21,15 @@
  *   - the Columns, Samples, Types and References menus are mutintSelectList in toggle mode,
  *     the genome browser's sample menu four times over, and every change is saved back where
  *     it was read from (the store itself is mutint_preferences.js);
+ *   - where several callers were run, a cell carries what each reported (`c`), and
+ *     `readCallers` works out from it what the cell shows, its mark and its tooltip
+ *     (caller_marks.js); clicking a mark opens Ignore and Keep, for a reader who can edit;
  *   - a row the server marked `ancestral` -- observed in the designated ancestor, drawn
  *     because the reader asked -- is tinted red on every draw, the per-sample table's tint;
  *   - on Compare (mutation_matrix/page.html), everything else is decided here as well -- see
  *     "Compare decides in the browser" below;
  *   - the menus sit in a tab strip above the table (on Compare: Treatments, Populations,
- *     Samples, Time Points, Mutations, References, Columns, Frequencies, Filter, Sets,
+ *     Samples, Time Points, Callers, Mutations, References, Columns, Frequencies, Filter, Sets,
  *     Export; Search has the matrix's own seven),
  *     found through `[data-mutation-matrix-controls]` because the page may own the strip;
  *     the DataTables toolbar -- pager, length, count, in one row -- stays under the strip
@@ -180,7 +183,7 @@
         if (typeof cell.s !== "number" || cell.f.indexOf("%") < 0) { return cell.f; }
         return String(Math.round(cell.s * 100));
     }
-    function renderSample(cell, type) {
+    function renderSample(cell, type, canReview) {
         if (!cell) { return ""; }
         // Export as displayed: the CSV has always carried the bare number a cell shows.
         if (type !== "display" && type !== "export") { return cell.f; }
@@ -188,11 +191,21 @@
         if (cell.u) { node.href = cell.u; }
         node.className = "mutation-matrix-cell" + (cell.p ? " polymorphic" : "");
         node.style.setProperty("--f", typeof cell.s === "number" ? String(cell.s) : "1");
-        node.title = cell.f + (cell.u ? " \u2014 view the pileup at this position" : "");
+        node.title = (cell.t || cell.f) + (cell.u ? (cell.t ? "\n" : " \u2014 ") + "view the pileup at this position" : "");
         var text = document.createElement("span");
         text.textContent = compact(cell);
         node.appendChild(text);
-        return node.outerHTML;
+        if (!cell.m || type !== "display") { return node.outerHTML; }
+        var box = document.createElement("div");
+        box.className = "mutation-matrix-marked";
+        box.appendChild(node);
+        var mark = document.createElement(canReview ? "button" : "span");
+        if (canReview) { mark.type = "button"; }
+        mark.className = "mutation-matrix-mark";
+        mark.title = cell.t + (canReview ? "\nClick to ignore a caller or keep this as it is" : "");
+        mark.textContent = cell.m;
+        box.appendChild(mark);
+        return box.outerHTML;
     }
 
     function init(container) {
@@ -220,7 +233,12 @@
         var allRows = rows;
         var filterBox = controls.querySelector('[data-role="view-filter"]');
         var decidesHere = !!filterBox;
-        var viewFilter = { min_freq: null, max_freq: null, genes: [] };
+        var viewFilter = { min_freq: null, max_freq: null, genes: [], hide_callers: [] };
+        // The callers to tell apart, none where one was run, and where Ignore and Keep go.
+        var marks = window.mutintCallerMarks;
+        var callers = JSON.parse(container.getAttribute("data-callers") || "[]");
+        var reviewUrl = container.getAttribute("data-review-url");
+        var disagreementsOnly = false;
         var ancestralShown = true;
         if (filterBox) {
             var stateNode = document.getElementById(filterBox.getAttribute("data-state-id"));
@@ -346,7 +364,8 @@
                 population: th.getAttribute("data-population") || "",
                 treatment: th.getAttribute("data-treatment") || "",
                 time: time ? parseFloat(time) : null,
-                clonal: th.getAttribute("data-clonal") !== "0"
+                clonal: th.getAttribute("data-clonal") !== "0",
+                callers: (th.getAttribute("data-callers") || "").split(",").filter(Boolean)
             });
         });
         /* Which layer hides a sample, by the name of its tab, or "" when none does. The
@@ -367,6 +386,37 @@
             metaByColumn[meta.column] = meta;
             if (isShown(meta)) { shownSampleIndexes[meta.index] = true; }
         });
+
+        /* What each cell shows once the reader's hidden callers are left out: the leading
+           caller's frequency among the rest, the mark, the tooltip. Null where nobody left
+           reported the mutation. Works on `_cells`, so nothing is lost by it. */
+        var runByIndex = {};
+        sampleMeta.forEach(function (meta) { runByIndex[meta.index] = meta.callers; });
+        function hiddenCallers() {
+            var out = {};
+            if (decidesHere) { (viewFilter.hide_callers || []).forEach(function (key) { out[key] = true; }); }
+            return out;
+        }
+        function readCallers(row, hidden) {
+            var found = {};
+            var cells = row._cells.map(function (cell, index) {
+                if (!cell || !cell.c) { return cell; }
+                var word = marks.leading(cell.c, hidden);
+                if (!word) { return null; }
+                var run = runByIndex[index] || [], able = row.able || [];
+                cell.c.forEach(function (one) { if (marks.counts(one, hidden)) { found[one[0]] = true; } });
+                var shown = { f: word[1] || "\u2713", s: word[2] === null ? 1 : word[2], p: !!word[3], c: cell.c,
+                              m: marks.markOf(marks.verdict(run, cell.c, able, hidden), callers),
+                              t: marks.lines(run, cell.c, able, hidden, callers).join("\n") };
+                if (word[2] === null) { shown.n = true; }
+                if (cell.u) { shown.u = cell.u; }
+                return shown;
+            });
+            row.callers = callers.filter(function (one) { return found[one.key]; })
+                .map(function (one) { return one.label; }).join(", ");
+            delete row._match;
+            return cells;
+        }
 
         /* Step 2: the data the table holds -- see the header. Everywhere but Compare it is the
            rows as sent. */
@@ -390,13 +440,16 @@
             return Object.keys(genes).every(function (g) { return ignored[g]; });
         }
         function buildData() {
-            if (!decidesHere) { return allRows; }
-            var out = [];
+            if (!decidesHere) {
+                if (callers.length) { allRows.forEach(function (row) { row.samples = readCallers(row, {}); }); }
+                return allRows;
+            }
+            var out = [], hidden = hiddenCallers();
             allRows.forEach(function (row) {
                 if (row.ancestral && !ancestralShown) { return; }
                 if (geneFiltered(row)) { return; }
                 var any = false;
-                row.samples = row._cells.map(function (cell) {
+                row.samples = (callers.length ? readCallers(row, hidden) : row._cells).map(function (cell) {
                     var kept = cellKept(cell);
                     if (kept) { any = true; }
                     return kept ? cell : null;
@@ -423,7 +476,7 @@
                     defaultContent: "",
                     className: "breseq-sample " + paletteClass,
                     visible: visible,
-                    render: renderSample
+                    render: function (cell, type) { return renderSample(cell, type, !!reviewUrl); }
                 };
             }
             var key = th.getAttribute("data-key");
@@ -538,7 +591,7 @@
             if (!matchTest(matchView(rowData))) { return false; }
             var cells = rowData.samples || [];
             for (var i = 0; i < cells.length; i++) {
-                if (cells[i] && shownSampleIndexes[i]) { return true; }
+                if (cells[i] && shownSampleIndexes[i] && (!disagreementsOnly || cells[i].m)) { return true; }
             }
             return false;
         });
@@ -834,6 +887,30 @@
                 $(table).find(".mutation-matrix-curate.open > .dropdown-toggle").dropdown("toggle");
             });
         }
+        /* A mark opens Ignore and Keep. What the server answers replaces what the cell held, and
+           the table is worked out again from it: the next caller's frequency, or no cell. */
+        if (reviewUrl) {
+            $(table).on("click", "button.mutation-matrix-mark", function (event) {
+                event.preventDefault();
+                var at = dt.cell(this.closest("td")).index(), row = dt.row(at.row).data();
+                var meta = metaByColumn[at.column];
+                marks.menu(this, {
+                    words: row._cells[meta.index].c, callers: callers, url: reviewUrl,
+                    experimentId: experimentId, sampleId: parseInt(meta.id, 10), mutationId: row.id,
+                    onDone: function (words) {
+                        row._cells[meta.index].c = words;
+                        var page = dt.page(), top = scrollBox ? scrollBox.scrollTop : 0;
+                        var left = scrollBox ? scrollBox.scrollLeft : 0;
+                        refresh(true);
+                        if (page < dt.page.info().pages) { dt.page(page).draw(false); }
+                        if (scrollBox) { scrollBox.scrollTop = top; scrollBox.scrollLeft = left; }
+                    }
+                });
+            });
+        }
+        Array.prototype.forEach.call(callers.length ? controls.querySelectorAll('[data-role="caller-key"]') : [], function (el) {
+            el.textContent = marks.key(callers);
+        });
         // Once more when everything has loaded: an image above the box arriving after this
         // ran moves the box's top, and a box sized before that overflows the page.
         window.addEventListener("load", sizeScrollBox);
@@ -1196,6 +1273,7 @@
             };
             var submitFilter = function () {
                 sendState({ filter: { min_freq: minInput.value, max_freq: maxInput.value,
+                                      hide_callers: viewFilter.hide_callers || [],
                                       // Without its box, the session's list goes back as
                                       // it was, for the pages that do offer it.
                                       genes: genesInput ? genesInput.value
@@ -1223,6 +1301,32 @@
                 if (genesInput) { genesInput.value = ""; }
                 submitFilter();
             });
+            /* The Callers tab: whose results this reader leaves out, part of the same filter. */
+            var callerList = controls.querySelector('[data-role="callers"]');
+            if (callerList) {
+                var callerCount = controls.querySelector('[data-role="caller-count"]');
+                Array.prototype.forEach.call(callerList.querySelectorAll("li[data-value]"), function (li) {
+                    li.classList.toggle("active", !hiddenCallers()[li.getAttribute("data-value")]);
+                });
+                var callerPicker = window.mutintSelectList(callerList, {
+                    toggle: true, controls: null,
+                    onChange: function () {
+                        viewFilter.hide_callers = Array.prototype.filter.call(
+                            callerList.querySelectorAll("li[data-value]"),
+                            function (li) { return !callerPicker.isSelected(li); }
+                        ).map(function (li) { return li.getAttribute("data-value"); });
+                        callerCount.textContent = callerPicker.count();
+                        refresh(true);
+                        submitFilter();
+                    }
+                });
+                callerCount.textContent = callerPicker.count();
+                var onlyBox = controls.querySelector('[data-role="disagreements-only"]');
+                onlyBox.addEventListener("change", function () {
+                    disagreementsOnly = onlyBox.checked;
+                    refresh(false);
+                });
+            }
             if (ancestralToggle) {
                 ancestralToggle.addEventListener("click", function () {
                     ancestralShown = !ancestralShown;

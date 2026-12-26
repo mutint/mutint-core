@@ -1,0 +1,145 @@
+{% extends 'base.html' %}
+{% load static %}
+{% comment %} Every mutation two callers disagree about in a sample, to settle many at once; the
+   same page lists what was ignored or kept, to take it back. See views.mutation_disagreements. {% endcomment %}
+{% block title %}{{ title }}{% endblock %}
+{% block scripts_and_style %}
+    <link rel="stylesheet" type="text/css" href="{% static 'css/breseq_table.css' %}?v={{ asset_version }}"/>
+    <script src="{% static 'js/breseq_table.js' %}?v={{ asset_version }}"></script>
+{% endblock %}
+{% block header %}{% include "experiment_header.html" with page=template_header %}{% endblock %}
+{% block content %}
+    {% include "curate/_toolbar.html" with active="disagreements" %}
+    {% csrf_token %}
+    <p style="color: #666; max-width: 60em;">
+        A mutation is listed for a sample when a caller that could have reported it there did
+        not, or when frequencies differ by more than 10%. <b>Ignore</b> a call that is wrong:
+        it then counts nowhere. <b>Keep</b> a mutation that is right as it stands. Both can be
+        undone from the <a href="/curate/history?experiment_id={{ experiment_id }}">history</a>.
+        {{ not_counted }}
+    </p>
+    <form method="get" class="form-inline" id="dg-filter" style="margin-bottom: 12px;">
+        <input type="hidden" name="experiment_id" value="{{ experiment_id }}">
+        <label>Show <select name="show" class="form-control input-sm">
+            <option value="">Disagreements</option>
+            <option value="ignored"{% if show == "ignored" %} selected{% endif %}>Ignored</option>
+            <option value="kept"{% if show == "kept" %} selected{% endif %}>Kept</option></select></label>
+        <label>found by <select name="caller" class="form-control input-sm"><option value="">anyone</option>
+            {% for one in callers %}<option value="{{ one.key }}"{% if one.key == caller %} selected{% endif %}>{{ one.label }}</option>{% endfor %}</select></label>
+        <label>type <select name="type" class="form-control input-sm"><option value="">any</option>
+            {% for one in kinds %}<option{% if one == kind %} selected{% endif %}>{{ one }}</option>{% endfor %}</select></label>
+        <label>in <select name="sample_id" class="form-control input-sm"><option value="">every sample</option>
+            {% for sample in sample_list %}<option value="{{ sample.id }}"{% if sample.id == selected_sample.id %} selected{% endif %}>{{ sample.label }}</option>{% endfor %}</select></label>
+        <noscript><button type="submit" class="btn btn-default btn-sm">Show</button></noscript>
+    </form>
+    <p><b>{{ total }}</b> {% if show == "disagree" %}disagreement{{ total|pluralize }}{% else %}{{ show }}{% endif %}{% if total > limit %}, of which the first {{ limit }} are listed{% endif %}.</p>
+    {% if can_edit and rows %}
+    <div class="btn-row" style="margin-bottom: 10px;">
+        {% if show == "disagree" %}
+            {% for one in callers %}<button type="button" class="btn btn-default dg-act" data-review="ignored"
+                data-caller="{{ one.key }}" disabled>Ignore {{ one.label }}</button> {% endfor %}
+            <button type="button" class="btn btn-default dg-act" data-review="kept" disabled>Keep</button>
+        {% elif show == "ignored" %}
+            <button type="button" class="btn btn-default dg-act" data-review="" disabled>Stop ignoring</button>
+        {% else %}
+            <button type="button" class="btn btn-default dg-act" data-review="" disabled>Stop keeping</button>
+        {% endif %}
+        <span id="dg-count" style="color: #666;">Nothing selected.</span>
+    </div>
+    <div id="dg-error" style="color: #a00; margin-bottom: 0.5em;"></div>
+    {% endif %}
+    {% if rows %}
+    <div style="overflow-x: auto;">
+    <table class="table breseq-table" id="dg-table">
+        <thead><tr>
+            {% if can_edit %}<th><input type="checkbox" id="dg-all" title="Select every row listed"></th>{% endif %}
+            <th>Sample</th>
+            <th class="breseq-evidence">Type</th>
+            <th class="breseq-seq-id">Reference</th>
+            <th class="breseq-position">Position</th>
+            <th class="breseq-mutation">Mutation</th>
+            {% for one in callers %}<th class="breseq-freq">{{ one.label }}</th>{% endfor %}
+            <th class="breseq-annotation">Annotation</th>
+            <th class="breseq-gene">Gene</th>
+        </tr></thead>
+        <tbody>
+        {% for row in rows %}
+        <tr class="{% cycle 'alternate_table_row_0' 'alternate_table_row_1' %}">
+            {% if can_edit %}<td><input type="checkbox" class="dg-row" data-sample="{{ row.sample.id }}"
+                data-mutation="{{ row.mutation_id }}" data-found="{{ row.found }}"></td>{% endif %}
+            <td style="white-space: nowrap;"><a href="/mutations/breseq?experiment_id={{ experiment_id }}&amp;sample_id={{ row.sample.id }}">{{ row.sample.label }}</a></td>
+            <td class="breseq-evidence"><a href="{% url 'browse_mutation' %}?mutation_id={{ row.mutation_id }}&amp;sample_id={{ row.sample.id }}" title="Show the reads here">{{ row.mutation_type }}</a></td>
+            <td class="breseq-seq-id">{{ row.what.seq_id|safe }}</td>
+            <td class="breseq-position">{{ row.what.position|safe }}</td>
+            <td class="breseq-mutation">{{ row.what.mutation|safe }}</td>
+            {% for cell in row.cells %}<td class="breseq-freq disagreement-{{ cell.state }}">{{ cell.text }}</td>{% endfor %}
+            <td class="breseq-annotation">{{ row.what.annotation|safe }}</td>
+            <td class="breseq-gene">{{ row.what.gene|safe }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% else %}
+        <p>{% if show == "disagree" %}No disagreements left to settle here.{% else %}Nothing here.{% endif %}</p>
+    {% endif %}
+<script type="text/javascript">
+(function () {
+    "use strict";
+    var form = document.getElementById("dg-filter");
+    form.addEventListener("change", function () { form.submit(); });
+    var all = document.getElementById("dg-all");
+    if (!all) { return; }
+    var boxes = Array.prototype.slice.call(document.querySelectorAll(".dg-row"));
+    var buttons = Array.prototype.slice.call(document.querySelectorAll(".dg-act"));
+    var error = document.getElementById("dg-error"), last = null;
+
+    // Ignoring is of one caller's call, so only the rows it reported are its to ignore.
+    function chosen(caller) {
+        return boxes.filter(function (box) {
+            return box.checked && (!caller || box.getAttribute("data-found").split(",").indexOf(caller) >= 0);
+        });
+    }
+    function show() {
+        var n = chosen().length;
+        document.getElementById("dg-count").textContent = n ? n + " selected." : "Nothing selected.";
+        all.checked = n > 0 && n === boxes.length;
+        buttons.forEach(function (button) { button.disabled = !chosen(button.getAttribute("data-caller")).length; });
+    }
+    all.addEventListener("change", function () {
+        boxes.forEach(function (box) { box.checked = all.checked; });
+        show();
+    });
+    boxes.forEach(function (box, index) {
+        box.addEventListener("click", function (event) {
+            if (event.shiftKey && last !== null) {
+                for (var i = Math.min(last, index); i <= Math.max(last, index); i++) { boxes[i].checked = box.checked; }
+            }
+            last = index;
+            show();
+        });
+    });
+    buttons.forEach(function (button) {
+        button.addEventListener("click", function () {
+            var caller = button.getAttribute("data-caller");
+            var items = chosen(caller).map(function (box) {
+                var item = { sample_id: +box.getAttribute("data-sample"), mutation_id: +box.getAttribute("data-mutation") };
+                if (caller) { item.caller = caller; }
+                return item;
+            });
+            buttons.forEach(function (one) { one.disabled = true; });
+            window.mutintPost("{% url 'mutation_review_apply' %}", {
+                experiment_id: "{{ experiment_id }}", review: button.getAttribute("data-review"),
+                items: JSON.stringify(items)
+            }).then(function () { window.location.reload(); }).catch(function (failure) {
+                error.textContent = failure.message;
+                show();
+            });
+        });
+    });
+    // A reload keeps ticks in some browsers, and the rows are no longer the same ones.
+    boxes.forEach(function (box) { box.checked = false; });
+    show();
+}());
+</script>
+{% endblock %}

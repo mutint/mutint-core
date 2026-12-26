@@ -33,13 +33,13 @@ DEFAULT_COLUMNS = ["CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO"]
 MISSING = "."
 
 
-def export_vcf_text(sample, sources=None):
+def export_vcf_text(sample, sources=None, ignored=False):
     """A sample's calls as VCF: the file they came from, or one generated from them.
 
     `sources` says whose, as in `export_gd_text`. A file merging several callers' is always
     generated, since no one caller's header describes it.
     """
-    export = call_sets.exported(sample, sources)
+    export = call_sets.exported(sample, sources, ignored)
     stored = {} if export.merged else export.details.record(VCF_RECORD)
     generated = not stored
 
