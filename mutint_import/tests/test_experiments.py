@@ -194,7 +194,7 @@ class DeleteExperimentsTestCase(TestCase):
         """The delete goes through the registry, so the flag clears as well as the numbers.
 
         It called `rebuild_dashboard_data()` directly, which writes the same totals and
-        settles nothing -- `stale_since` stayed set, so the next reader of /dashboard paid
+        settles nothing -- `stale_since` stayed set, so the next reader of /overview paid
         for the identical recomputation over again. Asserting the counts alone cannot see
         that: both spellings write the right numbers, and only one of them clears the mark.
 

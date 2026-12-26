@@ -56,7 +56,7 @@ class LazyRebuildTestCase(EditorTestCase):
     # --- the dashboard --------------------------------------------------------------------
 
     def test_the_dashboard_rebuilds_its_totals(self):
-        response = self.client.get("/dashboard")
+        response = self.client.get("/overview")
 
         self.assertEqual(200, response.status_code)
         self.assertFalse(is_stale("mutation_counts"))
@@ -70,7 +70,7 @@ class LazyRebuildTestCase(EditorTestCase):
         history.rebuild_after_edit(self.experiment)
         self.assertTrue(is_stale("mutation_counts"), "the edit does not pay for this")
 
-        self.client.get("/dashboard")
+        self.client.get("/overview")
 
         self.assertFalse(is_stale("mutation_counts"), "the dashboard does")
 
@@ -97,7 +97,7 @@ class LazyRebuildTestCase(EditorTestCase):
                                                     priority=original["priority"])))
         request_rebuild(reason='test')
 
-        response = self.client.get("/dashboard")
+        response = self.client.get("/overview")
 
         self.assertEqual(200, response.status_code)
         state = DerivedDataState.objects.get(name="mutation_counts", experiment=None)

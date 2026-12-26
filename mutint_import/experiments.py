@@ -65,7 +65,7 @@ def delete_experiments(experiment_ids):
     # Through the registry rather than calling `rebuild_dashboard_data()` directly, which is
     # what stood here. Both produce the right numbers; only this one *clears the flag*. The
     # direct call left `stale_since` set and `rebuilt_at` unwritten, so the next reader of
-    # /dashboard recomputed the same answer over again -- the mechanism bypassed rather than
+    # /overview recomputed the same answer over again -- the mechanism bypassed rather than
     # used.
     #
     # `scope=SITE_SCOPE` rather than naming the two dashboard rebuilders: the installation-wide

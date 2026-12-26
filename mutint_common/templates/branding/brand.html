@@ -18,7 +18,7 @@
    **One anchor, please.** `test_branding` reads from `navbar-brand` to the first `</a>` and
    asserts the deployment's name is inside it; splitting the brand into two links truncates
    that slice. It is also the plainer thing: one name, one destination. {% endcomment %}
-<a class="navbar-brand" href="{{ branding.url|default:"/dashboard" }}">
+<a class="navbar-brand" href="{{ branding.url|default:"/overview" }}">
     {% if branding.brand_logo %}
         <img class="mutint-brand-logo" src="{% static branding.brand_logo %}"
              alt="{{ branding.brand_logo_alt|default:branding.name }}">

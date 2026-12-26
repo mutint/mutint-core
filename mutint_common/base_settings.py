@@ -87,7 +87,7 @@ def get_base_settings(base_dir, mutint_core_dir=None):
         #   brand_logo       a static path, drawn as the *sidebar brand* in place of the
         #                    name and version -- a wordmark usually says both already
         #   brand_logo_alt   its alt text; falls back to `name`
-        #   url              where the brand links; defaults to /dashboard
+        #   url              where the brand links; defaults to /overview
         #   powered_by_ALEdb False drops the "Powered by ALEdb" line under the brand; it is
         #                    shown when the key is absent
         #

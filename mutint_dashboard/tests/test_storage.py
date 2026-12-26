@@ -84,4 +84,4 @@ class DashboardStorageTestCase(TestCase):
         self.assertNotContains(self.client.get("/about"), 'href="/storage/"')
 
     def test_the_overview_has_no_storage(self):
-        self.assertNotContains(self.client.get("/dashboard"), "Stored data")
+        self.assertNotContains(self.client.get("/overview"), "Stored data")

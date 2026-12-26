@@ -29,7 +29,7 @@ class DashboardConfig(AppConfig):
         from mutint_common.nav_registry import MAIN_SECTION, register_nav_item
 
         if getattr(settings, "MUTINT_BRANDING", {}).get("url"):
-            register_nav_item('Overview', url='/dashboard', section=MAIN_SECTION)
+            register_nav_item('Overview', url='/overview', section=MAIN_SECTION)
 
         # Site-scoped and last: both count rows across every experiment, so they are only
         # right once each experiment's own derived data is. Registered separately rather than

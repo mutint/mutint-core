@@ -157,7 +157,7 @@ class MutationCountsTestCase(TestCase):
         self.client.force_login(user)
 
         bars = [self.client.get(url, follow=True).context["count_bar"] for url in (
-            "/dashboard", "/project/%d/" % project.id,
+            "/overview", "/project/%d/" % project.id,
             "/stats/?experiment_id=%d" % self.experiment.id)]
         self.assertEqual(made, bars[0]["n"])
         self.assertEqual(bars[0], bars[1])
@@ -183,12 +183,12 @@ class MutationCountsTestCase(TestCase):
         from django.apps import apps
 
         self._observe(self.sample, self._mutation())
-        self.client.get("/dashboard")
+        self.client.get("/overview")
         InstallationCounts.objects.filter(name=InstallationCounts.UNIQUE_MUTATIONS).update(
             data={"total": 1, "type": {"SNP": 1}, "functional_change": {}})
         import_module("mutint_dashboard.migrations.0002_recount_mutations").recount(apps, None)
 
-        self.assertEqual(1, self.client.get("/dashboard").context["count_bar"]["n"])
+        self.assertEqual(1, self.client.get("/overview").context["count_bar"]["n"])
 
     def test_the_page_with_nothing_in_it(self):
-        self.assertContains(self.client.get("/dashboard"), "No mutations yet")
+        self.assertContains(self.client.get("/overview"), "No mutations yet")

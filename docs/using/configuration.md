@@ -227,6 +227,6 @@ attribution. It is shown unless `MUTINT_BRANDING['powered_by_ALEdb']` is `False`
 every installed component.
 
 The name at the top of the sidebar — whatever `MUTINT_BRANDING['name']` says, or the word
-**Overview** when there is no branding — links to `/dashboard`, the installation's inventory
+**Overview** when there is no branding — links to `/overview`, the installation's inventory
 of projects, experiments, organisms and mutations. There is no separate sidebar entry for it
 unless `MUTINT_BRANDING['url']` sends the name somewhere else, which adds one.

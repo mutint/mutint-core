@@ -3,7 +3,7 @@
 `Mutation.snp_type` is breseq's own functional class, written by `mutint_import.annotate.annotator`
 (a port of `cReferenceSequences::annotate_1_mutation`) and promoted to an indexed column by
 `mutint_import.annotation.PROMOTED_COLUMNS`. This module turns one of its values into one of the
-buckets `/stats` and `/dashboard` count.
+buckets `/stats` and `/overview` count.
 
 **It exists because both pages used to classify from `Mutation.protein_change` instead**, which is
 a *display* string -- `text_mutation_annotation` strips the tags off breseq's

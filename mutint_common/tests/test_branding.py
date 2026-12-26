@@ -75,7 +75,7 @@ class BrandingTestCase(TestCase):
 
         It used to be inside the `{% if branding %}`, and this test used to say
         `assertNotIn("navbar-brand", ...)`. What changed is that the brand is now the only
-        route to `/dashboard` -- the app registers no nav entry, because an inventory of the
+        route to `/overview` -- the app registers no nav entry, because an inventory of the
         whole installation is what clicking the site's own name asks for and two entries
         three rows apart said the same thing twice.
 
@@ -88,7 +88,7 @@ class BrandingTestCase(TestCase):
         content = self.client.get(INTERNAL_PAGE).content.decode()
 
         self.assertIn("navbar-brand", content)
-        self.assertIn("/dashboard", content)
+        self.assertIn("/overview", content)
         self.assertIn("Overview", content)
 
     @override_settings(MUTINT_BRANDING=BRANDED)
@@ -98,7 +98,7 @@ class BrandingTestCase(TestCase):
         brand = content[content.index("navbar-brand"):]
         brand = brand[:brand.index("</a>")]
 
-        self.assertIn("/dashboard", content)
+        self.assertIn("/overview", content)
         self.assertIn("MutInt", brand)
         self.assertNotIn("Overview", brand)
 
@@ -241,7 +241,7 @@ class BrandAreaTestCase(TestCase):
     def test_without_a_url_it_still_goes_to_the_dashboard(self):
         """The default is load-bearing: the dashboard has no other route to it unless a
         deployment has pointed the brand away, which is what puts its nav entry back."""
-        self.assertIn("/dashboard", self._brand())
+        self.assertIn("/overview", self._brand())
 
     @override_settings(MUTINT_BRANDING=dict(BRANDED, brand_logo="img/fav.png"))
     def test_a_brand_logo_replaces_the_name_and_version(self):
@@ -279,7 +279,7 @@ class BrandAreaTestCase(TestCase):
         reachable from nowhere at all."""
         brand = self._brand()
 
-        self.assertIn("/dashboard", brand)
+        self.assertIn("/overview", brand)
         self.assertIn("Overview", brand)
 
 
@@ -349,7 +349,7 @@ class DashboardReachabilityTestCase(TestCase):
         # nothing and quietly reports no entries, which passed standalone -- where there
         # are none to find -- and failed the moment MutInt registered one.
         entries = [item for item in get_nav_items(MAIN_SECTION)
-                   if item["url"] == "/dashboard"]
+                   if item["url"] == "/overview"]
 
         self.assertEqual(pointed_away, bool(entries))
 
@@ -361,7 +361,7 @@ class InstitutionalFooterTestCase(TestCase):
     now one overridable include that mutint-core ships empty.
     """
 
-    PAGES = ("/about", "/dashboard")
+    PAGES = ("/about", "/overview")
 
     def setUp(self):
         self.user = User.objects.create(

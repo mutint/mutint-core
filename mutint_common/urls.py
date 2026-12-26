@@ -1,4 +1,5 @@
 from django.urls import include, re_path
+from django.views.generic import RedirectView
 from django.contrib import admin
 from mutint_common.plugin_registry import get_plugin_urlpatterns
 from mutint_common.preferences import preferences
@@ -23,7 +24,9 @@ def get_core_urlpatterns():
 
     urlpatterns = [
         re_path(r'^', include('mutint_home.urls')),
-        re_path(r'^dashboard', include('mutint_dashboard.urls')),
+        re_path(r'^overview', include('mutint_dashboard.urls')),
+        # The Overview's address until December 2026; links to it are out there.
+        re_path(r'^dashboard/?$', RedirectView.as_view(url='/overview', permanent=True)),
         re_path(r'^storage/$', storage, name='storage'),
         re_path(r'^admin/', admin.site.urls),
     ]

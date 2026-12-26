@@ -634,7 +634,7 @@ line on every page. `./mutint version` and `/about` are where a version belongs,
 and About gives every installed component's rather than the platform's alone.
 `test_branding.test_the_watermark_carries_no_version` pins it.
 
-**`navbar-brand` renders unbranded too, and links to `/dashboard`.** It is the only route to
+**`navbar-brand` renders unbranded too, and links to `/overview`.** It is the only route to
 the Overview -- `mutint_dashboard` registers no nav entry, because an inventory of the whole
 installation is what clicking a site's own name asks for. Unbranded the element carries the
 word **Overview**: the label of a link rather than a name this deployment has acquired. An
@@ -1315,7 +1315,8 @@ indefinitely -- the quiet failure the registry's isolation deliberately trades f
 
 #### The Overview is what the installation holds
 
-`/dashboard` (`mutint_dashboard`; the address and the app keep that name) is headed
+`/overview` (`mutint_dashboard`; the app keeps the old name, because its
+table and its published migrations carry it, and `/dashboard` redirects) is headed
 **Overview**. From the top: tiles, the first two linking to the project and experiment lists;
 one bar of every mutation by category; the ring of organisms; and the map of experiments.
 
@@ -3818,7 +3819,7 @@ to tell which half broke a page.
 `mutint_common/tests/test_offline.py` fails on any `<script src>` or `<link href>` naming an
 external host in a first-party template. It matches **asset loads only** -- a plain
 `<a href="https://ncbi…">` is an ordinary link that costs nothing offline -- and it strips
-Django comments first, because a commented-out include is not a load (`dashboard.html` carries
+Django comments first, because a commented-out include is not a load (`overview.html` carries
 one). Two exemptions, each with its reason in the file: NCBI's sviewer (below), and Google
 Analytics, which renders only inside `{% if GOOGLE_ANALYTICS_TAG %}` -- the setting defaults
 to `''`, and a deployment that never asked for analytics must not report to Google.
@@ -4431,7 +4432,7 @@ All apps use the `mutint_*` namespace. Key apps:
   (`mutint_bibliome.publication.set_dois`); `Experiment.doi`, a space-separated string that
   never agreed with this table, is gone and its DOIs were migrated into rows. (The `/bibliome/`
   page was a hard-coded ALEdb bibliography and is gone.)
-- **`mutint_dashboard/`** — The Overview at `/dashboard`, its stored counts, and Manage > Storage.
+- **`mutint_dashboard/`** — The Overview at `/overview`, its stored counts, and Manage > Storage.
 - **`mutint_accounts/`** — The auth slot's only occupant: Django's built-in login/logout, no enforcement. Swap in any other auth app by changing `INSTALLED_APPS`.
 - **`mutint_jobs/`** — `/jobs/`: background work, who asked for it, and stopping it. One
   model, `Job`, which stores no status of its own. See **Seeing and stopping background

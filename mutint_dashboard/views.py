@@ -21,7 +21,7 @@ from mutint_stats.tiles import tile
 logger = logging.getLogger(__name__)
 
 
-def dashboard(request):
+def overview(request):
     """The installation's Overview: how much there is, and what kinds of mutation.
 
     The totals are the installation's, whoever is reading.
@@ -39,8 +39,8 @@ def dashboard(request):
         "composition": composition(request.user),
         "count_bar": count_bar(unique.get("category") or {}),
     })
-    response = render(request, "dashboard/dashboard.html", context)
-    logger.info("dashboard performance", extra=join_extras(
+    response = render(request, "dashboard/overview.html", context)
+    logger.info("overview performance", extra=join_extras(
         user_extra(request), {"time taken": time.time() - start_time}))
     return response
 

@@ -43,7 +43,7 @@ ASSET_LOAD = re.compile(
     r"""<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["'](https?://[^"']+)["']""",
     re.IGNORECASE | re.DOTALL)
 
-#: Django comments render nothing, so a URL inside one is not a load. `dashboard.html` carries a
+#: Django comments render nothing, so a URL inside one is not a load. `overview.html` carries a
 #: commented-out d3 include that would otherwise fail this test for no reason.
 DJANGO_COMMENT = re.compile(r"\{#.*?#\}|\{%\s*comment\s*%\}.*?\{%\s*endcomment\s*%\}", re.DOTALL)
 

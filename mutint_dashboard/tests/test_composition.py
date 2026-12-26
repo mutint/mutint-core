@@ -36,15 +36,19 @@ class CompositionTestCase(TestCase):
         rebuild_mutation_counts()
         return {entry["name"]: entry for entry in composition(user)}
 
+    def test_the_old_address_redirects(self):
+        for old in ("/dashboard", "/dashboard/"):
+            self.assertRedirects(self.client.get(old), "/overview", status_code=301)
+
     def test_a_private_experiment_never_reaches_somebody_who_cannot_open_it(self):
         self.assertEqual(["shown"], list(self.by_name(AnonymousUser())))
-        page = self.client.get("/dashboard")
+        page = self.client.get("/overview")
         self.assertNotContains(page, "secret-name")
         self.assertNotContains(page, "albertii")
         self.assertEqual(5, page.context["count_bar"]["n"], "the bar is the whole installation")
 
         self.client.force_login(self.owner)
-        self.assertContains(self.client.get("/dashboard"), "secret-name")
+        self.assertContains(self.client.get("/overview"), "secret-name")
 
     def test_the_counts_add_up(self):
         entries = self.by_name(self.owner)
@@ -76,16 +80,16 @@ class CompositionTestCase(TestCase):
         # E. coli under two names and three strains, and the private E. albertii.
         self.assertEqual(2, organism_count())
         self.assertIn(("Organism", 2), [(tile["word"], tile["number"]) for tile in
-                                        self.client.get("/dashboard").context["tiles"]])
+                                        self.client.get("/overview").context["tiles"]])
         self.hidden.soft_delete(self.owner)
         self.assertEqual(1, organism_count())
 
     def test_no_organism_named_is_no_tile(self):
         Experiment.objects.update(organism="", lineage=[])
         self.assertNotIn("Organism", [tile["word"] for tile in
-                                      self.client.get("/dashboard").context["tiles"]])
+                                      self.client.get("/overview").context["tiles"]])
 
     def test_with_nothing_to_draw_there_is_no_section(self):
         for experiment in Experiment.objects.all():
             experiment.soft_delete(self.owner)
-        self.assertNotContains(self.client.get("/dashboard"), 'id="overview-plots"')
+        self.assertNotContains(self.client.get("/overview"), 'id="overview-plots"')

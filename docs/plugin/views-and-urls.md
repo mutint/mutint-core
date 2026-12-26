@@ -18,7 +18,7 @@ needs no edit to `config/urls.py` when a plugin is added.
 so if you mount at a prefix core already matches, your patterns are unreachable and the
 symptom is a 404 rather than an error. Core's occupied prefixes include `mutations/`,
 `mutation-table/`, `curate/`, `ale/`, `import/`, `filter/`, `stats`, `export/`,
-`search/`, `dashboard`, `about`.
+`search/`, `overview`, `about`.
 
 ## The house view style
 

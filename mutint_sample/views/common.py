@@ -33,7 +33,7 @@ MUTATION_TYPE_LIST = ['SNP', 'SUB', 'DEL', 'INS', 'MOB', 'AMP', 'CON', 'INT', 'I
 #: What each type is called on a page. A real mapping between two vocabularies -- breseq's
 #: three-letter codes and English -- so unlike the functional-change tokens it cannot be
 #: derived, and it lives here because beside the list is the one place it cannot drift from
-#: it. It was written out twice in templates (`dashboard.html` and `stats.html`) and the
+#: it. It was written out twice in templates (`overview.html` and `stats.html`) and the
 #: dashboard's copy was a *column name* per row, which is what made adding `unannotated` to
 #: the vocabulary a migration rather than a line.
 MUTATION_TYPE_LABELS = {
