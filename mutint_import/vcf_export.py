@@ -20,7 +20,8 @@ VCF, and the file says what it lost: a MOB, AMP, INV or CON has no VCF spelling,
 from mutint_import import allele, vcf
 from mutint_import import metadata as sample_metadata
 from mutint_import.gd_import import format_time_point
-from mutint_sample.models import MutationCall
+from mutint_sample import call_sets, callers
+from mutint_sample.models import Sample
 
 VCF_RECORD = "vcf"
 
@@ -32,15 +33,17 @@ DEFAULT_COLUMNS = ["CHROM", "POS", "ID", "REF", "ALT", "QUAL", "FILTER", "INFO"]
 MISSING = "."
 
 
-def export_vcf_text(sample):
-    """The sample as VCF: the file it came from, or one generated from its mutations."""
-    stored = sample.record(VCF_RECORD)
+def export_vcf_text(sample, sources=None):
+    """A sample's calls as VCF: the file they came from, or one generated from them.
+
+    `sources` says whose, as in `export_gd_text`. A file merging several callers' is always
+    generated, since no one caller's header describes it.
+    """
+    export = call_sets.exported(sample, sources)
+    stored = {} if export.merged else export.details.record(VCF_RECORD)
     generated = not stored
 
-    calls = (MutationCall.objects
-             .filter(sample=sample)
-             .select_related("mutation")
-             .order_by("mutation__seq_id", "mutation__start_position", "pk"))
+    calls = export.calls.select_related("mutation").order_by("mutation__seq_id", "mutation__start_position", "pk")
 
     rows, regenerated, omitted = [], 0, []
     for call in calls:
@@ -62,10 +65,11 @@ def export_vcf_text(sample):
 
     if generated:
         column = sample.source_name or "sample_%d" % sample.pk
-        header = _generated_header(sample)
+        header = _generated_header(sample, export.details)
     else:
         column = _column_for(sample, stored)
         header = list(stored.get("header") or FALLBACK_HEADER)
+    header = _with_caller(header, export)
     header = _with_placement(header, sample, column)
     if regenerated:
         header.append(
@@ -86,12 +90,28 @@ def export_vcf_text(sample):
     return "\n".join(header + ["#" + "\t".join(columns)] + rows) + "\n"
 
 
+def _with_caller(header, export):
+    """The header saying whose calls these are, where it does not already.
+
+    `##source` names the program that wrote the file, which for one MutInt generates is
+    MutInt, so the caller has a line of its own.
+    """
+    from mutint_import.vcf import VcfDocument
+    from mutint_import.vcf_import import metadata_for
+
+    header = [line for line in header
+              if line[2:].partition("=")[0].lower() not in callers.OWN_KEYS]
+    named = call_sets.header_names(
+        metadata_for(VcfDocument(header, [], [], [], [])), export, is_vcf=True)
+    return header + ["##%s=%s" % (key.lower(), value) for key, value in named]
+
+
 def _row_position(row):
     seq_id, position = row.split("\t", 2)[:2]
     return seq_id, int(position)
 
 
-def _generated_header(sample):
+def _generated_header(sample, details):
     """The header of a VCF MutInt writes itself, for a sample that came from none.
 
     What a reader of the file needs and the reference can supply: the contigs with their
@@ -103,7 +123,7 @@ def _generated_header(sample):
     from mutint_sample.models import ReferenceSequences
 
     header = ["##fileformat=VCFv4.2", "##source=MutInt %s" % __version__]
-    reference_genome = sample.sequencing.get("reference_genome")
+    reference_genome = details.record(Sample.SEQUENCING).get("reference_genome")
     if reference_genome:
         header.append("##reference=%s" % reference_genome)
     experiment = getattr(getattr(sample, "population", None), "experiment", None)

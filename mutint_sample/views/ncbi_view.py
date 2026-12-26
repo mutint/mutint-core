@@ -35,6 +35,7 @@ from mutint_sample import ncbi
 from mutint_sample.breseq_report import build_rows, is_mixed
 from mutint_sample.locus import buffered_extent, mutation_extent
 from mutint_sample.views.common import get_experiment, no_experiment_selected
+from mutint_sample.merged_calls import counted_calls
 from mutint_sample.models import (DatabaseSequenceLink, ReferenceSequences, Mutation,
                                  MutationCall)
 
@@ -340,9 +341,9 @@ def _any_call(mutation):
     calls -- so any of them will render the same mutation columns. Deliberately not
     the sample from `sample_id`: the row must read identically however the page was reached.
     """
-    return (MutationCall.objects
-            .select_related("mutation", "sample")
-            .filter(mutation=mutation).order_by("pk").first())
+    calls = MutationCall.objects.filter(mutation=mutation)
+    return (counted_calls(calls).select_related("mutation", "sample").order_by("pk").first()
+            or calls.select_related("mutation", "sample").order_by("pk").first())
 
 
 def _sviewer_params(mutation, contig, record):

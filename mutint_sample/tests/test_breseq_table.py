@@ -336,13 +336,13 @@ class ControlTabsTestCase(BreseqTablePageTestCase):
         start = content.index('id="breseq_table-pane-%s"' % key)
         return content[start:content.index(next_marker, start)]
 
-    def test_five_tabs_in_order(self):
-        """Sample, Mutations, References, Columns, Filter -- the same names Compare gives
+    def test_six_tabs_in_order(self):
+        """Sample, Mutations, References, Columns, Filter, Export -- the same names Compare gives
         the same controls."""
         content = self.content()
         self.assertIn('data-control-tabs="breseq_table"', content)
         self.assertIn('data-prefs-id="breseq-references-prefs"', content)
-        self.assertEqual(["samples", "filter", "references", "columns", "match"],
+        self.assertEqual(["samples", "filter", "references", "columns", "match", "export"],
                          re.findall(r'data-toggle="tab" data-tab="(\w+)"', content))
         self.assertIn('href="#breseq_table-pane-references">References</a>', content)
         self.assertIn('href="#breseq_table-pane-columns">Columns</a>', content)

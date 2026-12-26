@@ -328,6 +328,9 @@ class UncalledRegion(models.Model):
     start = models.IntegerField()
     end = models.IntegerField()
     sample = models.ForeignKey(Sample, on_delete=models.CASCADE)
+    #: The call set it came from. A sample may hold two breseq runs, and only the primary one's
+    #: regions are read: `merged_calls.uncalled_regions`.
+    source = models.CharField(max_length=50, **blank_field)
 
     class Meta:
         verbose_name_plural = "uncalled regions"
@@ -559,8 +562,64 @@ class Mutation(SupplementalDataMixin):
         return mark_safe(", ".join(get_ecocyc_gene_list(names, self.is_ecocyc_gene())))
 
 
+class CallSet(SupplementalDataMixin):
+    """One run of one caller on one sample.
+
+    It says **which callers were run**, so "GATK did not call this" differs from "GATK was not
+    run here", and it is the unit an import replaces: importing GATK's results rewrites GATK's
+    calls and nobody else's.
+
+    `MutationCall.source` holds a set's `name`, not a foreign key, because the edit log copies
+    that column into its snapshots. The name is the caller's (`breseq`) unless somebody keeps
+    two runs of one caller on one sample, when the second is named for itself
+    (`breseq-0.40.0`). **Only the primary set of each caller counts**; the other is there to be
+    compared. `mutint_sample.merged_calls` is where that is applied.
+
+    A hand-added call has no set: a person was not run.
+    """
+
+    #: The `supplemental_data` group holding what this run says about the sample: the file's
+    #: header, what it was made from, clone or population. The sample shows its leading set's;
+    #: see `mutint_sample.call_sets.apply_lead`.
+    SAMPLE = "sample"
+
+    sample = models.ForeignKey(Sample, on_delete=models.CASCADE, related_name="call_sets")
+    name = models.CharField(max_length=50)
+    caller = models.CharField(max_length=50)
+    version = models.CharField(max_length=50, blank=True, default="")
+    is_primary = models.BooleanField(default=True)
+    #: The file or folder it was read from, as it was called.
+    file_name = models.CharField(max_length=300, blank=True, default="")
+    #: Null for calls stored before sets were recorded.
+    imported_at = models.DateTimeField(**blank_field)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["sample", "name"], name="call_set_name"),
+            models.UniqueConstraint(fields=["sample", "caller"],
+                                    condition=models.Q(is_primary=True),
+                                    name="call_set_primary"),
+        ]
+
+    def __str__(self):
+        return "%s on sample %s" % (self.name, self.sample_id)
+
+    @property
+    def label(self):
+        """The caller's name, and the set's own where it has one."""
+        from mutint_sample import callers
+        label = callers.label(self.caller)
+        # A VCF imported before its caller was recognized keeps the name "vcf".
+        return label if self.name in (self.caller, callers.VCF) else (
+            "%s (%s)" % (label, self.name))
+
+
 class MutationCall(SupplementalDataMixin):
     """One caller's assertion about one mutation in one sample.
+
+    **There may be several for one mutation in one sample**, one per caller that found it, and
+    now and then two from one caller. Anything that counts reads
+    `mutint_sample.merged_calls.counted_calls`, which `mutint_sample.util`'s helpers return.
 
     Written by `gd_import` for every record in a sample's `.gd`, and by
     `mutint_curate` for a mutation somebody adds or copies by hand. It is the row the
@@ -624,11 +683,14 @@ class MutationCall(SupplementalDataMixin):
     # `"%2f"` in the interop payload -- and no template renders the value raw. Nothing
     # aggregates or orders on it either; the only query use is `mutint_filter`'s two bounds.
     frequency = models.FloatField(null=True)
-    # Which caller produced this call. Imports record "breseq"; other
-    # callers can be added alongside. Left null on rows imported before this
-    # existed, which came from a gdtools COMPARE merge of breseq and
-    # GATK/CNVnator, so "breseq" would misrepresent them.
+    # Which call set this came from: `CallSet.name`, which is the caller's own name unless
+    # the sample holds two runs of it. "manual" is a person and has no set. Null on rows
+    # that came from a gdtools COMPARE merge of breseq and GATK/CNVnator, where naming either
+    # would misrepresent them.
     source = models.CharField(max_length=50, db_index=True, blank=True, null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["sample", "source"], name="call_sample_source")]
 
     @property
     def genome_diff(self):

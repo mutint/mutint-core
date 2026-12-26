@@ -365,5 +365,23 @@ the same parse, rather than re-opening a file core may not have kept. A dropped 
 breseq folder and a run the breseq plugin made all reach it; the VCF path hands over a
 document with no evidence.
 
+`document.call_set` says whose results these are. A sample holds one call set per caller, so
+keep what you read by `(sample, document.call_set.name)` and replace only that on the next
+import; a second caller's file must not clear what breseq's left. `document.call_set.caller`
+is `breseq`, `gatk` and so on, or `manual` for a file of hand-added mutations.
+
 Failures are isolated per hook: the sample's calls are already committed, and your rows
 missing is recoverable by re-importing where a failed import over committed mutations is not.
+
+## When a sample's call sets change
+
+```python
+from mutint_common.plugin_registry import register_call_sets_changed_hook
+
+register_call_sets_changed_hook(forget_deleted_call_sets)
+```
+
+Called as `fn(experiment_id, sample_ids)` after a caller's results are deleted from those
+samples, or another of a caller's sets starts to count. Remove what you kept for a set that is
+no longer there. If all you have is *derived* from the calls, you do not need this: the same
+change asks for every rebuild.

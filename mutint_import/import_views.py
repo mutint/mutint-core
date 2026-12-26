@@ -27,6 +27,7 @@ from mutint_common.annotator_registry import (
     run_annotators,
 )
 from mutint_common.import_registry import get_import_types, get_import_types_for
+from mutint_sample import callers
 from mutint_import.annotation_status import status_for
 from mutint_common.import_tab_registry import get_import_tabs
 from mutint_import.templatetags.import_tabs import remembered_tab
@@ -173,6 +174,7 @@ def import_view(request):
         # the drop belongs to. That answer has to be able to name a type this experiment
         # cannot use yet -- "these look like GenomeDiff mutations, which needs a reference
         # first" is the whole point -- and the scoped list by construction cannot.
+        "known_callers": callers.named(),
         "all_import_types": get_import_types(),
         "has_reference": has_reference,
     })

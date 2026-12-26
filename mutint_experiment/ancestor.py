@@ -84,18 +84,21 @@ def ancestral_mutation_ids(experiment_id):
     per-sample breseq page genuinely wants the set, because it tests membership per rendered
     row in Python.
     """
+    from mutint_sample.merged_calls import primary_calls
     from mutint_sample.models import MutationCall
 
     ancestor_id = get_ancestor(experiment_id)
     if ancestor_id is None:
         return frozenset()
-    return frozenset(MutationCall.objects
-                     .filter(sample_id=ancestor_id)
+    return frozenset(primary_calls(MutationCall.objects.filter(sample_id=ancestor_id))
                      .values_list("mutation_id", flat=True))
 
 
 def exclude_ancestry(mutation_call_queryset, experiment_id):
     """Subtract the designated ancestor from a queryset of calls.
+
+    What any caller found in the ancestor is subtracted, each by its primary call set: a
+    mutation one caller missed there is no less ancestral.
 
     Two exclusions, and both are needed. Dropping the ancestor from a sample listing removes
     its *column* from a table but leaves its mutations in every other sample; excluding the
@@ -106,14 +109,14 @@ def exclude_ancestry(mutation_call_queryset, experiment_id):
     an empty `Q` handed to `.exclude()` excludes everything, and once emptied a whole
     experiment.
     """
+    from mutint_sample.merged_calls import primary_calls
     from mutint_sample.models import MutationCall
 
     ancestor_id = get_ancestor(experiment_id)
     if ancestor_id is None:
         return mutation_call_queryset
 
-    ancestral = (MutationCall.objects
-                 .filter(sample_id=ancestor_id)
+    ancestral = (primary_calls(MutationCall.objects.filter(sample_id=ancestor_id))
                  .values("mutation_id"))
     return (mutation_call_queryset
             .exclude(sample_id=ancestor_id)
@@ -132,13 +135,14 @@ def exclude_all_ancestry(mutation_call_queryset):
     mutation id observed in one experiment's ancestor cannot appear in another's samples. The
     global set is therefore unambiguous rather than merely convenient.
     """
+    from mutint_sample.merged_calls import primary_calls
     from mutint_sample.models import MutationCall
 
     ancestors = Experiment.objects.filter(ancestor__isnull=False).values("ancestor")
     if not ancestors.exists():
         return mutation_call_queryset
 
-    ancestral = (MutationCall.objects.filter(sample__in=ancestors)
+    ancestral = (primary_calls(MutationCall.objects.filter(sample__in=ancestors))
                  .values("mutation_id"))
     return (mutation_call_queryset
             .exclude(sample__in=ancestors)

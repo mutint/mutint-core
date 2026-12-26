@@ -40,7 +40,7 @@ class CopyTestCase(EditorTestCase):
                                               mutation=self.mut_2)
         self.assertEqual(source.frequency, copied.frequency)
         self.assertEqual(source.evidence, copied.evidence)
-        self.assertEqual(source.source, copied.source)
+        self.assertEqual("manual", copied.source, "a person put it there")
 
     def test_a_posted_frequency_sets_every_copys(self):
         """Compare's "Copy to ancestor" posts 1: a mutation in the ancestor is fixed, whatever

@@ -1,0 +1,19 @@
+{% comment %} Whose calls a delete removes. A row or a cell stands for every caller that found the
+   mutation, so that is what is deleted unless somebody narrows it. Only where there are several
+   callers to choose between; the script reads the select if it is there. {% endcomment %}
+{% if delete_sources %}
+<label class="view-filter-field" style="margin-left: 0.5em;">Called by:
+    <select class="form-control" id="me-sources" style="display: inline-block; width: auto;">
+        <option value="">Every caller</option>
+        {% for source in delete_sources %}
+        <option value="{{ source.name }}">{{ source.label }} only</option>
+        {% endfor %}
+    </select>
+</label>
+{% endif %}
+<script type="text/javascript">
+    window.mutintDeleteSources = function () {
+        var menu = document.getElementById("me-sources");
+        return JSON.stringify(menu && menu.value ? [menu.value] : []);
+    };
+</script>

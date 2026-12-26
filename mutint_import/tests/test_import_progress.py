@@ -564,6 +564,12 @@ class ProgressEndpointTestCase(TestCase):
         self.assertNotEqual(first, second, "this must be a new upload session")
         summary = self.client.post(
             "/import/uploads/%s/finalize" % second, {}).json()
+        self.assertEqual(["breseq"], [asked["caller"] for asked in
+                                      summary["needs_confirmation"]["callers"]])
+        self.assertEqual(calls, MutationCall.objects.count(), "asked before writing")
+        summary = self.client.post(
+            "/import/uploads/%s/finalize" % second, {"call_sets": {}},
+            content_type="application/json").json()
 
         row = summary["files"][0]
         self.assertEqual(row["file"], "s1")

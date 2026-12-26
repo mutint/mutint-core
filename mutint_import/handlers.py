@@ -174,6 +174,22 @@ def list_breseq_units(_staged_root, claimed):
     return names
 
 
+def peek_breseq_folders(staged_root, _claimed, _experiment):
+    from mutint_import import incoming
+    from mutint_import.breseq_folder import find_gd_file, find_sample_dirs
+
+    found, names = [], set()
+    for sample_dir in find_sample_dirs(staged_root):
+        name = os.path.basename(sample_dir.rstrip(os.sep))
+        if name in names:
+            continue        # the importer refuses the second folder of a name itself
+        names.add(name)
+        with open(find_gd_file(sample_dir), "rb") as handle:
+            found.append(incoming.Incoming(os.path.relpath(sample_dir, staged_root), name,
+                                           incoming.gd_metadata(handle)))
+    return found
+
+
 def handle_breseq_folders(experiment, staged_root, paths, user):
     from mutint_import.breseq_folder import import_samples_into
 
@@ -246,6 +262,56 @@ def _is_sample_file(root, relative):
     parts = inside.split("/")
     return (SAMPLES_DIR in parts[:-1]
             and inside.lower().endswith((".gd", ".vcf", ".vcf.gz")))
+
+
+def peek_archives(staged_root, claimed, _experiment):
+    """Each sample file of each archive, placed where the manifest puts it.
+
+    An archive is asked about only for hand edits it would replace: whose results its files
+    are is the manifest's to say. One that cannot be read says nothing here, and the import
+    reports why.
+    """
+    import json
+    import zipfile
+    from dataclasses import replace
+
+    from mutint_import import archive, incoming, vcf
+    from mutint_import import metadata as sample_metadata
+
+    found = []
+    for root, files in _archive_contents(staged_root, claimed):
+        zipped = (zipfile.ZipFile(os.path.join(staged_root, root))
+                  if root.lower().endswith(".zip") else None)
+
+        def opened(relative):
+            if zipped is not None:
+                return zipped.open(relative[len(root) + 1:].replace(os.sep, "/"))
+            return open(os.path.join(staged_root, relative), "rb")
+
+        try:
+            with opened(next(f for f in files if os.path.basename(f) == archive.MANIFEST)) as h:
+                manifest = archive.check_manifest(json.load(h))
+            with sample_metadata.applying(archive.placement_for(manifest)):
+                for relative in files:
+                    if not _is_sample_file(root, relative):
+                        continue
+                    filename = os.path.basename(relative)
+                    with opened(relative) as handle:
+                        inputs = (
+                            [incoming.Incoming(relative, filename[:-len(".gd")],
+                                               incoming.gd_metadata(handle))]
+                            if filename.lower().endswith(".gd")
+                            else incoming.vcf_inputs(handle, relative))
+                    for one in inputs:
+                        row = incoming.placement(one.metadata, one.name, one.aliases)[0]
+                        found.append(replace(one, row=row, replaces=True))
+        except (archive.ArchiveError, sample_metadata.MetadataError, OSError, KeyError,
+                ValueError, StopIteration, vcf.VcfError, zipfile.BadZipFile):
+            logger.info("could not look inside %s before importing it", root, exc_info=True)
+        finally:
+            if zipped is not None:
+                zipped.close()
+    return found
 
 
 def handle_archives(experiment, staged_root, paths, user, options=None):
@@ -378,9 +444,11 @@ def handle_archives(experiment, staged_root, paths, user, options=None):
             results.append(entry)
             import_progress.report(entry)
 
-            context = prepare_experiment_by_id(experiment.id)
+            context = prepare_experiment_by_id(experiment.id, user=user)
             imported = {}
-            by_basename = {os.path.basename(e["file"]): e for e in manifest["samples"]}
+            by_basename = {os.path.basename(calls["file"]): entry
+                           for entry in manifest["samples"]
+                           for calls in archive.calls_of(entry)}
             try:
                 placement = archive.placement_for(manifest)
             except sample_metadata.MetadataError as error:
@@ -420,6 +488,7 @@ def handle_archives(experiment, staged_root, paths, user, options=None):
                                 return count, replaced, warnings
                             with open(path, "rb") as handle:
                                 document = _parse_document(handle)
+                            document.file_name = filename
                             sample, count, replaced = import_document_as_sample(
                                 document, stem, context)
                             record_document_inputs(sample, document, filename)
@@ -640,9 +709,20 @@ def detect_genomediff(staged_root, paths):
             and matches_patterns(p, GENOMEDIFF_PATTERNS)]
 
 
+def peek_genomediff(staged_root, claimed, _experiment):
+    from mutint_import import incoming
+
+    found = []
+    for relative in claimed:
+        filename = os.path.basename(relative)
+        name = filename[:-3] if filename.lower().endswith(".gd") else filename
+        with open(os.path.join(staged_root, relative), "rb") as handle:
+            found.append(incoming.Incoming(relative, name, incoming.gd_metadata(handle)))
+    return found
+
+
 def handle_genomediff(experiment, staged_root, paths, user):
     from mutint_import.gd_import import (
-        _database_gd_mutations,
         _parse_document,
         import_document_as_sample,
         import_warnings,
@@ -652,7 +732,7 @@ def handle_genomediff(experiment, staged_root, paths, user):
     from mutint_import.gd_import import prepare_experiment_by_id
     from mutint_import.reference_store import has_reference
 
-    context = prepare_experiment_by_id(experiment.id)
+    context = prepare_experiment_by_id(experiment.id, user=user)
 
     if not has_reference(experiment):
         # A .gd carries no reference, so it cannot establish the one every sample shares.
@@ -677,6 +757,7 @@ def handle_genomediff(experiment, staged_root, paths, user):
             with transaction.atomic():
                 with open(os.path.join(staged_root, relative), "rb") as handle:
                     document = _parse_document(handle)
+                document.file_name = os.path.basename(relative)
                 sample, count, replaced = import_document_as_sample(
                     document, sample_name, context)
                 # What it was made from and what its header said, refreshed on every
@@ -761,13 +842,26 @@ def list_vcf_units(staged_root, claimed):
     return names
 
 
+def peek_vcf(staged_root, claimed, _experiment):
+    from mutint_import import incoming, vcf
+
+    found = []
+    for relative in claimed:
+        try:
+            with open(os.path.join(staged_root, relative), "rb") as handle:
+                found.extend(incoming.vcf_inputs(handle, relative))
+        except (vcf.VcfError, OSError, EOFError):
+            continue        # the handler reports it, on the file's own line
+    return found
+
+
 def handle_vcf(experiment, staged_root, paths, user):
     """Import variant calls, one MutInt sample per VCF sample column."""
     from mutint_import import vcf, vcf_import
     from mutint_import.gd_import import prepare_experiment_by_id, run_post_processing
     from mutint_import.reference_store import has_reference
 
-    context = prepare_experiment_by_id(experiment.id)
+    context = prepare_experiment_by_id(experiment.id, user=user)
 
     if not has_reference(experiment):
         # A VCF carries no reference, and the reference is also what the REF check and MOB
@@ -835,6 +929,7 @@ def register_core_import_handlers():
         detect=detect_archives,
         handle=handle_archives,
         list_units=list_archive_units,
+        peek=peek_archives,
         accepts_options=True,
         # It establishes or updates the reference, so the annotator panels apply.
         annotators=True,
@@ -898,6 +993,7 @@ def register_core_import_handlers():
         detect=detect_breseq_folders,
         handle=handle_breseq_folders,
         list_units=list_breseq_units,
+        peek=peek_breseq_folders,
         menu_order=MENU_BRESEQ,
         description="Upload one or more output folders containing *.gd, *.vcf, *.bam, *.gbk, "
                     "*.gff, and/or *.fasta files.<br>"
@@ -913,6 +1009,8 @@ def register_core_import_handlers():
         # Reports a bare filename, not the path it was dropped under, so the announcement
         # has to say the same thing -- see `list_units` on `register_import_handler`.
         list_units=lambda _root, claimed: [os.path.basename(p) for p in claimed],
+        peek=peek_genomediff,
+        names_callers=True,
         # First in the menu. It runs last -- a .gd is hash-checked against a reference that
         # has to exist by then -- but it is the commonest thing anybody opens this page to
         # do, and it sat at the bottom for no reason other than that ordering.
@@ -934,6 +1032,8 @@ def register_core_import_handlers():
         detect=detect_vcf,
         handle=handle_vcf,
         list_units=list_vcf_units,
+        peek=peek_vcf,
+        names_callers=True,
         menu_order=MENU_VCF,
         requires_reference=True,
         description='<a href="https://samtools.github.io/hts-specs/" target="_blank" '

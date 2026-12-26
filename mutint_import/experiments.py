@@ -124,7 +124,7 @@ def _print_metadata_report(report):
         print("    warning: %s" % warning)
 
 
-def import_paths(paths, experiment, user):
+def import_paths(paths, experiment, user, options=None):
     """Import each path into `experiment`, exactly the way a web drop is imported.
 
     Named for what it does rather than for how the bytes arrived: nothing is uploaded from a
@@ -145,13 +145,17 @@ def import_paths(paths, experiment, user):
     only walk a directory that had one -- so identity came out of a file format nothing else
     in the suite read. It is options now, which is what the web has always done: the Add
     page is scoped to an experiment by primary key before a byte is uploaded.
+
+    `options` are `run_import`'s: whose results these are and what becomes of hand edits. A
+    shell is not asked, so what a page would ask about is printed before the import runs.
     """
     from mutint_common.import_registry import run_import
 
     summaries = []
     for path in paths:
         print("Importing", path, "into", experiment.name)
-        summary = run_import(experiment, path, user)
+        summary = run_import(experiment, path, user, options=dict(
+            options or {}, notify=lambda sentence: print("  warning: " + sentence)))
         for result in summary["files"]:
             if result["error"]:
                 print("  %s: %s" % (result["file"], result["error"]))

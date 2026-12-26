@@ -5,7 +5,7 @@ from django.utils.html import strip_tags
 from mutint_common.plugin_registry import get_export_handler
 from mutint_filter.util import filter_mutation_calls
 from mutint_sample.breseq_report import GENE_LIST_FIELDS, gene_list_text
-from mutint_sample.util import get_mutation_call_queryset, samples_in_calls
+from mutint_sample.util import get_counted_call_queryset, samples_in_calls
 
 
 def safe_filename(name):
@@ -45,7 +45,7 @@ def get_csv_str(exp_id, mut_type_str, view_filter=None):
     would silently change every export anyone has ever taken, so it is recorded rather than fixed.
 
     **The `mut` export does not subtract the designated ancestor**, which is why this reaches
-    for `get_mutation_call_queryset` rather than the `get_evolved_*` sibling every
+    for `get_counted_call_queryset` rather than the `get_evolved_*` sibling every
     analysis uses. A download called "all mutations" that quietly dropped a sample and a set
     of rows would be a worse answer than a faithful one; a reader who wants the subtracted set
     takes it from the page that shows it. The columns follow for free -- they are built from
@@ -64,7 +64,7 @@ def get_csv_str(exp_id, mut_type_str, view_filter=None):
     sample carries the mutation, as before.
     """
     if mut_type_str == MUT_TYPE_STR:
-        call_qryset = get_mutation_call_queryset(exp_id)
+        call_qryset = get_counted_call_queryset(exp_id)
     else:
         handler = get_export_handler(mut_type_str)
         if handler is None:

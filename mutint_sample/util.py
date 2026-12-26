@@ -9,26 +9,37 @@ HTML_ECOCYC = """<a href = "https://ecocyc.org/ECOLI/substring-search?type=GENE&
 
 
 def get_mutation_call_queryset(experiment_id):
-    """Every call this experiment holds -- what is *stored*, ancestor included.
+    """Every call this experiment holds -- what is *stored*, ancestor and every caller included.
 
     **Usually not what you want.** An experiment may designate an ancestor, whose mutations
-    are the starting line rather than evolution; anything analyzing or summarizing the data
-    wants `get_evolved_call_queryset` below. This raw form is for the places that mean "what
-    is stored": the CSV export, the mutation editor, and the two mutation tables when the
-    reader has asked to see the ancestral rows, tinted, rather than have them hidden.
+    are the starting line rather than evolution, and a mutation has a call from each caller
+    that found it; anything analyzing or summarizing the data wants `get_evolved_call_queryset`
+    below, and anything listing it wants `get_counted_call_queryset`. This raw form is for the
+    places that mean "what is stored", such as the mutation editor.
     """
     return mutint_sample.models.MutationCall.objects.filter(**{paths.to_experiment_id(paths.FROM_CALL): experiment_id})
 
 
+def get_counted_call_queryset(experiment_id):
+    """This experiment's calls, one per mutation in each sample, ancestor included.
+
+    What a listing of everything reads. `mutint_sample.merged_calls` says which caller's call
+    stands for the others.
+    """
+    from mutint_sample.merged_calls import counted_calls
+    return counted_calls(get_mutation_call_queryset(experiment_id))
+
+
 def get_evolved_call_queryset(experiment_id):
-    """This experiment's calls with its designated ancestor subtracted.
+    """This experiment's calls, one per mutation in each sample, with its designated ancestor
+    subtracted.
 
     The default choice for anything that analyzes or counts. See
     `mutint_experiment/ancestor.py` for what subtraction means and why it is not the reader's
-    filter. With no ancestor designated this is `get_mutation_call_queryset` exactly.
+    filter. With no ancestor designated this is `get_counted_call_queryset` exactly.
     """
     from mutint_experiment.ancestor import exclude_ancestry
-    return exclude_ancestry(get_mutation_call_queryset(experiment_id), experiment_id)
+    return exclude_ancestry(get_counted_call_queryset(experiment_id), experiment_id)
 
 
 def get_all_calls_filtered(experiment_id, *, filter_type=None, view_filter=None,
@@ -41,18 +52,19 @@ def get_all_calls_filtered(experiment_id, *, filter_type=None, view_filter=None,
     filter is yours to clear.
 
     `include_ancestral=True` is for **display only** -- the rows a table draws when the reader
-    has asked to see the designated ancestor's mutations (`ancestral_shown`). It is the raw
-    queryset, so the ancestor sample's own calls come along too; `build_matrix` drops those
+    has asked to see the designated ancestor's mutations (`ancestral_shown`). Nothing is
+    subtracted, so the ancestor sample's own calls come along too; `build_matrix` drops those
     for want of a column. Never hand it to anything that derives: the sets, the counts and
     the trees subtract, whatever the reader is looking at.
     """
-    queryset = (get_mutation_call_queryset(experiment_id) if include_ancestral
+    queryset = (get_counted_call_queryset(experiment_id) if include_ancestral
                 else get_evolved_call_queryset(experiment_id))
     return filter_mutation_calls(queryset, filter_type=filter_type, view_filter=view_filter)
 
 
 def calls_for_samples(sample_id_list, experiment_id):
-    """Calls in these samples, with the experiment's designated ancestor subtracted.
+    """Calls in these samples, one per mutation in each, with the experiment's designated
+    ancestor subtracted.
 
     The entry point for a plugin that derives something. It was `get_all_calls`,
     which did the `filter` half and had no callers left -- mutint-compare, mutint-converge,
@@ -66,8 +78,9 @@ def calls_for_samples(sample_id_list, experiment_id):
     reader's filter and for the same reason.
     """
     from mutint_experiment.ancestor import exclude_ancestry
-    queryset = mutint_sample.models.MutationCall.objects.filter(
-        sample_id__in=sample_id_list)
+    from mutint_sample.merged_calls import counted_calls
+    queryset = counted_calls(mutint_sample.models.MutationCall.objects.filter(
+        sample_id__in=sample_id_list))
     return exclude_ancestry(queryset, experiment_id)
 
 

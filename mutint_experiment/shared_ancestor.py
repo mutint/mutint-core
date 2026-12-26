@@ -47,6 +47,7 @@ from mutint_experiment.permissions import (
     ExperimentLocked, can_edit_experiment, can_view_project, experiment_lock_refusal,
 )
 from mutint_sample.breseq_report import describe_mutation
+from mutint_sample.merged_calls import primary_calls
 from mutint_sample.models import Mutation, MutationCall, Sample
 from mutint_sample.util import get_ordered_sample_queryset
 
@@ -68,8 +69,8 @@ def shared_mutation_payload(experiment):
     sample_ids = [sample.id for sample in samples]
 
     carriers = defaultdict(set)
-    pairs = (MutationCall.objects
-             .filter(sample_id__in=sample_ids, present=True)
+    pairs = (primary_calls(MutationCall.objects.filter(
+                 sample_id__in=sample_ids, present=True))
              .values_list("mutation_id", "sample_id"))
     for mutation_id, sample_id in pairs:
         carriers[mutation_id].add(sample_id)
@@ -158,7 +159,7 @@ def _sources(experiment, mutation_ids):
     experiment, or a mutation nothing carries any more."""
     from mutint_curate import history
     sample_ids = list(get_ordered_sample_queryset(experiment.id).values_list("id", flat=True))
-    calls = (history.calls_for(experiment, sample_ids=sample_ids)
+    calls = (primary_calls(history.calls_for(experiment, sample_ids=sample_ids))
              .filter(mutation_id__in=mutation_ids, present=True)
              .order_by("mutation_id", "pk"))
     chosen = {}

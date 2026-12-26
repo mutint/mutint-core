@@ -10,12 +10,18 @@ read on their own, with a manifest beside it saying what they cannot:
       metadata.csv               where each sample sits, the way any drop says it
       reference/reference.gff3   the stored reference, byte for byte
       reference/reference.fasta
-      samples/<name>.gd | .vcf   `export_gd_text` / `export_vcf_text` per sample
+      samples/<name>.gd | .vcf   `export_gd_text` / `export_vcf_text` per sample, or
+                                 <name>.<source>.gd for each caller of a sample with several
 
 **It carries the mutations and the reference, and nothing derived from reads.** Alignments,
 coverage and breseq's HTML report stay where they were made; they are gigabytes, and every
 analysis MutInt does reads the mutations. A sample that came from a VCF travels as that VCF,
 since the export is verbatim and the `.gd` path would lose its QUAL, FILTER and INFO.
+
+**Version 2 is for samples with several callers' results.** Each of those lists its `calls`: one
+file per call set, and one for what was added by hand. An experiment without any is written as
+version 1, which an older MutInt reads. A sample whose results were deleted lists none, so that
+it does not arrive as one breseq found nothing in.
 
 **The manifest is authoritative on import.** The importer places every sample through the
 usual seam -- the archive's own `metadata.csv` is parsed and installed for it, so placement
@@ -49,14 +55,16 @@ from mutint_import.gd_import import (
     export_gd_text,
 )
 from mutint_import.vcf_export import VCF_RECORD, export_vcf_text
+from mutint_sample import call_sets
 from mutint_sample.flags import FLAG_FIELDS
-from mutint_sample.models import ReferenceSequences, Sample
+from mutint_sample.models import CallSet, MutationCall, ReferenceSequences, Sample
 
 logger = logging.getLogger("mutint_import.archive")
 
 MANIFEST = "mutint.json"
 FORMAT = "mutint-archive"
-VERSION = 1
+#: The newest layout this reads. `_manifest_and_files` writes 2 only where 1 cannot say it.
+VERSION = 2
 REFERENCE_DIR = "reference"
 SAMPLES_DIR = "samples"
 
@@ -91,7 +99,7 @@ def build_manifest(experiment):
 
 
 def _manifest_and_files(experiment):
-    """The manifest, and `{sample pk: file}` for the writer.
+    """The manifest, and `{file: (sample, sources)}` for the writer.
 
     Samples are listed with the file each will be written to, so the manifest is the one
     mapping from file to sample and the importer never has to guess at a name; the ancestor
@@ -110,15 +118,14 @@ def _manifest_and_files(experiment):
                    .filter(**{paths.to_experiment(): experiment})
                    .select_related("population")
                    .order_by("population__name", "time_point", "name", "pk"))
-    files = _unique_files(samples)
-    entries = [_sample_entry(sample, files[sample.pk]) for sample in samples]
-
-    ancestor_file = files.get(experiment.ancestor_id) if experiment.ancestor_id else None
+    entries, files = _entries_and_files(samples)
+    ancestor_file = next((entry["file"] for sample, entry in zip(samples, entries)
+                          if sample.pk == experiment.ancestor_id), None)
     populations = sorted({sample.population for sample in samples}, key=lambda p: p.name)
 
     return {
         "format": FORMAT,
-        "version": VERSION,
+        "version": 2 if any("calls" in entry for entry in entries) else 1,
         "mutint_version": __version__,
         "exported_at": datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
         "experiment": {
@@ -171,25 +178,56 @@ def _sample_entry(sample, file):
     return entry
 
 
-def _unique_files(samples):
-    """`{sample pk: "samples/<stem>.<ext>"}`, one file per sample, no two alike.
+def _entries_and_files(samples):
+    """The manifest's sample entries, and `{file: (sample, sources)}`, no two files alike.
+
+    One file per sample, `samples/<stem>.<ext>`, or `<stem>.<source>.<ext>` for each source of
+    a sample several callers were run on, the leading one's first.
 
     The stem is the sample's `source_name` -- what a re-import matches on -- which nothing
     makes unique: two multi-sample VCFs can both have a column called `S1`. A collision
     takes a `-2`, `-3` suffix, and the manifest is what maps the file back to the sample.
     """
     taken = set()
-    files = {}
-    for sample in samples:
-        extension = ".vcf" if sample.record(VCF_RECORD) else ".gd"
-        stem = slug(sample.source_name or "sample_%d" % sample.pk)
+    entries, files = [], {}
+
+    def add(sample, sources, stem, suffix, extension):
         candidate, counter = stem, 1
-        while (candidate + extension).lower() in taken:
+        while (candidate + suffix + extension).lower() in taken:
             counter += 1
             candidate = "%s-%d" % (stem, counter)
-        taken.add((candidate + extension).lower())
-        files[sample.pk] = "%s/%s%s" % (SAMPLES_DIR, candidate, extension)
-    return files
+        taken.add((candidate + suffix + extension).lower())
+        file = "%s/%s%s%s" % (SAMPLES_DIR, candidate, suffix, extension)
+        files[file] = (sample, sources)
+        return file
+
+    for sample in samples:
+        stem = slug(sample.source_name or "sample_%d" % sample.pk)
+        sets = {call_set.name: call_set for call_set in call_sets.sets_of(sample)}
+        sources = call_sets.sources_of(sample)
+        if len(sets) < 2:
+            entry = _sample_entry(sample, add(
+                sample, None, stem, "", ".vcf" if sample.record(VCF_RECORD) else ".gd"))
+            if not sources:
+                entry["calls"] = []
+            entries.append(entry)
+            continue
+        calls = []
+        for name in sources:
+            call_set = sets.get(name)
+            extension = (".vcf" if call_set is not None and call_set.record(VCF_RECORD)
+                         else ".gd")
+            calls.append({
+                "name": name,
+                "caller": call_set.caller if call_set is not None else name,
+                "version": call_set.version if call_set is not None else "",
+                "primary": call_set.is_primary if call_set is not None else True,
+                "source_name": (call_set.record(CallSet.SAMPLE).get("source_name") or ""
+                                if call_set is not None else ""),
+                "file": add(sample, [name], stem, "." + name, extension),
+                "format": extension[1:]})
+        entries.append(dict(_sample_entry(sample, calls[0]["file"]), calls=calls))
+    return entries, files
 
 
 def metadata_csv(manifest):
@@ -198,7 +236,8 @@ def metadata_csv(manifest):
     Written so the other import types could place these files without the manifest, and
     read back by the archive importer itself so placement is `metadata.parse` in both
     directions. Population and time point go together or not at all, as that parser
-    requires; an unplaced sample has neither.
+    requires; an unplaced sample has neither. A sample with several callers' results has a row
+    for each file, saying whose it is.
     """
     return sample_metadata.write(
         {"sample": entry["name"],
@@ -208,8 +247,16 @@ def metadata_csv(manifest):
          "treatment": entry.get("treatment") or "",
          "description": entry.get("description") or "",
          "flags": {field: bool(entry.get(field)) for field in FLAG_FIELDS},
-         "data": os.path.basename(entry["file"])}
-        for entry in manifest["samples"])
+         "caller": calls.get("caller"),
+         "call_set": calls.get("name"),
+         "primary": calls.get("primary", True),
+         "data": os.path.basename(calls["file"])}
+        for entry in manifest["samples"] for calls in calls_of(entry))
+
+
+def calls_of(entry):
+    """A manifest sample's files: its `calls`, or the one file standing for them."""
+    return entry.get("calls") or [{"file": entry["file"]}]
 
 
 def write_archive(experiment, fileobj):
@@ -219,8 +266,6 @@ def write_archive(experiment, fileobj):
         raise ArchiveError("%s's reference files could not be read from the store."
                            % (experiment.name,))
     root = slug(experiment.name)
-    samples = (Sample.objects.filter(pk__in=list(files))
-               .select_related("population").order_by("pk"))
 
     with zipfile.ZipFile(fileobj, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("%s/%s" % (root, MANIFEST),
@@ -229,9 +274,9 @@ def write_archive(experiment, fileobj):
         for filename in (store.REFERENCE_GFF3, store.REFERENCE_FASTA):
             archive.write(store.experiment_reference_path(experiment.id, filename),
                           "%s/%s/%s" % (root, REFERENCE_DIR, filename))
-        for sample in samples:
-            file = files[sample.pk]
-            text = export_vcf_text(sample) if file.endswith(".vcf") else export_gd_text(sample)
+        for file, (sample, sources) in files.items():
+            write = export_vcf_text if file.endswith(".vcf") else export_gd_text
+            text = write(sample, sources)
             archive.writestr("%s/%s" % (root, file), text)
     return manifest
 
@@ -298,6 +343,11 @@ def read_manifest(path):
             manifest = json.load(handle)
     except (OSError, ValueError) as error:
         raise ArchiveError("%s could not be read: %s" % (MANIFEST, error))
+    return check_manifest(manifest)
+
+
+def check_manifest(manifest):
+    """A parsed manifest, or `ArchiveError` where it is not one this reader knows."""
     if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
         raise ArchiveError("%s is not a MutInt archive manifest." % (MANIFEST,))
     version = manifest.get("version")
@@ -312,6 +362,10 @@ def read_manifest(path):
         for key in ("file", "name", "population"):
             if not isinstance(entry, dict) or not entry.get(key):
                 raise ArchiveError("%s lists a sample without a %r." % (MANIFEST, key))
+        for calls in entry.get("calls") or []:
+            for key in ("file", "name", "caller"):
+                if not isinstance(calls, dict) or not calls.get(key):
+                    raise ArchiveError("%s lists results without a %r." % (MANIFEST, key))
     manifest.setdefault("populations", [])
     manifest.setdefault("publications", [])
     return manifest
@@ -337,6 +391,32 @@ def find_imported(experiment, entry):
                     name=entry["name"])
             .select_related("population")
             .first())
+
+
+def _apply_calls(sample, entry):
+    """What the manifest says of a sample's call sets that their files do not."""
+    if entry.get("calls") == []:
+        # Its results were deleted. The empty file standing in for them is not a caller
+        # having looked and found nothing.
+        CallSet.objects.filter(sample=sample).exclude(
+            name__in=MutationCall.objects.filter(sample=sample, source__isnull=False)
+            .values("source")).delete()
+        return
+    lead = call_sets.lead_of(sample)
+    for calls in entry.get("calls") or []:
+        call_set = CallSet.objects.filter(sample=sample, name=calls["name"]).first()
+        if call_set is None:
+            continue
+        call_set.version = str(calls.get("version") or call_set.version)[:50]
+        call_set.save(update_fields=["version"])
+        if calls.get("source_name"):
+            call_sets.keep_details(sample, call_set, {"source_name": calls["source_name"]})
+    if lead is not None:
+        # The sample shows its leading set's details, so the two are kept alike.
+        lead.refresh_from_db()
+        call_sets.keep_details(
+            sample, lead, {"source_name": sample.source_name, "is_clonal": sample.is_clonal},
+            {group: sample.record(group) for group in (Sample.SEQUENCING, Sample.INPUTS)})
 
 
 @transaction.atomic
@@ -392,6 +472,7 @@ def apply_manifest(experiment, manifest, imported, user=None):
             if group in groups:
                 sample.set_record(Sample.COMPONENT, group, groups[group], save=False)
         sample.save()
+        _apply_calls(sample, entry)
 
     if "publications" in manifest:
         Publication.objects.filter(experiment=experiment).delete()

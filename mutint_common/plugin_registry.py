@@ -5,6 +5,7 @@ logger = logging.getLogger(__name__)
 
 _sequence_rename_hooks = []
 _sample_import_hooks = []
+_call_sets_changed_hooks = []
 _plugin_urlpatterns = []
 _export_handlers = {}
 _export_labels = {}
@@ -128,6 +129,10 @@ def register_sample_import_hook(fn):
 
     Distinct from `register_post_experiment_hook`, which is per experiment, carries no
     document, and runs once per drop rather than once per sample.
+
+    `document.call_set` is the `CallSet` the calls went to. A sample can hold several callers'
+    results, and two runs of one caller, so a hook that keeps rows of its own keys them by
+    `call_set.name` as well as by sample, and shows only a primary set's.
     """
     _sample_import_hooks.append(fn)
 
@@ -145,6 +150,27 @@ def run_sample_import_hooks(sample, document):
         except Exception:  # noqa: BLE001
             logger.exception("sample import hook %r failed for sample %s",
                              getattr(fn, "__name__", fn), getattr(sample, "pk", sample))
+
+
+def register_call_sets_changed_hook(fn):
+    """Register fn(experiment_id, sample_ids) for when call sets are deleted, or another of a
+    caller's sets starts to count.
+
+    Runs after the rows have changed. What a component keeps per call set and the set is gone
+    for -- mutint-breseq's evidence -- is removed here. Anything only *derived* from the
+    counted calls is a rebuild instead, which the same change asks for.
+    """
+    _call_sets_changed_hooks.append(fn)
+
+
+def run_call_sets_changed_hooks(experiment_id, sample_ids):
+    """Fire every call-sets hook, isolating failures: the change is already committed."""
+    for fn in _call_sets_changed_hooks:
+        try:
+            fn(experiment_id, list(sample_ids))
+        except Exception:  # noqa: BLE001
+            logger.exception("call sets hook %r failed for experiment %s",
+                             getattr(fn, "__name__", fn), experiment_id)
 
 
 def register_plugin_urlpatterns(patterns):

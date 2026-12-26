@@ -27,6 +27,8 @@ from mutint_sample.breseq_report import build_rows, is_mixed
 from mutint_import.annotate.annotator import mutation_interval
 from mutint_sample.locus import LOCUS_BUFFER_BASES, format_locus, mutation_extent, parse_locus
 from mutint_sample.tracks import MUTATION_TRACK_ID, database_tracks
+from mutint_sample import callers
+from mutint_sample.merged_calls import calls_by_caller, primary_calls
 from mutint_sample.models import (ReferenceSequences, Mutation, MutationCall,
                               Sample)
 from mutint_sample.util import get_mutation_call_queryset, get_ordered_sample_queryset
@@ -102,9 +104,26 @@ def _resolve(request):
             sample.experiment.id).filter(mutation=mutation).exists():
         raise Http404("That mutation is not in this sample's experiment.")
 
-    call = (MutationCall.objects
-                .filter(mutation=mutation, sample=sample).first())
-    return sample, mutation, call
+    return sample, mutation, next(iter(calls_by_caller(sample.pk, mutation.pk)), None)
+
+
+def _callers(sample, mutation):
+    """What each caller reported, for a mutation more than one of them found in the sample:
+    `[{caller, where, frequency}]`, else empty.
+
+    Each gives its own position, which is where its reads show the gap: an indel in a repeat
+    is one mutation wherever in the repeat it is written.
+    """
+    if sample is None or mutation is None:
+        return []
+    calls = calls_by_caller(sample.pk, mutation.pk)
+    if len({call.source for call in calls}) < 2:
+        return []
+    return [{
+        "caller": callers.label(call.source),
+        "position": call.genome_diff.get("position") or mutation.start_position,
+        "frequency": None if call.frequency is None else 100 * call.frequency,
+    } for call in calls]
 
 
 def _row_call(sample, mutation, call):
@@ -177,6 +196,7 @@ def browse_mutation(request):
         # rather than the cross-experiment comparison it used to land on.
         "sample_id": sample.id,
         "rows": rows,
+        "callers": _callers(sample, mutation),
         # Which samples call it, for the menu's `*` -- and read back by the switch endpoint,
         # so the flags mean the same thing after a click as they did on load.
         "calling": sorted(_samples_calling(mutation)),
@@ -227,6 +247,8 @@ def browse_at(request):
     rows = build_rows([_row_call(sample, mutation, call)], refseq_url=_ncbi_url())
     table_html = loader.get_template("breseq_table/_mutation_table.html").render(
         {"rows": rows, "is_mixed": is_mixed(sample), "empty_message": ""}, request)
+    table_html += loader.get_template("browse/_callers.html").render(
+        {"callers": _callers(sample, mutation)}, request)
 
     return JsonResponse({
         "mutation_id": mutation.pk,
@@ -398,6 +420,5 @@ def _samples_calling(mutation):
     """
     if mutation is None:
         return set()
-    return set(MutationCall.objects
-               .filter(mutation=mutation, present=True)
+    return set(primary_calls(MutationCall.objects.filter(mutation=mutation, present=True))
                .values_list("sample_id", flat=True))

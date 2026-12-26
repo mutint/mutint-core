@@ -3,6 +3,7 @@ import time
 from django.http import HttpResponse
 from django.template import loader
 from django.shortcuts import render
+from mutint_sample.merged_calls import counted_calls
 from mutint_sample.models import MutationCall
 from django.db.models import Q
 import operator
@@ -253,13 +254,26 @@ def _add_ref_seq_to_query(request, include_argument_list):
     return False
 
 
+def _is_frequency(q):
+    return all(isinstance(child, tuple) and child[0].startswith("frequency__")
+               for child in q.children)
+
+
 def _get_mut_qryset(include_argument_list, exclude_argument_list):
-    include_argument_list = reduce(operator.and_, include_argument_list)
+    # What the mutation or its sample is, then the merge, then the frequency: the cutoff is
+    # asked of the frequency the page shows, not of each caller's.
+    by_frequency = [q for q in include_argument_list if _is_frequency(q)]
+    include_argument_list = reduce(
+        operator.and_, [q for q in include_argument_list if not _is_frequency(q)], Q())
     if len(exclude_argument_list) > 0:
         exclude_argument_list = reduce(operator.or_, exclude_argument_list)
         mut_qryset = MutationCall.objects.filter(include_argument_list).exclude(exclude_argument_list)
     else:
         mut_qryset = MutationCall.objects.filter(include_argument_list)
+
+    mut_qryset = counted_calls(mut_qryset)
+    if by_frequency:
+        mut_qryset = mut_qryset.filter(*by_frequency)
 
     # Designated ancestors are subtracted, across every experiment at once. Search is the one
     # page with no single experiment to name, so it cannot say *which* ancestor -- but showing

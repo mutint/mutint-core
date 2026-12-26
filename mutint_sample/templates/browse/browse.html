@@ -33,6 +33,7 @@
                (`?locus=`): there is no row to describe, and an empty table would say
                "no mutations" about a place nobody claimed had one. {% endcomment %}
             {% if rows %}{% include "breseq_table/_mutation_table.html" %}{% endif %}
+            {% include "browse/_callers.html" %}
         </div>
 
         {% if not reference %}

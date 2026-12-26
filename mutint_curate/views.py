@@ -44,6 +44,8 @@ from mutint_curate.models import (
     KIND_ADD, KIND_COPY, KIND_DELETE, KIND_EDIT, MutationEditSet,
 )
 from mutint_sample.breseq_report import build_rows, is_mixed
+from mutint_sample import callers
+from mutint_sample.merged_calls import counted_calls, listed_calls, primary_calls
 from mutint_sample.models import Mutation, MutationCall
 # `include_ancestor=True` on every call below: the editor curates rather than reads, so
 # it must show the designated ancestor, which every reading page hides. It is also why
@@ -108,18 +110,45 @@ def _selected_sample(request, sample_dict, param=REQUEST_SAMPLE_ID):
 
 
 def _rows_for(sample):
-    """One sample's mutations as breseq-style rows, carrying the call id.
+    """One sample's mutations as breseq-style rows, one per mutation however many callers
+    found it, carrying the call id.
 
     `build_rows` is mutint_sample's, shared with the Samples page and the genome browser, so the
     editor's table reads identically to the one people already know. It is rendered from this
     app's own template rather than by including `breseq_table/_mutation_table.html`, which is
     shared between those two and must not grow a third caller's checkbox column.
     """
-    calls = list(MutationCall.objects
-                    .filter(sample=sample)
-                    .select_related("mutation"))
+    calls = list(listed_calls(sample).select_related("mutation"))
     calls.sort(key=lambda o: (o.mutation.seq_id or "", o.mutation.start_position))
     return build_rows(calls)
+
+
+def _sources_in(samples):
+    """`[{name, label}]` of the callers whose calls these samples hold, when there are several:
+    what a delete may be narrowed to."""
+    names = set(primary_calls(MutationCall.objects.filter(sample__in=[s.pk for s in samples]))
+                .order_by().values_list("source", flat=True).distinct())
+    names.discard(None)
+    if len(names) < 2:
+        return []
+    return [{"name": name, "label": callers.label(name)}
+            for name in sorted(names, key=lambda name: (callers.rank(name), name))]
+
+
+def _with_other_callers(experiment, calls):
+    """`calls`, and what every other caller says of the same mutations in the same samples.
+
+    A row names one call and stands for all of them. Only sets that count: a run kept for
+    comparison is deleted as a whole, on the Callers page.
+    """
+    wanted = {(call.sample_id, call.mutation_id): call.source for call in calls}
+    others = primary_calls(history.calls_for(experiment).filter(
+        sample_id__in={sample_id for sample_id, _ in wanted},
+        mutation_id__in={mutation_id for _, mutation_id in wanted}))
+    have = {call.pk for call in calls}
+    return list(calls) + [
+        call for call in others if call.pk not in have
+        and wanted.get((call.sample_id, call.mutation_id), call.source) != call.source]
 
 
 def _cell_for(call):
@@ -169,7 +198,7 @@ def _grid_mutations(experiment, sample_dict, query):
     sample: there is no cell on its row to select and nothing on it to delete. It is not being
     hidden, it is not there.
     """
-    calls_here = (history.calls_for(experiment)
+    calls_here = (primary_calls(history.calls_for(experiment))
                      .filter(sample_id__in=list(sample_dict))
                      .values("mutation_id"))
     mutations = Mutation.objects.filter(experiment=experiment,
@@ -217,10 +246,16 @@ def _grid_for(experiment, sample_dict, query=None):
 
     by_mutation = {}
     by_sample = {}
+    stored = MutationCall.objects.filter(mutation_id__in=list(rows),
+                                         sample_id__in=list(sample_dict))
+    # One caller's calls for each cell, the one whose frequency the other tables show.
+    shown = set(counted_calls(stored).values_list("sample_id", "mutation_id", "source"))
     calls = (history.calls_for(experiment)
                 .filter(mutation_id__in=list(rows))
                 .order_by("pk"))
     for entry in calls:
+        if (entry.sample_id, entry.mutation_id, entry.source) not in shown:
+            continue
         position = column_of.get(entry.sample_id)
         if position is None:
             # A sample the picker is not showing -- `get_ordered_sample_dict` applies the
@@ -318,6 +353,17 @@ def _int_list(request, field):
         raise EditorError("Malformed request: %s held something that is not an id." % field)
 
 
+def _text_list(request, field):
+    """A JSON array of names from the POST body, empty when it is not there."""
+    try:
+        values = json.loads(request.POST.get(field) or "[]")
+    except ValueError:
+        values = None
+    if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+        raise EditorError("Malformed request: %s was not a list of names." % field)
+    return values
+
+
 def _error_response(error):
     # `errors` rides alongside the summary, which is what `mutintPost` hands the client as
     # `err.body.errors` -- the shape `experiment_samples.html` already reads to outline the
@@ -380,6 +426,9 @@ def _listing(request, mode):
             "recent_edits": _recent_edits(experiment),
             "mode": mode,
             "is_delete_mode": mode == MODE_DELETE,
+            "delete_sources": _sources_in(
+                sample_dict.values() if all_samples else [sample] if sample else [])
+            if mode == MODE_DELETE else [],
             "title": ("Delete %s mutations" if mode == MODE_DELETE
                       else "Curate %s mutations") % experiment.name,
             "template_header": ("Delete Mutations" if mode == MODE_DELETE
@@ -652,7 +701,11 @@ def _edit_set_context(edit_set):
 
 @require_POST
 def mutation_delete_apply(request):
-    """Remove selected calls from one sample."""
+    """Remove selected mutations from the samples they are selected in.
+
+    A selected call stands for every caller's of that mutation in that sample, since a page
+    shows them as one row; `sources` (a JSON list) narrows it to those callers'.
+    """
     try:
         experiment = _experiment_for_write(request)
         call_ids = _int_list(request, "call_ids")
@@ -665,10 +718,20 @@ def mutation_delete_apply(request):
                         .filter(pk__in=call_ids))
         if not removals:
             raise EditorError("Those mutations are not in this experiment.", status=404)
+        removals = _with_other_callers(experiment, removals)
+        sources = _text_list(request, "sources")
+        note = ""
+        if sources:
+            removals = [call for call in removals if call.source in sources]
+            if not removals:
+                raise EditorError("%s did not call any of those mutations."
+                                  % " or ".join(callers.label(name) for name in sources))
+            note = " as called by %s" % ", ".join(callers.label(name) for name in sources)
 
         edit_set = history.apply_edits(
             experiment, request.user, KIND_DELETE, removals=removals,
-            note="Deleted %d mutation(s)." % len(removals))
+            note="Deleted %d mutation(s)%s." % (
+                len({(call.sample_id, call.mutation_id) for call in removals}), note))
     except EditorError as error:
         return _error_response(error)
 
@@ -683,7 +746,10 @@ def mutation_delete_apply(request):
 def mutation_copy_apply(request):
     """Copy chosen mutations from one sample onto one or more others.
 
-    A target that already carries the mutation is skipped rather than given a second
+    **A copied call is a hand-added one**, whoever called the original: its caller was not run
+    on this sample, or did not find it there.
+
+    A target that already carries the mutation, by anybody's word, is skipped rather than given a second
     call of it: "make sure this call is on these samples too" is what the button means,
     and duplicating a row would quietly double that sample's count of it.
 
@@ -703,9 +769,8 @@ def mutation_copy_apply(request):
 
         frequency = _frequency(request) if request.POST.get("frequency", "").strip() else None
         source_id = request.POST.get(REQUEST_SOURCE_SAMPLE_ID)
-        sources = list(history.calls_for(experiment)
-                       .filter(sample_id=source_id,
-                               mutation_id__in=mutation_ids))
+        sources = list(counted_calls(history.calls_for(experiment).filter(
+            sample_id=source_id, mutation_id__in=mutation_ids)).select_related("mutation"))
         if not sources:
             raise EditorError("Those mutations are not in the source sample.", status=404)
 
@@ -731,6 +796,12 @@ def mutation_copy_apply(request):
                          "edit_set_id": edit_set.pk if edit_set else None})
 
 
+def _carried(experiment, targets):
+    """`{(sample id, mutation key)}` for what the target samples hold, whoever called it."""
+    return {(sample_id, key) for (sample_id, key, _source), entries in
+            history.live_state(experiment, sample_ids=list(targets)).items() if entries}
+
+
 def _plan_copy(experiment, sources, targets, frequency=None):
     """Additions for copying each source call onto each target that lacks it, at the source
     call's frequency or at `frequency` when one is given.
@@ -739,17 +810,17 @@ def _plan_copy(experiment, sources, targets, frequency=None):
     count would say how many calls were not copied, which is not a number anybody can
     act on; the samples are, and they are what the page reports.
     """
-    existing = history.live_state(experiment, sample_ids=list(targets))
+    existing = _carried(experiment, targets)
     additions = []
     skipped = set()
     for call in sources:
         identity = history.mutation_identity(call.mutation)
-        snapshot = history.moved_snapshot(call)
+        snapshot = dict(history.moved_snapshot(call), source=callers.MANUAL)
         if frequency is not None:
             snapshot["frequency"] = frequency
         for target_id in targets:
-            key = (target_id, history.key_from_identity(identity), snapshot.get("source"))
-            if existing.get(key):
+            key = (target_id, history.key_from_identity(identity))
+            if key in existing:
                 skipped.add(target_id)
                 continue
             additions.append({
@@ -762,7 +833,7 @@ def _plan_copy(experiment, sources, targets, frequency=None):
             })
             # Keep the map current so copying two source rows that collapse to the same key
             # onto one target adds it once rather than twice.
-            existing.setdefault(key, []).append(None)
+            existing.add(key)
     return additions, [sample.label for target_id, sample in targets.items()
                        if target_id in skipped]
 
@@ -861,13 +932,13 @@ def _plan_add(experiment, identity, call, targets):
     Returns `(additions, already)`, the second being the skipped samples by name -- which is
     what somebody can act on, where a count of them is not.
     """
-    existing = history.live_state(experiment, sample_ids=list(targets))
+    existing = _carried(experiment, targets)
     key_part = history.key_from_identity(identity)
 
     additions = []
     already = []
     for target_id, sample in targets.items():
-        if existing.get((target_id, key_part, call.get("source"))):
+        if (target_id, key_part) in existing:
             already.append(sample.label)
             continue
         additions.append({
@@ -936,7 +1007,8 @@ def mutation_edit_apply(request):
         note = "Changed %s at %s:%s to %s at %s:%s in %d of %d sample(s)." % (
             mutation.mutation_type, mutation.seq_id, mutation.start_position,
             mutation_type, genome_diff.get("seq_id"), genome_diff.get("position"),
-            len(chosen), len(carrying))
+            len({call.sample_id for call in chosen}),
+            len({call.sample_id for call in carrying}))
 
         if len(chosen) == len(carrying) and _existing_mutation(
                 experiment, mutation, identity) is None:
@@ -964,7 +1036,7 @@ def mutation_edit_apply(request):
     logger.info("mutation changed", extra=user_extra(request))
     return JsonResponse({"experiment_id": experiment.id,
                          "mutation_id": landed_on.pk,
-                         "samples": len(chosen),
+                         "samples": len({call.sample_id for call in chosen}),
                          "already": already,
                          "edit_set_id": edit_set.pk if edit_set else None})
 
@@ -1121,11 +1193,14 @@ def mutation_restore(request):
                                   status=404)
 
         sample_ids = _int_list(request, "sample_ids") or None
-        edit = history.restore(experiment, request.user, edit_set, sample_ids)
+        skipped = []
+        edit = history.restore(experiment, request.user, edit_set, sample_ids,
+                               skipped=skipped)
     except EditorError as error:
         return _error_response(error)
 
     logger.info("mutations restored", extra=user_extra(request))
     return JsonResponse({"experiment_id": experiment.id,
                          "edit_set_id": edit.pk if edit else None,
-                         "changed": edit is not None})
+                         "changed": edit is not None,
+                         "skipped": history.skipped_note(skipped) if skipped else ""})

@@ -63,6 +63,7 @@ rendering of it, and `draw` re-applies them.
 {% if is_delete_mode %}
 <div class="row" style="margin-bottom: 10px;">
     <button type="button" class="btn btn-danger" id="me-apply">&minus; Delete selected</button>
+    {% include "curate/_delete_sources.html" %}
     <button type="button" class="btn btn-default" id="me-none">Clear selection</button>
     <span id="me-count" style="color: #666; margin-left: 0.5em;">Nothing selected.</span>
     <div id="me-error" style="color: #a00; margin-top: 0.5em;"></div>
@@ -70,7 +71,7 @@ rendering of it, and `draw` re-applies them.
 {% endif %}
 
 {% if is_delete_mode %}
-    {% comment %} Only the Delete tab reads these, and they are one entry per *call* --
+    {% comment %} Only the Delete tab reads these, and they are one entry per filled cell --
        the largest experiment here has 52,139 of them. Emitting them for a tab that never
        looks is a measurable slice of the page for nothing. {% endcomment %}
     {{ by_mutation|json_script:"me-by-mutation" }}
@@ -267,7 +268,7 @@ $(document).ready(function () {
             return;
         }
         window.mutintConfirm(
-            "Delete " + ids.length + " call(s)?",
+            "Delete " + ids.length + " mutation(s)?",
             "They are removed from the samples they are selected in and the change is "
             + "recorded, so you can restore them from the history page.",
             "Delete"
@@ -278,7 +279,8 @@ $(document).ready(function () {
             // makes it one entry in the history rather than one per sample.
             window.mutintPost("/curate/delete/apply", {
                 experiment_id: "{{ experiment_id }}",
-                call_ids: JSON.stringify(ids)
+                call_ids: JSON.stringify(ids),
+                sources: window.mutintDeleteSources()
             }).then(function () {
                 window.location.reload();
             }).catch(function (err) {

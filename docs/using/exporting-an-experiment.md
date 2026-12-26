@@ -25,6 +25,7 @@ script.
   reference/reference.fasta
   samples/<name>.gd          one file per sample
   samples/<name>.vcf         ... as VCF, for a sample that arrived as one
+  samples/<name>.<caller>.gd one per program, for a sample with several
 ```
 
 Each sample's file is the same export its own page offers, so it carries the sample's

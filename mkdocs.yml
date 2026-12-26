@@ -75,6 +75,7 @@ nav:
       - Quick start: using/quickstart.md
       - Loading data: using/loading-data.md
       - Importing VCF: using/importing-vcf.md
+      - Several callers: using/several-callers.md
       - Exporting an experiment: using/exporting-an-experiment.md
       - Reading breseq's report: using/breseq-report.md
       - Counting mutations: using/counts.md

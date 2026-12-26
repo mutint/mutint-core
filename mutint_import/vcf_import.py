@@ -20,12 +20,12 @@ from django.conf import settings
 
 from mutint_import import allele, vcf
 from mutint_import.annotation import reference_sequences_for
-from mutint_sample import inputs
+from mutint_sample import callers, inputs
 
 logger = logging.getLogger("mutint_import.vcf_import")
 
-# `MutationCall.source` for a call that came from a VCF, beside "breseq" and "manual".
-VCF_SOURCE = "vcf"
+# The caller of a VCF that does not say which program wrote it (`callers.from_headers`).
+VCF_SOURCE = callers.VCF
 
 # Where the file's own header and each call's own line are kept.
 VCF_RECORD = "vcf"
@@ -284,27 +284,35 @@ def import_sample(document, sample_name, context, experiment, filename=None):
     its ALE exactly as the `.gd` of the same name would -- and `_database_gd_mutations` writes
     the rows. Nothing about a mutation is decided here.
 
-    Afterwards the VCF's own material is attached: the header to the sample, each line to the
-    call it produced. That is a second pass rather than a parameter to the writer, because the
-    writer is shared with the `.gd` path and must not grow a VCF-shaped argument.
+    The VCF's own material goes with them: the header to the call set, and each line to the
+    call it produced (`call_records`, which the writer keeps without knowing what it is).
     """
-    from mutint_import.gd_import import import_document_as_sample
+    from mutint_import.gd_import import import_document_as_sample, keep_with_call_set
 
     converted = convert(document, sample_name, experiment, filename=sample_name)
+    as_gd = _AsGenomeDiff(converted.records, metadata_for(document, sample_name))
+    as_gd.call_records = [{VCF_RECORD: call_record(line, converted.name)}
+                          for line in converted.lines]
+    as_gd.file_name = filename or sample_name
     sample, count, replaced = import_document_as_sample(
-        _AsGenomeDiff(converted.records, metadata_for(document, sample_name)),
-        sample_name, context,
-        # A metadata.csv row may name the file rather than the column; for a file of one
-        # sample the two mean the same thing, and for a file of several they cannot.
-        aliases=(filename,) if filename and len(document.sample_names) <= 1 else ())
+        as_gd, sample_name, context, aliases=aliases_for(document, filename))
 
-    sample.set_record(sample.COMPONENT, VCF_RECORD, header_record(document))
+    keep_with_call_set(sample, as_gd, {VCF_RECORD: header_record(document)})
     # What it was made from, beside the header it was made from. A VCF names no read files --
     # `_AsGenomeDiff` carries a plain dict with no `READSEQ` in it -- so the file itself is
     # the answer.
-    inputs.record_inputs(sample, [inputs.Input(inputs.KIND_VCF, sample_name)])
-    _attach_lines(sample, converted)
-    return count, replaced, converted.problems
+    inputs.record_inputs(sample, [inputs.Input(inputs.KIND_VCF, sample_name)],
+                         call_set=as_gd.call_set)
+    return count, replaced, converted.problems + list(getattr(as_gd, "edit_notes", ()))
+
+
+def aliases_for(document, filename):
+    """Other names a metadata.csv row may use for a sample of this file.
+
+    A row may name the file rather than the column; for a file of one sample the two mean the
+    same thing, and for a file of several they cannot.
+    """
+    return (filename,) if filename and len(document.sample_names) <= 1 else ()
 
 
 #: VCF header keys that mean what a GenomeDiff `#=` header means. The importer reads REFSEQ
@@ -320,7 +328,8 @@ def metadata_for(document, sample_name=None):
     is; `##fileDate=` is `#=CREATED`. Both end up on `Sample.sequencing`, where the `.gd`
     export already reads the first to write its own header back out.
 
-    `COMMAND` is mapped from `##source=` and is used for one thing: `is_clonal` is false when
+    `COMMAND` is mapped from `##source=`, which names the program that wrote the file
+    (`callers.from_headers`). It also decides `is_clonal`, false when
     the command contains ` -p`, breseq's polymorphism flag. No other caller spells it that
     way, so in practice a VCF sample is clonal -- which is the right default under the haploid
     assumption this importer is built on, and is a guess worth naming rather than burying.
@@ -373,15 +382,15 @@ def _structured_fields(text):
 class _AsGenomeDiff:
     """The little that `import_document_as_sample` asks of a parsed document.
 
-    It reads `.mutations`, `.metadata` and -- through `_database_uncalled_regions` --
-    `.evidence`. A VCF has no uncalled regions, so that list is empty and the sample's
-    existing ones are left alone rather than rewritten to nothing.
+    It reads `.mutations`, `.metadata` and, for a plugin's import hook,
+    `.evidence`. A VCF does not say where its caller could not look, so that list is empty and
+    a sample's uncalled regions, which are breseq's, are left as they are.
 
     A shim rather than a real `GenomeDiff`, because building one would mean serializing our
     records to text and parsing them straight back to prove nothing.
     """
 
-    #: What the caller wrote is the VCF line, which `_attach_lines` keeps. These records are
+    #: What the caller wrote is the VCF line, kept beside each call. These records are
     #: our conversion of it, so each call stores one placed as breseq would place it.
     records_are_converted = True
 
@@ -395,31 +404,6 @@ class _AsGenomeDiff:
         self.metadata = metadata or {}
         self.evidence = []
         self.parse_errors = []
-
-
-def _attach_lines(sample, converted):
-    """Give each call the VCF line it came from.
-
-    Matched by position: `convert` appends to `records` and `lines` together, and
-    `_database_gd_mutations` writes one call per record in the same order. Re-read from the
-    database rather than trusted, so a mismatch is visible instead of silently mis-attaching
-    somebody else's line.
-    """
-    from mutint_sample.models import MutationCall
-
-    calls = list(MutationCall.objects.filter(sample=sample).order_by("pk"))
-    if len(calls) != len(converted.lines):
-        logger.warning(
-            "sample %s produced %d calls for %d VCF lines; not attaching the originals, so "
-            "its VCF export will be regenerated rather than verbatim",
-            sample.pk, len(calls), len(converted.lines))
-        return
-
-    for call, line in zip(calls, converted.lines):
-        call.set_record(call.COMPONENT, VCF_RECORD,
-                        call_record(line, converted.name), save=False)
-        call.source = VCF_SOURCE
-    MutationCall.objects.bulk_update(calls, ["supplemental_data", "source"])
 
 
 def header_record(document):

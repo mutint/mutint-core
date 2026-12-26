@@ -96,6 +96,21 @@
             A <code>.gd</code> or VCF can also carry the same fields in its header.
         </small></p>
 
+        {% if import_type.names_callers %}
+        {% comment %} Whose results these are, for a file that does not say. Blank is the
+           file's own answer, which is right for nearly all of them. {% endcomment %}
+        <div class="form-group">
+            <label for="import-caller">Called by</label>
+            <input type="text" class="form-control" id="import-caller" list="import-callers"
+                   style="max-width: 20em;" placeholder="as the file says" autocomplete="off">
+            <datalist id="import-callers">
+                {% for caller in known_callers %}<option value="{{ caller.key }}">{{ caller.label }}</option>{% endfor %}
+            </datalist>
+            <small class="help-block">The program that made these calls, if the files do not
+                name it. A sample keeps each caller's results separately.</small>
+        </div>
+        {% endif %}
+
         {% comment %} The registered reference annotators, one fieldset each, drawn only on a
            tab whose handler establishes or updates the reference. Core owns the fieldset,
            the enable box and the description; the body is the component's template. The
@@ -230,6 +245,15 @@
     var annotatorPanelsEl = document.getElementById("annotator-panels");
     var annotateRunBtn = document.getElementById("annotate-run");
     var lastAnnotators = {};
+    // What this import has been told so far: whose results the files are, and the answer to
+    // each question the server asked. Every finalize of one import carries all of it, since
+    // answering one question can uncover the next.
+    var answers = {};
+
+    function finalize(uploadId) {
+        return mutintPostJson("/import/uploads/" + uploadId + "/finalize",
+                              Object.assign({annotators: lastAnnotators}, answers));
+    }
 
     function annotatorSelections() {
         var selections = {};
@@ -717,6 +741,8 @@
 
         var uploadId = null;
         lastAnnotators = annotatorSelections();
+        var callerEl = document.getElementById("import-caller");
+        answers = callerEl && callerEl.value.trim() ? {caller: callerEl.value.trim()} : {};
         mutintUpload(toUpload, {
             experimentId: EXPERIMENT_ID,
             importType: typeSelect.value,
@@ -730,8 +756,7 @@
             // until then the bar says what it is doing rather than inventing a denominator.
             setScanningProgress();
             startPolling(uploadId);
-            return mutintPostJson("/import/uploads/" + uploadId + "/finalize",
-                                  {annotators: lastAnnotators});
+            return finalize(uploadId);
         }).then(function (summary) {
             stopPolling();
             progressEl.style.display = "none";
@@ -792,6 +817,7 @@
 
     // textContent throughout: sequence names come from an uploaded file.
     function renderConfirmation(uploadId, ask) {
+        if (ask.kind === "call_sets") { renderCallSets(uploadId, ask); return; }
         var box = document.createElement("div");
         box.className = "alert alert-warning";
 
@@ -833,10 +859,103 @@
             box.appendChild(p);
         });
 
+        addButtons(uploadId, box, "Rename and import", "Renaming and re-annotating\u2026",
+                   function () { answers.confirm_rename = true; });
+        resultEl.innerHTML = "";
+        resultEl.appendChild(box);
+    }
+
+    // The question about results that are already there: for each caller, replace them or keep
+    // both, and whether edits made by hand are made again on the new ones.
+    function renderCallSets(uploadId, ask) {
+        var box = document.createElement("div");
+        box.className = "alert alert-warning";
+
+        function choice(parent, name, value, text, checked) {
+            var row = document.createElement("div");
+            row.className = "radio";
+            var label = document.createElement("label");
+            var input = document.createElement("input");
+            input.type = "radio";
+            input.name = name;
+            input.value = value;
+            input.checked = !!checked;
+            label.appendChild(input);
+            label.appendChild(document.createTextNode(" " + text));
+            row.appendChild(label);
+            parent.appendChild(row);
+            return input;
+        }
+        function sentence(text) {
+            var p = document.createElement("p");
+            p.textContent = text;
+            box.appendChild(p);
+        }
+
+        var asked = (ask.callers || []).map(function (one, index) {
+            sentence(one.samples + " sample(s) already have results from " + one.label + ".");
+            var group = document.createElement("div");
+            group.style.marginLeft = "1em";
+            choice(group, "call-set-" + index, "replace", "Replace them", true);
+            var keep = choice(group, "call-set-" + index, "keep",
+                              "Keep both. Name the new ones:", false);
+            var name = document.createElement("input");
+            name.type = "text";
+            name.className = "form-control input-sm";
+            name.style.cssText = "display: inline-block; width: 16em; margin-left: 0.5em;";
+            name.value = one.suggested;
+            name.addEventListener("focus", function () { keep.checked = true; });
+            keep.parentNode.appendChild(name);
+            var count = document.createElement("label");
+            count.style.cssText = "display: block; margin-left: 20px; font-weight: normal;";
+            var primary = document.createElement("input");
+            primary.type = "checkbox";
+            primary.addEventListener("change", function () {
+                if (primary.checked) { keep.checked = true; }
+            });
+            count.appendChild(primary);
+            count.appendChild(document.createTextNode(
+                " Count the new ones on every page, instead of the old"));
+            group.appendChild(count);
+            box.appendChild(group);
+            return {caller: one.caller, keep: keep, name: name, primary: primary};
+        });
+
+        var hand = ask.hand_edits, keepEdits = null;
+        if (hand) {
+            var what = ["added", "changed", "deleted"].filter(function (key) {
+                return hand[key];
+            }).map(function (key) { return hand[key] + " " + key; }).join(", ");
+            sentence(hand.samples + " sample(s) have mutations edited by hand (" + what
+                     + "). Importing replaces them.");
+            var edits = document.createElement("div");
+            edits.style.marginLeft = "1em";
+            choice(edits, "hand-edits", "replace", "Replace my edits", true);
+            keepEdits = choice(edits, "hand-edits", "keep",
+                               "Keep my edits, making them again on the new results", false);
+            box.appendChild(edits);
+        }
+
+        addButtons(uploadId, box, "Import", "Importing\u2026", function () {
+            var callers = {};
+            asked.forEach(function (one) {
+                callers[one.caller] = {keep: one.keep.checked, name: one.name.value.trim(),
+                                       primary: one.keep.checked && one.primary.checked};
+            });
+            answers.call_sets = {callers: callers,
+                                 keep_edits: !!(keepEdits && keepEdits.checked)};
+        });
+        resultEl.innerHTML = "";
+        resultEl.appendChild(box);
+    }
+
+    // The button that answers a question and finalizes again, and Cancel beside it. The
+    // server may have another question, so what comes back takes the same path as the first.
+    function addButtons(uploadId, box, goText, doing, answer) {
         var go = document.createElement("button");
         go.type = "button";
         go.className = "btn btn-primary";
-        go.textContent = "Rename and import";
+        go.textContent = goText;
         var stop = document.createElement("button");
         stop.type = "button";
         stop.className = "btn btn-default";
@@ -847,14 +966,18 @@
 
         go.addEventListener("click", function () {
             go.disabled = stop.disabled = true;
+            answer();
             lastUnits = null;
             setScanningProgress();
-            progressText.textContent = "Renaming and re-annotating\u2026";
+            progressText.textContent = doing;
             startPolling(uploadId);
-            mutintPostJson("/import/uploads/" + uploadId + "/finalize",
-                     {confirm_rename: true, annotators: lastAnnotators}).then(function (summary) {
+            finalize(uploadId).then(function (summary) {
                 stopPolling();
                 progressEl.style.display = "none";
+                if (summary.needs_confirmation) {
+                    renderConfirmation(uploadId, summary.needs_confirmation);
+                    return;
+                }
                 finish(summary);
             }).catch(function (err) {
                 stopPolling();
@@ -868,9 +991,6 @@
                 resultEl.innerHTML = "";
             }).catch(function () { resultEl.innerHTML = ""; });
         });
-
-        resultEl.innerHTML = "";
-        resultEl.appendChild(box);
     }
 
     // textContent throughout: filenames and error strings are user-supplied.

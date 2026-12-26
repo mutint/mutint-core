@@ -95,7 +95,7 @@ things cause it:
    of the command currently running it, so it kills itself and exits 144. If you want to clear
    a genuinely orphaned run, match on the Python process (`pkill -f "django test"`) instead.
 
-**Baseline: 3289 run, 0 failures** standalone (2026-10-14); **3601** assembled (mutint-fastqc included), measured with `PYTHONPATH`
+**Baseline: 3632 run, 0 failures** standalone; **4729** assembled (both 2026-12-25), measured with `PYTHONPATH`
 pointed at the root checkouts (`mutint/`'s copies are submodule clones of the last commit).
 The suite is green; treat *any* failure as yours. **Re-measure rather than adjusting these by
 what you think you added**: every figure here that was arithmetic instead of a run was later
@@ -1051,39 +1051,67 @@ Versioning is deliberately not configured. `mike` is the intended path and needs
 system entirely with no migration path. `requirements-docs.txt` pins `mkdocs<2`, which holds
 today and is not a plan.
 
-### `present` says whether it is there; `source` says who said so
+### Several callers can call one sample
 
-`MutationCall` used to carry `breseq_present` and `gatk_present` beside `present` -- one
-flag per variant caller -- and **every read path asked the caller flags rather than `present`**:
-`_get_table_mutation_entry` for a filled cell, `browse._samples_calling` for the genome
-browser's `*`, and the interop endpoints (now `mutint-api`). That was harmless while breseq was the only thing
-that ever wrote a mutation, and stopped being harmless the moment `mutint_curate` let a
-person add one. A hand-added call is `present=True` with no caller flag, so it answered
-no to all three: it was stored, it showed on the editor's own per-sample page, and it was
-**absent from Compare, its Convergent and Fixed row sets, and Search** -- which reads as the add having
-silently failed rather than as a rendering rule being wrong.
+**Every caller's calls are stored, and one per mutation is counted.** A `MutationCall` is one
+caller's assertion about one mutation in one sample, so a mutation that breseq and GATK both found
+is one `Mutation` and two calls. Two columns say what it asserts:
 
-Both columns are gone. The two questions they conflated are now asked of separate columns:
+- **`present`** -- is this mutation in this sample. False means it was looked for and found
+  absent (which renders the read-count cell), null that nothing was recorded. This is the column
+  every read path asks.
+- **`source`** -- who says so: the name of a call set, or `"manual"` for a person. Null is a call
+  stored before callers were recorded.
 
-- **`present`** -- is this mutation in this sample. True is an assertion that it is, False
-  that it was looked for and found absent (which renders the read-count cell), null that
-  nothing was recorded.
-- **`source`** -- who asserted it: `"breseq"` from the importer, `"manual"` from the editor.
-  Null means imported before that column existed, which is its own thing and must not be
-  read as "unknown caller".
+**A `CallSet` is one run of one caller on one sample**, and is the unit an import replaces:
+importing GATK's results rewrites GATK's calls and nobody else's. It also says which callers were
+*run*, so "GATK found nothing" differs from "GATK was not run". `source` holds its name rather
+than a foreign key because `MutationEdit` copies that column into snapshots. The name is the
+caller's own unless two runs of one caller are kept, and then only the **primary** one counts. A
+person has no set.
 
-The migration that dropped them backfilled `present=True` wherever a caller flag was set and
-`present` was null, then dropped the columns -- in that order, because a row whose presence was
-recorded only in a flag would otherwise become a row about which nothing was ever recorded, and
-those render nowhere. (That migration and the test that drove it through the executor went
-with the migration reset; the ordering rule is what to keep.)
+**`mutint_sample/merged_calls.py` is the only place calls are merged, and nothing merged is
+stored.** `counted_calls(queryset)` picks one real row per (sample, mutation) in the database, so
+its callers go on filtering and joining as if there were one caller. A mutation is present if
+anyone says so; its frequency is the leading caller's (`callers.py`: a person, breseq, GATK, the
+rest), never an average. `calls_for_samples`, `get_evolved_call_queryset` and
+`get_all_calls_filtered` already return counted calls. **Apply a frequency filter after merging**,
+or a call breseq puts below the cutoff is counted on GATK's word.
+`mutint_sample/tests/second_caller.py` is the test for a new reader: a second caller with the same
+mutations must change no answer.
 
-**Old change-log snapshots needed no migration.** `history._call_kwargs` builds its
-kwargs by walking `CALL_FIELDS` and calling `snapshot.get(field)`, so the two keys left
-behind in stored `MutationEdit.call` blobs are simply never read again.
-The migration that wrote those blobs had its own copy of the field list and skipped a column
-the model did not have, because which side of the drop it ran on depended on where it fell in
-a given database's graph.
+**Which caller a file is from** (`callers.from_headers`, `incoming.choose`): the `metadata.csv` row, then what the
+person importing typed, then `#=CALLER` or `##caller=`, which may be any name, then `#=PROGRAM`,
+`#=AUTHOR` or `##source`, which count only when they name a caller MutInt knows -- `#=AUTHOR` is
+usually a person. Otherwise a `.gd` is breseq's and a VCF is `vcf`. One file is one caller's.
+
+**`mutint_import/incoming.py` looks at every file before any is written.** It refuses two that
+are one caller's results for one sample, and asks -- through the same `ConfirmationRequired` a
+contig rename uses -- whether to replace results that are there or keep both, and whether to keep
+hand edits. The command line does not ask: `--caller`, `--call-set`, `--primary`, `--keep-edits`.
+The answers are held for the duration of the drop by `incoming.applying`, as `metadata.applying`
+holds the CSV.
+
+**The order of imports does not matter.** What a sample says of itself (clone or population,
+header, read files) comes from its leading set, and each set keeps its own copy, so deleting one
+shows the next one's (`call_sets.follow_lead`). Only a breseq `.gd` or results folder touches
+`UncalledRegion`; another caller's silence is not a statement about coverage.
+
+**Hand edits belong to the set they were made on.** `history.hand_edits` works out the net edits
+since that set's last import from the log, because a deletion leaves no row, and `reapply` makes
+them again as one edit set, matched by allele key. Hand-added calls go with the leading set.
+
+**Exports are one file per source.** `export_gd_text(sample, sources)` with one source is that
+caller's own file, a person's being `#=CALLER manual`, and importing them all in one drop gives
+the sample back. With several, or none named, it is one merged file with each mutation once
+(`#=CALLER merged`), because gdtools applies every line it is given. A sample with one caller and
+some hand-added mutations stays one file. The Export tab on the sample's page offers the choice.
+
+**The Callers page** (`/experiment/<pk>/callers/`, from Edit samples) deletes a caller's results
+and switches which of two runs counts; `./mutint delete_calls` does the first. Deleting is not in
+the change log, so it is typed to confirm, and a restore that would bring back a deleted set's
+call skips it and says so. What is left is what never having imported the caller would have left.
+A component keeping something per set registers `register_call_sets_changed_hook`.
 
 ### Editing a sample's mutations, and the history that makes it safe
 
@@ -4842,6 +4870,11 @@ experiment's name and notes, the populations' description/species/strain, each s
 flags, description and four `mutint_core` groups, the publications and the ancestor. A lock
 is not carried and nothing about the project is. Derived data is rebuilt once at the end,
 after the ancestor is set, since it subtracts that sample.
+
+**A sample with several callers lists its files under `calls`**, each with its caller, version
+and whether it counts, and that makes the archive version 2. Version 1 is written whenever no
+sample needs it, so an older MutInt can read an archive of a one-caller experiment. An empty
+`calls` says no caller was run, which is not the same as finding nothing.
 
 Five decisions are load-bearing:
 

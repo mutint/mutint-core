@@ -160,7 +160,7 @@ def import_samples_into(experiment, root, user=None):
     """
     from mutint_import.gd_import import prepare_experiment_by_id
 
-    context = prepare_experiment_by_id(experiment.id)
+    context = prepare_experiment_by_id(experiment.id, user=user)
     return _import_samples(context, root, report_loose_gd=False, user=user)
 
 
@@ -221,12 +221,13 @@ def _import_samples(context, root, report_loose_gd, user=None):
             # all, which is most of why four of them sat unnoticed until somebody went looking
             # in the database. `cancellable=True` is a promise `build_coverage` keeps: it polls
             # at entry.
-            jobs.enqueue(tasks.build_coverage, seq_experiment.id,
-                         user=user,
-                         label="Coverage \u2014 %s" % sample_name,
-                         component="mutint_import",
-                         experiment=experiment,
-                         cancellable=True)
+            if sample_name not in context.get("calls_only", ()):
+                jobs.enqueue(tasks.build_coverage, seq_experiment.id,
+                             user=user,
+                             label="Coverage \u2014 %s" % sample_name,
+                             component="mutint_import",
+                             experiment=experiment,
+                             cancellable=True)
             entry = {"file": sample_name, "mutations": count, "error": None,
                      "warnings": warnings, "replaced": replaced,
                      "named_by": context.get("placements", {}).get(sample_name)}
@@ -306,6 +307,7 @@ def _import_one_sample(sample_dir, sample_name, context):
 
     with open(gd_path, "rb") as handle:
         document = _parse_document(handle)
+    document.file_name = sample_name
 
     seq_experiment, count, replaced = import_document_as_sample(
         document, sample_name, context)
@@ -317,6 +319,12 @@ def _import_one_sample(sample_dir, sample_name, context):
     record_document_inputs(seq_experiment, document, sample_name,
                            kind=inputs.KIND_FOLDER)
     record_document_header(seq_experiment, document)
+
+    if not document.call_set.is_primary:
+        # The reads, the coverage and the report are one per sample and belong with the run
+        # that counts. This one is kept to be compared: its calls and uncalled regions only.
+        context.setdefault("calls_only", set()).add(sample_name)
+        return count, seq_experiment, warnings, replaced
 
     sample_store = store.ensure_dir(store.sample_dir(seq_experiment.id))
     shutil.copyfile(gd_path, os.path.join(sample_store, store.SAMPLE_GD))

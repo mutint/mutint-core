@@ -21,10 +21,12 @@ placeholder `Media`, `Instrument` and `FreezerBox` rows to satisfy required fore
 that nothing ever read.
 """
 
+import copy
 import logging
 import os
 
 from django.db import transaction
+from django.db.models import Q
 
 from mutint_experiment.models import (
     Experiment,
@@ -32,15 +34,15 @@ from mutint_experiment.models import (
     Project,
 )
 from mutint_common.plugin_registry import run_sample_import_hooks
-from mutint_import import allele, annotation, identity
+from mutint_import import allele, annotation, identity, incoming
 from mutint_import import metadata as sample_metadata
 from mutint_import import sniff
 from mutint_import.annotate.donor import DONOR_TYPES, donor_description
 from mutint_import.gene_annotation import get_annotated_gene_list
 from mutint_import import sample_names
-from mutint_import.sample_names import parse_sample_identity
-from mutint_sample import inputs
+from mutint_sample import call_sets, callers, inputs
 from mutint_sample.models import (
+    CallSet,
     Mutation,
     MutationCall,
     Sample,
@@ -48,14 +50,13 @@ from mutint_sample.models import (
 )
 
 from genomediff import GenomeDiff
-from genomediff.records import TYPE_SPECIFIC_FIELDS
+from genomediff.records import MetadataDict, TYPE_SPECIFIC_FIELDS
 from mutint_experiment import paths
 
 logger = logging.getLogger("mutint_import.gd_import")
 
-# Which caller produced a call. Recorded per row so other variant
-# callers can be added alongside breseq later.
-BRESEQ_SOURCE = "breseq"
+# The call set of a breseq run, unless somebody named it.
+BRESEQ_SOURCE = callers.BRESEQ
 
 
 class SeqIdMismatch(Exception):
@@ -140,7 +141,7 @@ def _prepare_experiment(project_name, experiment_name, owner_name, is_public):
     return {"experiment": experiment}
 
 
-def prepare_experiment_by_id(experiment_id):
+def prepare_experiment_by_id(experiment_id, user=None):
     """Context for adding to an *existing* experiment, identified by primary key.
 
     The web paths use this rather than `_prepare_experiment`, whose name-based
@@ -150,9 +151,11 @@ def prepare_experiment_by_id(experiment_id):
 
     It also avoids `try_creating_project` -> `find_user`, which prompts on stdin and therefore
     cannot run inside a web request.
+
+    `user` is whoever is importing, for the edit history when hand edits are kept.
     """
     experiment = Experiment.objects.get(pk=experiment_id)
-    return {"experiment": experiment}
+    return {"experiment": experiment, "user": user}
 
 
 def _is_storable(record):
@@ -183,11 +186,13 @@ def parse_warnings(document):
 
 def import_warnings(document):
     """Everything to tell the person who dropped this file, once its mutations are written."""
-    return parse_warnings(document) + list(getattr(document, "placement_notes", ()))
+    return (parse_warnings(document) + list(getattr(document, "placement_notes", ()))
+            + list(getattr(document, "edit_notes", ())))
 
 
 def _import_one_file(uploaded, filename, context):
     document = _parse_document(uploaded)
+    document.file_name = filename
     sample_name = filename[:-3] if filename.lower().endswith(".gd") else filename
     sample, count, _replaced = import_document_as_sample(
         document, sample_name, context)
@@ -222,7 +227,21 @@ def record_document_header(sample, document):
     header = [[name, "" if value is None else str(value)]
               for name, values in metadata.lists()
               for value in values]
-    sample.set_record(Sample.COMPONENT, GD_RECORD, {"header": header})
+    keep_with_call_set(sample, document, {GD_RECORD: {"header": header}})
+
+
+def keep_with_call_set(sample, document, groups):
+    """Keep what a file said about itself with the call set it became.
+
+    The sample shows it only while that set leads (`call_sets.keep_details`), so a second
+    caller's header does not displace breseq's.
+    """
+    call_set = getattr(document, "call_set", None)
+    if call_set is not None:
+        call_sets.keep_details(sample, call_set, None, groups)
+        return
+    for group, value in groups.items():
+        sample.set_record(Sample.COMPONENT, group, value)
 
 
 def record_document_inputs(sample, document, filename, kind=inputs.KIND_GENOMEDIFF):
@@ -240,7 +259,7 @@ def record_document_inputs(sample, document, filename, kind=inputs.KIND_GENOMEDI
     reads = read_files_named_by(document)
     entries = (inputs.read_entries(reads) if reads
                else [inputs.Input(kind, filename)])
-    inputs.record_inputs(sample, entries)
+    inputs.record_inputs(sample, entries, call_set=getattr(document, "call_set", None))
 
 
 def import_document_as_sample(document, sample_name, context, aliases=()):
@@ -251,38 +270,22 @@ def import_document_as_sample(document, sample_name, context, aliases=()):
     identity through exactly one rule.
 
     Returns ``(seq_experiment, mutation_count, replaced)``, where ``replaced`` is how many
-    calls this sample already had. **Re-importing a sample is deliberately allowed
-    and deliberately destructive**: `_database_gd_mutations` clears the sample's
-    calls before writing its own, which is how a corrected breseq run replaces the
-    call set it supersedes, and `test_reimport_is_idempotent` pins it.
-
-    What that leaves is a silence worth breaking. A drop containing a sample the experiment
-    already holds does not add to it, it *supersedes* it -- so the count is handed back for
-    the caller to report. This is not the same as two folders of one name inside a single
-    drop, which `breseq_folder._import_samples` refuses outright: there, neither is an
-    update of the other and there is no way to tell which was meant.
+    calls went to make room. **One caller's results replace that caller's and nobody else's**:
+    importing GATK's onto a sample breseq called leaves breseq's calls as they are, and
+    importing breseq's again rewrites them, which is how a corrected run supersedes the one
+    before it. `mutint_import.incoming` decides whose results a file is and which call set they
+    go to; `document.call_set` is that set afterwards.
     """
     _check_seq_ids(document, context["experiment"], sample_name)
 
-    # Three sources, asked in order, and the first that answers wins: a metadata.csv row
-    # for this input, the file's own header, then the filename. See mutint_import/metadata.py
-    # for why the override lands here rather than as a relabel afterwards.
-    identity = parse_sample_identity(sample_name)
-    # `aliases` are other names a metadata.csv row may have used for this input -- a VCF's
-    # filename, where the sample is named by its column. Asked after the name itself.
-    row = sample_metadata.row_for(sample_name)
-    for alias in aliases:
-        if row is not None:
-            break
-        row = sample_metadata.row_for(alias)
-    placed_by = sample_metadata.BY_CSV
-    if row is None:
-        row = sample_metadata.coordinate_from_headers(
-            getattr(document, "metadata", None) or {}, where="%s's header" % sample_name,
-            filename_identity=identity, filename_stem=sample_name)
-        placed_by = sample_metadata.BY_HEADER
-    if row is None:
-        placed_by = sample_metadata.BY_FILENAME
+    # Where the sample goes and whose results these are, by the rules `incoming.check` has
+    # already asked them of for the whole drop.
+    metadata = getattr(document, "metadata", None) or {}
+    is_vcf = getattr(document, "records_are_converted", False)
+    row, identity, placed_by = incoming.placement(metadata, sample_name, aliases)
+    choice = incoming.choose(
+        incoming.find_sample(context["experiment"], row, identity, sample_name)[0],
+        metadata, is_vcf, row)
     context.setdefault("placements", {})[sample_name] = placed_by
 
     # The treatment is descriptive rather than placement, so it is read from the header
@@ -313,12 +316,95 @@ def import_document_as_sample(document, sample_name, context, aliases=()):
         seq_experiment.treatment = header_treatment
         seq_experiment.save(update_fields=["treatment"])
 
-    # Counted before the write, which is what clears them.
-    replaced = MutationCall.objects.filter(
-        sample=seq_experiment).count()
+    # Imported here because the edit history reads this module's own rules.
+    from mutint_curate import history
 
-    return seq_experiment, _database_gd_mutations(
-        seq_experiment, document, context.get("experiment")), replaced
+    experiment = context["experiment"]
+    if choice.caller == callers.MANUAL:
+        return (seq_experiment,) + _import_by_hand(seq_experiment, document, context)
+
+    before = call_sets.lead_of(seq_experiment)
+    call_set, existed = call_sets.write_to(
+        seq_experiment, choice.caller, choice.name, version=choice.version,
+        primary=choice.primary, file_name=getattr(document, "file_name", "") or sample_name,
+        source_name=sample_name, is_clonal=_is_clonal(metadata),
+        sequencing=_sequencing(metadata))
+    document.call_set = call_set
+    leads = call_sets.lead_of(seq_experiment).pk == call_set.pk
+
+    # What somebody did to this set by hand, read before the import takes the rows away.
+    keep_edits = existed and incoming.answers().keep_edits
+    edits = history.hand_edits(experiment, _as_it_was(call_set, choice)) if keep_edits else []
+
+    going = Q(source=call_set.name)
+    if (existed and before is not None and before.pk == call_set.pk and not keep_edits
+            and seq_experiment.pk not in context.get("by_hand", ())):
+        # Hand-added mutations stand beside the results of the caller that leads, so
+        # importing those again replaces both, unless this drop brought them. Another caller's import leaves them alone.
+        going |= Q(source=callers.MANUAL)
+    if call_set.caller == callers.BRESEQ and call_set.is_primary:
+        # From before calls said who made them, when breseq's were most of what there was.
+        going |= Q(source__isnull=True)
+    going = MutationCall.objects.filter(going, sample=seq_experiment)
+    replaced = going.count()
+    going.delete()
+
+    count = _database_gd_mutations(seq_experiment, document, experiment, call_set)
+    if edits:
+        document.edit_notes = history.reapply(
+            experiment, context.get("user"), call_set, edits)
+
+    if leads:
+        call_sets.follow_lead(seq_experiment, before)
+        call_sets.show_files(seq_experiment, call_set)
+        if row is not None and row.is_clonal is not None \
+                and seq_experiment.is_clonal != row.is_clonal:
+            seq_experiment.is_clonal = row.is_clonal
+            seq_experiment.save(update_fields=["is_clonal"])
+    return seq_experiment, count, replaced
+
+
+def _import_by_hand(sample, document, context):
+    """Write a file of hand-added mutations, which belong to no call set.
+
+    It replaces what was added to the sample by hand before, or with `keep_edits` adds to it.
+    """
+    call_set = CallSet(sample=sample, name=callers.MANUAL, caller=callers.MANUAL)
+    document.call_set = call_set
+    context.setdefault("by_hand", set()).add(sample.pk)
+    old = MutationCall.objects.filter(sample=sample, source=callers.MANUAL)
+    old_ids = list(old.values_list("pk", flat=True))
+    keep = incoming.answers().keep_edits
+    if not keep:
+        old.delete()
+    count = _database_gd_mutations(sample, document, context["experiment"], call_set)
+    if keep:
+        written = (MutationCall.objects.filter(sample=sample, source=callers.MANUAL)
+                   .exclude(pk__in=old_ids).values("mutation_id"))
+        old_ids = list(MutationCall.objects.filter(pk__in=old_ids, mutation_id__in=written)
+                       .values_list("pk", flat=True))
+        MutationCall.objects.filter(pk__in=old_ids).delete()
+    return count, len(old_ids)
+
+
+def _as_it_was(call_set, choice):
+    """`call_set` with the date of the import being replaced, which edits are counted from."""
+    was = copy.copy(call_set)
+    was.imported_at = choice.existing.imported_at if choice.existing is not None else None
+    return was
+
+
+def _is_clonal(metadata):
+    """breseq marks a polymorphism run with `-p`. That is the *mixed* case, so the stored flag
+    is its negation -- the one place in the suite that turns the .gd into polarity."""
+    return " -p" not in (metadata.get("COMMAND", "") or "")
+
+
+def _sequencing(metadata):
+    """The `REFSEQ` header names the *genome*, and shares no spelling with `Mutation.seq_id`,
+    which is a contig within that genome."""
+    return {"date": metadata.get("CREATED", "") or "",
+            "reference_genome": metadata.get("REFSEQ", "") or ""}
 
 
 def _place_by_metadata(context, document, row, sample_name):
@@ -516,17 +602,9 @@ def _get_or_create_chain(context, document, population_name, time_point,
     experiment = context["experiment"]
     metadata = document.metadata
 
-    # The `.gd`'s REFSEQ header names the *genome*, and lands on the sample's
-    # `sequencing` group.
-    # It shares no spelling with `Mutation.seq_id`, which is a contig within that genome --
-    # both were called `seq_id` until the column was renamed.
-    reference_genome = metadata.get("REFSEQ", "") or ""
-    sequencing_date = metadata.get("CREATED", "") or ""
-    # breseq marks a polymorphism run with -p. That is the *mixed* case, so the stored
-    # flag is its negation -- the one place in the suite that turns the .gd into polarity.
-    # A metadata row or header that said `sample_type` outranks it.
+    # A metadata row or header that said `sample_type` outranks the command line.
     if is_clonal is None:
-        is_clonal = " -p" not in (metadata.get("COMMAND", "") or "")
+        is_clonal = _is_clonal(metadata)
 
     population, _ = Population.objects.get_or_create(experiment=experiment, name=population_name)
     label = sample_names.sample_label(sample_label, replicate)
@@ -537,12 +615,8 @@ def _get_or_create_chain(context, document, population_name, time_point,
         defaults={
             "source_name": sample_name,
             "is_clonal": is_clonal,
-            # The `[:200]` slices that stood on the next two are gone with the columns they
-            # were cut to fit; the values are stored as the header gave them.
             "supplemental_data": {Sample.COMPONENT: {
-                Sample.SEQUENCING: {"date": sequencing_date,
-                                    "reference_genome": reference_genome},
-            }},
+                Sample.SEQUENCING: _sequencing(metadata)}},
             # A label to read the sample by, on creation only: `label`
             # prefers it, so `Ara-2_500gen_763A` shows as itself rather than as
             # `AAra-2 F500 I763A`. Not part of the identity -- a sample found by its
@@ -574,9 +648,7 @@ def _get_or_create_autonumbered_chain(context, document, sample_name):
     """
     experiment = context["experiment"]
 
-    existing = Sample.objects.filter(
-        source_name=sample_name,
-        **{paths.to_experiment(): experiment}).first()
+    existing = incoming.known_as(experiment, sample_name)
     if existing is not None:
         return existing
 
@@ -591,12 +663,9 @@ def _get_or_create_autonumbered_chain(context, document, sample_name):
         # label() prefers the description, so this is what makes the
         # sample show up as "Ara-1_500gen_762B" rather than a generic "A1 F1 I3".
         description=sample_name[:300],
-        is_clonal=" -p" not in (metadata.get("COMMAND", "") or ""),
+        is_clonal=_is_clonal(metadata),
         source_name=sample_name,
-        supplemental_data={Sample.COMPONENT: {
-            Sample.SEQUENCING: {"date": metadata.get("CREATED", "") or "",
-                                "reference_genome": metadata.get("REFSEQ", "") or ""},
-        }})
+        supplemental_data={Sample.COMPONENT: {Sample.SEQUENCING: _sequencing(metadata)}})
 
 
 def _next_sample_number(population, time_point):
@@ -657,20 +726,27 @@ def _check_seq_ids(document, experiment, sample_name):
             % (sample_name, ", ".join(unknown), ", ".join(sorted(known))))
 
 
-def _database_gd_mutations(seq_experiment, document, experiment=None):
+def _database_gd_mutations(seq_experiment, document, experiment=None, call_set=None):
     """Create Mutation + MutationCall rows from the parsed mutations.
 
-    Re-importing the same sample is idempotent: existing MutationCalls for this
-    Sample are cleared first, and Mutations are deduplicated per experiment, by
-    allele key where the experiment uses them (`identity`).
+    Writes one call set, whose earlier calls the caller has cleared (`breseq`'s are cleared
+    here when none is named). Mutations are deduplicated per experiment, by
+    allele key where the experiment uses them (`identity`), and that shared row is all that
+    links one caller's call to another's.
 
     When the experiment has a reference, the records are annotated first, so gene,
     codon and amino-acid fields come from the reference rather than from whatever
     the .gd happened to carry. A .gd dropped before any reference simply imports
     unannotated; `./mutint reannotate` fills it in once one arrives."""
-    MutationCall.objects.filter(sample=seq_experiment).delete()
+    if call_set is None:
+        call_set, _existed = call_sets.write_to(seq_experiment, callers.BRESEQ)
+        document.call_set = call_set
+        MutationCall.objects.filter(sample=seq_experiment, source=call_set.name).delete()
 
     records = [record for record in document.mutations if _is_storable(record)]
+    # What else each call keeps, by group: the VCF line it came from.
+    kept_with = {id(record): groups for record, groups in
+                 zip(document.mutations, getattr(document, "call_records", ()))}
     verbatim = [{
         "type": record.type,
         "id": record.id,
@@ -737,14 +813,20 @@ def _database_gd_mutations(seq_experiment, document, experiment=None):
             sample=seq_experiment,
             mutation=mutation,
             present=True,
-            source=BRESEQ_SOURCE,
+            source=call_set.name,
             frequency=_coerce_frequency(attributes.get("frequency")),
             supplemental_data=Mutation.genome_diff_container(written)))
+        for group, value in (kept_with.get(id(record)) or {}).items():
+            mutation_calls[-1].set_record(MutationCall.COMPONENT, group, value, save=False)
 
     _record_links(records, mutation_calls, row_ids)
     document.placement_notes = _placement_notes(mutation_calls)
     MutationCall.objects.bulk_create(mutation_calls)
-    _database_uncalled_regions(seq_experiment, document)
+    if call_set.caller == callers.BRESEQ and not getattr(
+            document, "records_are_converted", False):
+        # Only a breseq `.gd` says where it could not call. Another caller's file saying
+        # nothing about it is not a statement that everything was covered.
+        _database_uncalled_regions(seq_experiment, document, call_set)
     # Whatever else a component wants out of this document -- the evidence no mutation
     # accounts for, say -- it reads here, from the one parse, after the calls are written.
     run_sample_import_hooks(seq_experiment, document)
@@ -833,8 +915,8 @@ def _record_links(records, mutation_calls, row_ids):
 def _line_ids(calls):
     """`(id per call, {mutation pk: [ids]})` for one exported file.
 
-    A line's id is its mutation's pk, which names the row it came from. A sample can hold two
-    calls of one mutation -- a caller that wrote one deletion at two places in a repeat -- and
+    A line's id is its mutation's pk, which names the row it came from. A caller can write one
+    mutation twice in a sample -- an AMP inside an identical AMP -- and
     breseq's reader refuses a file whose ids repeat, so the later ones are numbered past
     every pk in the file.
     """
@@ -898,7 +980,7 @@ def repoint_links(moves):
             call.set_record(MutationCall.COMPONENT, LINKS_RECORD, links)
 
 
-def _database_uncalled_regions(seq_experiment, document):
+def _database_uncalled_regions(seq_experiment, document, call_set):
     """Record the regions a .gd's MC (missing coverage) evidence says were not called.
 
     mutint_stats counts them per sample, and mutint-phylogeny reads them to mark a site
@@ -908,7 +990,8 @@ def _database_uncalled_regions(seq_experiment, document):
     Only the breseq-directory CLI path used to write them, so a web-imported sample had
     none; both paths go through here now.
     """
-    UncalledRegion.objects.filter(sample=seq_experiment).delete()
+    UncalledRegion.objects.filter(
+        Q(source=call_set.name) | Q(source__isnull=True), sample=seq_experiment).delete()
     for record in document.evidence:
         if record.type != "MC":
             continue
@@ -929,11 +1012,15 @@ def _database_uncalled_regions(seq_experiment, document):
             seq_id=attributes.get("seq_id"),
             start=start,
             end=end,
-            sample=seq_experiment)
+            sample=seq_experiment,
+            source=call_set.name)
 
 
-def export_gd_text(seq_experiment):
-    """Reconstruct a GenomeDiff (.gd) file for a Sample's mutations.
+def export_gd_text(seq_experiment, sources=None):
+    """Reconstruct a GenomeDiff (.gd) file for a Sample.
+
+    `sources` names whose calls: one call set's, or `manual`, for that file alone, and several
+    for one file merging them. None is everything that counts (`call_sets.exported`).
 
     The result is a valid ``.gd`` accepted by ``gdtools APPLY`` (resolution of MOB
     ``repeat_name`` / CON/INT ``region`` still requires the reference genbank named
@@ -941,12 +1028,10 @@ def export_gd_text(seq_experiment):
     is the file's own, replayed, followed by the lines MutInt writes itself. See
     `export_gd_header`.
     """
-    lines = export_gd_header(seq_experiment)
-    calls = (MutationCall.objects
-                .filter(sample=seq_experiment)
-                .select_related("mutation")
-                .order_by("pk"))
-    calls = sorted(calls, key=_written_position)
+    export = call_sets.exported(seq_experiment, sources)
+    lines = export_gd_header(seq_experiment, export)
+    calls = sorted(export.calls.select_related("mutation").order_by("pk"),
+                   key=_written_position)
     line_ids, lines_of = _line_ids(calls)
     for mutation_call, line_id in zip(calls, line_ids):
         gd_line = mutation_call.to_gd_line(entry_id=line_id,
@@ -965,7 +1050,16 @@ _SAMPLE_TYPE_KEY = "SAMPLE_TYPE"
 _TREATMENT_KEY = "TREATMENT"
 
 
-def export_gd_header(sample):
+def _as_metadata(header):
+    """A stored header as the reader gives one, without the lines MutInt writes itself."""
+    metadata = MetadataDict()
+    for name, value in header:
+        if name.lower() not in callers.OWN_KEYS:
+            metadata.add(name, value)
+    return metadata
+
+
+def export_gd_header(sample, export=None):
     """The `#=` lines of a sample's `.gd`, as a list without newlines.
 
     Two parts. **The file's own header replayed**, from what `record_document_header` kept,
@@ -981,19 +1075,26 @@ def export_gd_header(sample):
     `SAMPLE_TYPE clone|population`, then `TREATMENT` when the sample has one. Last, one
     `READSEQ` per read file the sample records, only when the replayed header named none,
     since a header breseq wrote already has them.
+
+    And `CALLER`, where the file would otherwise be taken for another caller's: see
+    `call_sets.header_names`.
     """
-    stored = sample.record(GD_RECORD).get("header") or []
+    export = export or call_sets.exported(sample)
+    details = export.details
+    stored = details.record(GD_RECORD).get("header") or []
+    named = call_sets.header_names(_as_metadata(stored), export)
     lines = ["#=GENOME_DIFF\t1.0"]
     replayed_keys = set()
     for name, value in stored:
         if name == "GENOME_DIFF":
             continue
-        if sample_metadata.is_placement_key(name):
+        if sample_metadata.is_placement_key(name) or name.lower() in callers.OWN_KEYS:
             continue
         replayed_keys.add(name)
         lines.append("#=%s\t%s" % (name, value))
+    lines.extend("#=%s\t%s" % line for line in named)
     if not stored:
-        sequencing = sample.sequencing
+        sequencing = details.record(Sample.SEQUENCING)
         if sequencing.get("reference_genome"):
             lines.append("#=REFSEQ\t%s" % sequencing["reference_genome"])
         if sequencing.get("date"):
@@ -1009,7 +1110,7 @@ def export_gd_header(sample):
     if sample.treatment:
         lines.append("#=%s\t%s" % (_TREATMENT_KEY, sample.treatment))
     if "READSEQ" not in replayed_keys:
-        for item in sample.inputs:
+        for item in details.record(Sample.INPUTS).get("items") or []:
             if item.get("kind") == inputs.KIND_READS and item.get("value"):
                 lines.append("#=READSEQ\t%s" % item["value"])
     return lines

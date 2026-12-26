@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% load static %}
+{% comment %} Whose results each sample holds: see mutint_experiment/callers_views.py. Reached from
+   the Samples page's Callers button. {% endcomment %}
+{% block title %}{{ title }}{% endblock %}
+{% block scripts_and_style %}
+    <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
+{% endblock %}
+{% block header %}{% include "experiment_header.html" with page=template_header %}{% endblock %}
+{% block content %}
+    {% csrf_token %}
+    <p style="color: #666; max-width: 60em;">
+        Each sample can hold results from several programs. Every page counts a mutation once
+        per sample, whichever of them found it. Reads, coverage and the <i>breseq</i> report
+        belong to the sample and stay when its calls are deleted.
+    </p>
+    {% if lock_refusal %}<div class="alert alert-warning">{{ lock_refusal }}</div>{% endif %}
+    <div id="cl-error" style="color: #a00; margin-bottom: 0.5em;"></div>
+    {% if not columns and not by_hand %}
+        <p>This experiment has no results yet.</p>
+    {% else %}
+    <div style="overflow-x: auto;">
+    <table class="table table-condensed" id="cl-table" style="width: auto;">
+        <thead><tr>
+            <th>Sample</th>
+            {% for column in columns %}
+            <th>{{ column.label }}
+                <span style="font-weight: normal; opacity: 0.75;">{{ column.samples }} sample{{ column.samples|pluralize }}</span>
+                {% if can_edit %}<button type="button" class="btn btn-default btn-xs cl-delete"
+                    data-caller="{{ column.caller }}" data-what="{{ column.label }}'s results in every sample">Delete all</button>{% endif %}
+            </th>
+            {% endfor %}
+            {% if by_hand %}<th>By hand</th>{% endif %}
+        </tr></thead>
+        <tbody>
+        {% for row in rows %}
+        <tr>
+            <td><a href="/mutations/breseq?experiment_id={{ experiment.id }}&amp;sample_id={{ row.sample.id }}">{{ row.sample.label }}</a></td>
+            {% for cell in row.cells %}
+            <td>
+                {% for one in cell %}
+                <div style="white-space: nowrap;{% if not one.set.is_primary %} color: #888;{% endif %}">
+                    {% if one.several %}<b>{{ one.set.name }}</b>{% if one.set.is_primary %} (counted){% endif %}:{% endif %}
+                    {{ one.calls }} call{{ one.calls|pluralize }}{% if one.set.version %}, version {{ one.set.version }}{% endif %}
+                    {% if can_edit %}
+                        {% if one.several and not one.set.is_primary %}<button type="button" class="btn btn-default btn-xs cl-use"
+                            data-id="{{ one.set.id }}">Use this one</button>{% endif %}
+                        <button type="button" class="btn btn-default btn-xs cl-delete" data-id="{{ one.set.id }}"
+                            data-what="{{ one.set.label }}'s results in {{ row.sample.label }}">Delete</button>
+                    {% endif %}
+                    {% if one.set.file_name %}<br><small style="color: #888;">{{ one.set.file_name }}</small>{% endif %}
+                </div>
+                {% endfor %}
+            </td>
+            {% endfor %}
+            {% if by_hand %}<td>{% if row.by_hand %}<a href="/curate/?experiment_id={{ experiment.id }}&amp;sample_id={{ row.sample.id }}">{{ row.by_hand }}</a>{% endif %}</td>{% endif %}
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    {% endif %}
+    <a class="btn btn-default" href="/experiment/{{ experiment.id }}/samples/">Back to samples</a>
+
+<script type="text/javascript">
+(function () {
+    "use strict";
+    var base = "/experiment/{{ experiment.id }}/callers/";
+    var error = document.getElementById("cl-error");
+    function fail(err) { error.textContent = (err && err.message) || "That did not work."; }
+
+    document.querySelectorAll(".cl-delete").forEach(function (button) {
+        button.addEventListener("click", function () {
+            error.textContent = "";
+            var id = button.getAttribute("data-id");
+            var target = id ? {call_set_id: id} : {caller: button.getAttribute("data-caller")};
+            window.mutintPost(base + "delete/", Object.assign({preview: "1"}, target))
+                .then(function (counts) {
+                    var text = counts.calls + " call(s) in " + counts.samples + " sample(s) will be deleted. "
+                        + counts.mutations + " mutation(s) that nobody else called go with them.";
+                    if (counts.edited) {
+                        text += " So do " + counts.edited + " edited by hand.";
+                    }
+                    return window.mutintConfirmTyped(
+                        "Delete " + button.getAttribute("data-what") + "?",
+                        text + " The history page cannot undo this; importing the files again can.",
+                        "Delete", "DELETE");
+                }).then(function (confirmed) {
+                    if (!confirmed) { return; }
+                    return window.mutintPost(base + "delete/", target)
+                        .then(function () { window.location.reload(); });
+                }).catch(fail);
+        });
+    });
+    document.querySelectorAll(".cl-use").forEach(function (button) {
+        button.addEventListener("click", function () {
+            window.mutintPost(base + "use/", {call_set_id: button.getAttribute("data-id")})
+                .then(function () { window.location.reload(); }).catch(fail);
+        });
+    });
+})();
+</script>
+{% endblock %}

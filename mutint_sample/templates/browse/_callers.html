@@ -1,0 +1,10 @@
+{% comment %} What each caller reported, when more than one found this mutation in the sample. The
+   positions differ for an indel in a repeat: it is one mutation, and each caller's reads show
+   the gap where that caller put it. {% endcomment %}
+{% if callers %}
+<p class="browse-callers help-block">
+    Called by
+    {% for one in callers %}{{ one.caller }} at {{ one.position }}{% if one.frequency is not None %}
+    ({{ one.frequency|floatformat:1 }}%){% endif %}{% if not forloop.last %}; {% endif %}{% endfor %}.
+</p>
+{% endif %}

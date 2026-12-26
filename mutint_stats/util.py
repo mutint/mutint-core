@@ -1,6 +1,6 @@
 import re
 from mutint_common.constants import SAMPLE_TYPE_CLONAL, SAMPLE_TYPE_MIXED
-from mutint_sample.models import UncalledRegion
+from mutint_sample.merged_calls import counted_calls, uncalled_regions
 import logging
 
 from django.db.models import F, Sum
@@ -10,7 +10,8 @@ logger = logging.getLogger(__name__)
 
 
 def uncalled_bases_per_sample(sample_ids):
-    """``{sample_id: bases}`` -- how much of the genome could not be called, per sample.
+    """``{sample_id: bases}`` -- how much of the genome could not be called, per sample, by
+    the breseq run that counts.
 
     Summed in the database rather than in Python: one row per region and one aggregate,
     where the count it replaced was already a single query and it would be a shame to trade
@@ -23,8 +24,7 @@ def uncalled_bases_per_sample(sample_ids):
     that renders this as a percentage that can read as more than 100%.
     """
     return dict(
-        UncalledRegion.objects
-        .filter(sample_id__in=sample_ids)
+        uncalled_regions(sample_ids)
         .values_list("sample_id")
         .annotate(total=Sum(F("end") - F("start") + 1)))
 
@@ -77,8 +77,8 @@ def get_sample_info_list(samples):
     written, which is why that number never showed them. For an experiment with N samples the
     Overview issued 2N queries nobody was counting.
 
-    **Distinct mutations, not calls.** A sample can hold two calls of one mutation -- a caller
-    that wrote one deletion at two places in a repeat -- and it carries that mutation once.
+    **Mutations, not calls.** A sample holds a call of one mutation from every caller that
+    found it, and carries that mutation once (`counted_calls`).
 
     They are two queries rather than two annotations on one, for the standard reason: two
     joined aggregates on the same row multiply each other's counts.
@@ -101,10 +101,10 @@ def get_sample_info_list(samples):
     reference_length = _reference_length(experiment_id)
     mutation_counts = dict(
         exclude_ancestry(
-            MutationCall.objects.filter(sample_id__in=sample_ids),
+            counted_calls(MutationCall.objects.filter(sample_id__in=sample_ids)),
             experiment_id)
         .values_list('sample_id')
-        .annotate(total=Count('mutation_id', distinct=True)))
+        .annotate(total=Count('mutation_id')))
 
     rows = []
     for sample in samples:

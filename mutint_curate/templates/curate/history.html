@@ -120,8 +120,14 @@
                             sample_ids: "[]"
                         }).then(function (body) {
                             if (!body.changed) {
-                                swal("", "Nothing to do -- the mutations already match that "
-                                       + "point.", "info");
+                                swal("", body.skipped || "Nothing to do -- the mutations "
+                                       + "already match that point.", "info");
+                                return;
+                            }
+                            if (body.skipped) {
+                                swal("", body.skipped, "info").then(function () {
+                                    window.location.reload();
+                                });
                                 return;
                             }
                             window.location.reload();

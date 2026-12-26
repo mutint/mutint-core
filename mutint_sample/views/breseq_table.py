@@ -27,7 +27,9 @@ from mutint_experiment.permissions import can_edit_project
 from mutint_filter.util import filter_mutation_calls
 from mutint_filter.view_filter import get_view_filter
 from mutint_sample.breseq_report import build_rows, is_mixed
-from mutint_sample.models import ReferenceSequences, MutationCall
+from mutint_sample import call_sets
+from mutint_sample.merged_calls import listed_calls
+from mutint_sample.models import ReferenceSequences
 from mutint_sample.mutation_matrix import (DESCRIPTIVE, FILTER_PREFERENCE_PREFIX,
                                            GENE_LIST_COLUMNS, REFERENCES_PREFERENCE_PREFIX,
                                            SNP_TYPE_COLUMN, Column, contig_lengths,
@@ -103,6 +105,7 @@ def breseq_table(request):
             # adds after Description.
             "table_columns": _columns(is_mixed(sample)),
             "gene_list_columns": GENE_LIST_COLUMNS,
+            "export_sources": call_sets.source_choices(sample) if sample else [],
             "preferences_url": reverse("preferences"),
             "reference": reference,
             # The Filter tab: the matrix's descriptive columns, exactly, so a rule stored
@@ -238,7 +241,8 @@ def _rows_for(experiment, sample, view_filter=None, ancestral_ids=frozenset(), *
               show_ancestral=False):
     """This sample's rows, and how many of them the designated ancestor also carries.
 
-    The raw call queryset, through the reader's filter. What happens to the ancestral calls
+    One row per mutation however many callers found it (`listed_calls`), through the reader's
+    filter. What happens to the ancestral calls
     is the reader's other choice: hidden they are dropped here, before `build_rows`, because
     breseq stripes by row index and a row hidden afterwards would leave two neighbours the
     same shade; shown they stay, and `build_rows` tints them. The count is taken before the
@@ -248,7 +252,7 @@ def _rows_for(experiment, sample, view_filter=None, ancestral_ids=frozenset(), *
     the tint, and `ancestral_mutation_ids` says why it should not go back to the database.
     """
     call = filter_mutation_calls(
-        MutationCall.objects.filter(sample=sample).select_related("mutation"),
+        listed_calls(sample).select_related("mutation"),
         view_filter=view_filter)
     # filter_mutation_calls orders across samples; within one sample breseq
     # orders by reference then position.

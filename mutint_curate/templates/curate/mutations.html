@@ -75,6 +75,7 @@
         {% if is_delete_mode %}
         <div class="btn-row" id="me-toolbar" style="margin-bottom: 10px;">
             <button type="button" class="btn btn-danger" id="me-apply">&minus; Delete selected</button>
+            {% include "curate/_delete_sources.html" %}
         </div>
         <div id="me-error" style="color: #a00; margin-bottom: 0.5em;"></div>
         {% endif %}
@@ -230,7 +231,8 @@
                 window.mutintPost("/curate/delete/apply", {
                     experiment_id: "{{ experiment_id }}",
                     sample_id: "{{ selected_sample_id }}",
-                    call_ids: JSON.stringify(ids)
+                    call_ids: JSON.stringify(ids),
+                    sources: window.mutintDeleteSources()
                 }).then(function () {
                     window.location.reload();
                 }).catch(function (err) {

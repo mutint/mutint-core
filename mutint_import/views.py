@@ -14,6 +14,7 @@ from django.utils.http import content_disposition_header
 from mutint_experiment.models import Experiment
 from mutint_experiment.permissions import can_view_project
 from mutint_import import archive, gd_import, vcf_export
+from mutint_sample.call_sets import CallSetError
 from mutint_sample.models import Sample
 
 
@@ -41,17 +42,31 @@ def _viewable_sample(request, sample_id):
     return sample, None
 
 
+def _export(request, sample, write, extension):
+    """One download: `write(sample, sources)`, for the sources `?source=` names.
+
+    `?source=` may repeat. One gives that caller's own file, several one file merging them, and
+    none everything that counts, which for a sample one caller was run on is its whole file.
+    """
+    sources = [name for name in request.GET.getlist("source") if name]
+    try:
+        text = write(sample, sources)
+    except CallSetError as error:
+        return HttpResponse(str(error), status=404)
+    stem = sample.source_name or "sample_%s" % sample.pk
+    response = HttpResponse(text, content_type="text/plain")
+    response["Content-Disposition"] = content_disposition_header(
+        True, "%s.%s" % (".".join([stem] + sources), extension))
+    return response
+
+
 def gd_export_view(request, sample_id):
     """Download the reconstructed .gd for a Sample (gdtools APPLY input)."""
     sample, refusal = _viewable_sample(request, sample_id)
     if refusal is not None:
         return refusal
 
-    gd_text = gd_import.export_gd_text(sample)
-    filename = "%s.gd" % (sample.source_name or ("sample_%s" % sample_id))
-    response = HttpResponse(gd_text, content_type="text/plain")
-    response["Content-Disposition"] = 'attachment; filename="%s"' % filename
-    return response
+    return _export(request, sample, gd_import.export_gd_text, "gd")
 
 
 def vcf_export_view(request, sample_id):
@@ -61,11 +76,7 @@ def vcf_export_view(request, sample_id):
     if refusal is not None:
         return refusal
 
-    text = vcf_export.export_vcf_text(sample)
-    filename = "%s.vcf" % (sample.source_name or ("sample_%s" % sample_id))
-    response = HttpResponse(text, content_type="text/plain")
-    response["Content-Disposition"] = 'attachment; filename="%s"' % filename
-    return response
+    return _export(request, sample, vcf_export.export_vcf_text, "vcf")
 
 
 def archive_export_view(request, experiment_id):

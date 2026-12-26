@@ -24,6 +24,7 @@ its plugins ship.
                              # import breseq folders, .gd files and reference genomes
 ./mutint import <path> --experiment-id 4    # ...into an experiment that exists
 ./mutint delete 4 20 19       # soft-delete experiments by id
+./mutint delete_calls --experiment-id 4 --caller gatk   # one program's results; --dry-run first
 ./mutint purge_deleted --older-than 30
 ./mutint load_example         # list the datasets components ship; name one to load it
 ./mutint reannotate <id>      # recompute annotations against the stored reference

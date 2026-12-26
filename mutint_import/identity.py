@@ -40,15 +40,16 @@ def place(experiment, record, unplaced_like=None):
     """`(record, key)` for one record typed or logged rather than read from a file.
 
     The key is None, and the record as it was, where the experiment does not use keys.
-    `unplaced_like` is the mutation being edited: one that was left where it was as a piece of
-    a split insertion stays there, unless the edit moves it.
+    `unplaced_like` is the mutation being edited: one that was left where it was as one line of
+    several (`allele.place_all`) stays there, unless the edit moves it.
     """
     references = references_for_keys(experiment)
     if references is None:
         return dict(record), None
     sequence = sequence_of(references)(record.get("seq_id"))
     piece = (unplaced_like is not None
-             and record.get("type") == "INS" == unplaced_like.mutation_type
+             and record.get("type") in ("INS", "DEL")
+             and record.get("type") == unplaced_like.mutation_type
              and record.get("seq_id") == unplaced_like.seq_id
              and str(record.get("position")) == str(unplaced_like.start_position)
              and bool(unplaced_like.genome_diff)

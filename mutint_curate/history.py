@@ -30,6 +30,7 @@ would otherwise not have.
 """
 
 import logging
+from collections import namedtuple
 
 from django.db import transaction
 
@@ -298,7 +299,7 @@ def _resolve_mutation(experiment, mutation, identity):
 
 @transaction.atomic
 def apply_edits(experiment, user, kind, removals=(), additions=(), note="",
-                  restored_to=None, moves=()):
+                  restored_to=None, moves=(), reapplying=False):
     """Write an edit set and make it true. The only writer of MutationCall here.
 
     removals   MutationCall instances to delete.
@@ -306,6 +307,8 @@ def apply_edits(experiment, user, kind, removals=(), additions=(), note="",
                call snapshot, and optionally the live Mutation and a source sample.
     moves      `(sample_id, old mutation id, new mutation id)` for calls going from one row to
                another, so `before` and `within` links to them follow.
+    reapplying whether these are edits kept across an import (`reapply`), whose records have
+               to be put back as a restore's do.
 
     Returns the edit set, or None if there was nothing to do. An empty edit set would be a
     history entry recording that nothing happened -- noise on the page, and a step
@@ -351,8 +354,10 @@ def apply_edits(experiment, user, kind, removals=(), additions=(), note="",
     for entry in additions:
         identity = entry["identity"]
         resolved = _resolve_mutation(experiment, entry.get("mutation"), identity)
-        if kind == KIND_RESTORE:
-            was = identity.get("mutation_id") or getattr(entry.get("mutation"), "pk", None)
+        if kind == KIND_RESTORE or reapplying:
+            was = getattr(entry.get("mutation"), "pk", None)
+            if not reapplying:
+                was = identity.get("mutation_id") or was
             moves.append((entry["sample_id"], was, resolved.pk))
             # A change to the record alone left the row's key where it was, so the row found
             # is the right one holding the wrong record. Its own calls all have to be on the
@@ -571,8 +576,25 @@ def state_after(experiment, edit_set=None, sample_ids=None):
     return state
 
 
+def _has_a_place(entries):
+    """`(entries that can be put back, entries whose call set has been deleted)`.
+
+    A call somebody removed by hand is still in the log after its caller's results are
+    deleted, and putting it back would leave one stray call of a caller the sample no longer
+    has.
+    """
+    from mutint_sample.call_sets import deleted_names
+
+    entries = list(entries)
+    gone = deleted_names({entry["sample_id"] for entry in entries})
+    kept = [entry for entry in entries
+            if (entry["sample_id"], entry["snapshot"].get("source")) not in gone]
+    return kept, [entry for entry in entries if entry not in kept]
+
+
 def plan_restore(experiment, edit_set=None, sample_ids=None):
-    """(removals, additions) that would turn the live state into `state_after(edit_set)`.
+    """(removals, additions, skipped) that would turn the live state into
+    `state_after(edit_set)`; `skipped` are the entries whose call set no longer exists.
 
     Compared per key and by count, so a mutation deleted and later re-copied cancels out and
     produces no change at all -- which is what stops a restore across a long history from
@@ -611,24 +633,39 @@ def plan_restore(experiment, edit_set=None, sample_ids=None):
             removals.extend(call for call, _ in pairs)
             additions.extend(wanted for _, wanted in pairs)
 
-    return removals, additions
+    additions, skipped = _has_a_place(additions)
+    return removals, additions, skipped
 
 
-def restore(experiment, user, edit_set=None, sample_ids=None, note=""):
+def restore(experiment, user, edit_set=None, sample_ids=None, note="", skipped=None):
     """Put the experiment back to how it stood after `edit_set`, as a *new* edit set.
 
     Returns the new edit set, or None if the live state already matches -- restoring twice to
     the same point is a no-op the second time rather than a second identical history entry.
+    `skipped` is a list to collect what had no call set to go back to, for `skipped_note`.
     """
-    removals, additions = plan_restore(experiment, edit_set, sample_ids)
+    removals, additions, left_out = plan_restore(experiment, edit_set, sample_ids)
+    if skipped is not None:
+        skipped.extend(left_out)
     if not note:
         note = _restore_note(edit_set, sample_ids)
+    if left_out:
+        note += " " + skipped_note(left_out)
     edit = apply_edits(experiment, user, KIND_RESTORE,
                            removals=removals, additions=additions,
                            note=note, restored_to=edit_set)
     if edit is not None:
         rebuild_after_edit(experiment)
     return edit
+
+
+def skipped_note(skipped):
+    """What a restore leaves out, as a sentence."""
+    from mutint_sample.callers import label
+
+    names = sorted({label(entry["snapshot"].get("source")) for entry in skipped})
+    return ("%d mutation(s) called by %s were not put back, because those results have been "
+            "deleted." % (len(skipped), ", ".join(names)))
 
 
 def _restore_note(edit_set, sample_ids):
@@ -638,3 +675,173 @@ def _restore_note(edit_set, sample_ids):
     if edit_set is None:
         return "Restored %s to the originally imported mutations." % where
     return "Restored %s to the state after change #%d." % (where, edit_set.pk)
+
+
+# --- hand edits across a re-import ------------------------------------------------------------
+
+#: What somebody did to one of a call set's mutations, net of every step in between. `was` and
+#: `now` are logged identities: `was` alone is a deletion, `now` alone an addition, both a
+#: change from one to the other. `snapshot` is the call as they left it.
+HandEdit = namedtuple("HandEdit", ["was", "now", "snapshot"])
+
+
+def hand_edits(experiment, call_set):
+    """The net hand edits to one call set's calls since its results were last imported.
+
+    From the log and not the rows, because a deletion leaves no row; since the last import,
+    because that one has already replaced what came before it. Checked against the rows as well,
+    which is what settles a set stored before imports were dated: an edit an import has since
+    undone is not one. Hand-added calls are not here, belonging to no call set; see
+    `added_by_hand`.
+    """
+    edits = (MutationEdit.objects
+             .filter(sample=call_set.sample_id, snapshot__source=call_set.name)
+             .select_related("edit_set").order_by("edit_set__pk", "pk"))
+    if call_set.imported_at is not None:
+        edits = edits.filter(edit_set__created_at__gt=call_set.imported_at)
+    by_set = {}
+    for edit in edits:
+        by_set.setdefault(edit.edit_set_id, []).append(edit)
+    if not by_set:
+        return []
+
+    keyed = mutation_rows.references_for_keys(experiment) is not None
+
+    def identity_of(edit):
+        return (keyed_identity(experiment, edit.mutation_identity) if keyed
+                else edit.mutation_identity)
+
+    tracks = []      # [was, now, snapshot], each followed through every edit
+
+    def find(which, key):
+        for track in reversed(tracks):
+            other = track[1 - which]
+            if (track[which] is not None and key_from_identity(track[which]) == key
+                    and (which == 1 or other is None)):
+                return track
+        return None
+
+    for group in by_set.values():
+        removed = [edit for edit in group if edit.operation == OP_REMOVE]
+        added = [edit for edit in group if edit.operation == OP_ADD]
+        pairs = (list(zip(removed, added)) if group[0].edit_set.kind == KIND_EDIT else [])
+        steps = [(before, after) for before, after in pairs]
+        steps += [(edit, None) for edit in removed[len(pairs):]]
+        steps += [(None, edit) for edit in added[len(pairs):]]
+        for before, after in steps:
+            was = identity_of(before) if before is not None else None
+            now = identity_of(after) if after is not None else None
+            snapshot = (after or before).snapshot
+            if was is not None:
+                track = find(1, key_from_identity(was))
+                if track is None:
+                    track = [was, None, snapshot]
+                    tracks.append(track)
+            else:
+                # Putting back what an earlier step took away.
+                track = find(0, key_from_identity(now))
+                if track is None:
+                    track = [None, None, snapshot]
+                    tracks.append(track)
+            track[1:] = [now, snapshot]
+
+    live = {}
+    for call in MutationCall.objects.filter(
+            sample=call_set.sample_id, source=call_set.name).select_related("mutation"):
+        live.setdefault(mutation_key(call.mutation), []).append(call)
+
+    found = []
+    for was, now, snapshot in tracks:
+        if now is None:
+            if was is not None and key_from_identity(was) not in live:
+                found.append(HandEdit(was, None, snapshot))
+        elif key_from_identity(now) in live and not (
+                was is not None and _same_mutation(was, now)):
+            found.append(HandEdit(was, now, snapshot))
+    return found
+
+
+def _same_mutation(one, other):
+    return (key_from_identity(one) == key_from_identity(other)
+            and record_details(genome_diff_from(one)) == record_details(genome_diff_from(other)))
+
+
+def added_by_hand(sample):
+    """The calls a person added to this sample."""
+    from mutint_sample.callers import MANUAL
+
+    return MutationCall.objects.filter(sample=sample, source=MANUAL)
+
+
+def describe(identity):
+    """`DEL NC_000913:2173363 \u03942 bp`, for a sentence about one mutation."""
+    return " ".join(str(part) for part in (
+        identity.get("mutation_type"),
+        "%s:%s" % (identity.get("seq_id"), identity.get("start_position")),
+        identity.get("sequence_change")) if part)
+
+
+@transaction.atomic
+def reapply(experiment, user, call_set, edits):
+    """Make `edits` true again of calls that have just been imported afresh.
+
+    `edits` are `hand_edits` from before the import. Matched by allele key, so an indel the
+    caller now writes elsewhere in its repeat is still the one somebody edited. One edit set
+    holds all of it, so it can be undone and the next import finds it.
+
+    Returns sentences saying what was done, what there was no longer any need for, and what
+    could not be matched. A mutation changed from A to B where the caller now reports neither is
+    the last of these: guessing which of its new calls was meant would edit the wrong one.
+    """
+    live = {}
+    for call in MutationCall.objects.filter(
+            sample=call_set.sample_id, source=call_set.name).select_related("mutation"):
+        live.setdefault(mutation_key(call.mutation), []).append(call)
+
+    changed, deleted, additions = [], [], []
+    unneeded, unmatched = 0, []
+    for edit in edits:
+        was = live.get(key_from_identity(edit.was), []) if edit.was else []
+        now = live.get(key_from_identity(edit.now), []) if edit.now else []
+        if edit.now is None:
+            deleted.extend(was)
+            unneeded += not was
+        elif edit.was is None:
+            if now:
+                unneeded += 1
+            else:
+                additions.append(_entry(call_set.sample_id, edit.now, edit.snapshot))
+        elif was and not _same_mutation(mutation_identity(was[0].mutation), edit.now):
+            if key_from_identity(edit.was) == key_from_identity(edit.now) and (
+                    was[0].mutation.mutationcall_set.exclude(
+                        pk__in=[call.pk for call in was]).exists()):
+                # A detail of the record, which is one per row, and another call holds the row.
+                unmatched.append(edit)
+                continue
+            for call in was:
+                changed.append((call, _entry(call_set.sample_id, edit.now,
+                                             moved_snapshot(call), mutation=call.mutation)))
+        elif was or now:
+            unneeded += 1
+        else:
+            unmatched.append(edit)
+
+    # Changed ones first and in step, which is how `hand_edits` pairs them again.
+    edit_set = apply_edits(
+        experiment, user, KIND_EDIT,
+        removals=[call for call, _entry_ in changed] + deleted,
+        additions=[entry for _call, entry in changed] + additions,
+        reapplying=True,
+        note="Hand edits kept when %s's results were imported again." % call_set.label)
+
+    notes = []
+    done = len(changed) + len(deleted) + len(additions)
+    if done or unneeded:
+        notes.append("Kept hand edits: %d made again%s." % (
+            done, ", %d no longer needed" % unneeded if unneeded else ""))
+    if unmatched:
+        notes.append("Not made again, because %s now reports neither version: %s."
+                     % (call_set.label, "; ".join(
+                         "%s changed to %s" % (describe(edit.was), describe(edit.now))
+                         for edit in unmatched)))
+    return notes

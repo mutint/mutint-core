@@ -39,6 +39,24 @@ The chain has changed twice — `TimePoint`, `Isolate` and `TechnicalReplicate` 
 their own and are not any more — and every repo that hardcoded a path had to be edited both
 times. Nothing that goes through `paths` did.
 
+## One mutation may be several calls
+
+A sample can hold the results of breseq, GATK and others, and mutations a person added. Each
+keeps its own `MutationCall`, named in `source`, so a mutation two callers found in one sample is
+two rows. **Counting raw `MutationCall` rows counts it twice.** The helpers below return one row
+per sample and mutation; for a query of your own:
+
+```python
+from mutint_sample.merged_calls import counted_calls
+
+calls = counted_calls(MutationCall.objects.filter(...)).filter(frequency__gte=0.1)
+```
+
+Filter on frequency after `counted_calls`, not before: the frequency to test is the leading
+caller's. `CallSet` rows say which callers were run on a sample, and `samples_with_results` which
+samples have anything to go by. To check a reader of yours, subclass
+`mutint_sample.tests.second_caller.SecondCallerMixin` beside your fixture and return its answer.
+
 ## Mutation ids are stable; call rows are not
 
 This is the one invariant a plugin is most likely to depend on without noticing.
@@ -145,12 +163,14 @@ from mutint_sample.util import (calls_for_samples, get_mutation_call_queryset,
                                get_ordered_sample_queryset, get_ordered_sample_dict)
 ```
 
-- `get_mutation_call_queryset(experiment_id)` — every call in an experiment.
-- `calls_for_samples(sample_ids, experiment_id)` — calls for a chosen set of samples.
+- `get_mutation_call_queryset(experiment_id)` — every call in an experiment, one per caller,
+  ancestor included.
+- `calls_for_samples(sample_ids, experiment_id)` — calls for a chosen set of samples, one per
+  sample and mutation.
 - `get_ordered_sample_queryset(experiment_id)` / `get_ordered_sample_dict(...)` — the samples, in
   the order every page shows them.
 
-**They subtract the experiment's designated ancestor, and hand-rolling the query does not.**
+**All but the first subtract the experiment's designated ancestor, and hand-rolling the query does not.**
 `Experiment.ancestor` names one sample whose mutations are the starting line rather than
 evolution; they are removed from every other sample before anything is computed, and the
 sample itself leaves every listing. This is not the reader's filter — it is shared, permanent,

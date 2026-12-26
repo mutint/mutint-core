@@ -1,6 +1,7 @@
 from mutint_dashboard.models import InstallationCounts
 from collections import Counter
 
+from mutint_sample.merged_calls import primary_calls
 from mutint_sample.models import Mutation, MutationCall
 from mutint_sample.views.common import MUTATION_TYPE_LIST, UNANNOTATED
 from mutint_experiment.ancestor import (exclude_all_ancestry,
@@ -109,7 +110,11 @@ def rebuild_sample_counts():
 
 
 def live_calls():
-    """Every call the installation still has, ancestors subtracted.
+    """Every call the installation still has that counts, ancestors subtracted.
+
+    One mutation in one sample can appear more than once, a row per caller that found it.
+    Which of them leads makes no difference to a count of distinct pairs, so this skips the
+    work of choosing (`merged_calls.counted_calls`) over every call in the installation.
 
     **The Overview applies no filter, deliberately.** It is an inventory of what the
     installation holds, and a frequency cutoff or ignored-gene list is one person's view of one
@@ -118,15 +123,15 @@ def live_calls():
     as evolution inflates the number this page exists to report. One exclusion covers every
     experiment -- see `exclude_all_ancestry` for why that is safe.
     """
-    return exclude_all_ancestry(MutationCall.objects.filter(
+    return exclude_all_ancestry(primary_calls(MutationCall.objects.filter(
         **{"%s__deleted_at__isnull" % _EXPERIMENT_PATH: True,
-           "%s__project__deleted_at__isnull" % _EXPERIMENT_PATH: True}))
+           "%s__project__deleted_at__isnull" % _EXPERIMENT_PATH: True})))
 
 
 def rebuild_mutation_counts():
     """The `mutation_calls` and `unique_mutations` rows.
 
-    A mutation counts once per sample, however many calls that sample has of it.
+    A mutation counts once per sample, however many callers found it there.
 
     Tuples rather than model instances: counting needs two columns, and a `MutationCall` built
     whole is joined across six tables and carries two JSONFields.

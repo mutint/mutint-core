@@ -125,6 +125,11 @@ class PlacementTestCase(SimpleTestCase):
         self.assertNotIn("new_seq", placed)
         self.assertEqual(found, key(record("DEL", 2, size=1), "ACGT"))
 
+    def test_a_substitution_trimmed_only_at_its_end_is_stored_trimmed(self):
+        placed, found = allele.place(record("SUB", 3, size=5, new_seq="CCCAA"), "TTGGTAACC")
+        self.assertEqual((3, 3, "CCC"), (placed["position"], placed["size"], placed["new_seq"]))
+        self.assertEqual(found, key(record("SUB", 3, size=3, new_seq="CCC"), "TTGGTAACC"))
+
     def test_the_repeat_unit_turns_with_the_insertion(self):
         placed, _ = allele.place(record("INS", 2, new_seq="CG", repeat_seq="CG"), "TTCGCA")
         self.assertEqual((5, "GC", "GC"),
@@ -304,10 +309,12 @@ class ImportTestCase(TestCase):
         self.assertEqual([], self.notes(4, left + ("no_normalize=1",)))
         self.assertEqual(2, Mutation.objects.count())
 
-    def test_the_report_names_one_file_writing_it_twice_once(self):
-        [note] = self.notes(1, ("DEL", 1, ".", "c", at(2173361), 2),
-                            ("DEL", 2, ".", "c", at(2173363), 2))
-        self.assertEqual(1, note.count("DEL c:"))
+    def test_one_file_writing_it_at_two_positions_has_nothing_to_report(self):
+        """They stay two mutations, so nothing was joined."""
+        self.assertEqual([], self.notes(1, ("DEL", 1, ".", "c", at(2173361), 2),
+                                        ("DEL", 2, ".", "c", at(2173363), 2)))
+        self.assertEqual([at(2173361), at(2173363)],
+                         sorted(Mutation.objects.values_list("start_position", flat=True)))
 
     def test_each_sample_exports_what_its_caller_wrote(self):
         first, second = self.deletions()
@@ -323,7 +330,7 @@ class ImportTestCase(TestCase):
     def test_one_file_writing_it_twice(self):
         """Two calls of one mutation: exported as two lines gdtools will read, and counted as
         the one mutation the sample carries."""
-        sample = self.load(1, ("DEL", 1, ".", "c", at(2173361), 2, "frequency=0.1"),
+        sample = self.load(1, ("DEL", 1, ".", "c", at(2173363), 2, "frequency=0.1"),
                            ("DEL", 2, ".", "c", at(2173363), 2, "frequency=0.2"),
                            ("SNP", 3, ".", "c", 5, "T", "before=2"))
         self.assertEqual(2, Mutation.objects.count())

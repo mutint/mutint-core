@@ -48,7 +48,7 @@ def place(record, sequence, piece=False):
     which case nothing moves. Every record gets a key, however odd: one without would put the
     whole experiment back on the older matching (`mutint_import.identity`).
 
-    `piece` pins an insertion that is the first line of several; see `place_all`.
+    `piece` keeps the record where it is written, for one line of several; see `place_all`.
     """
     placed = dict(record)
     kind = record.get("type")
@@ -69,12 +69,23 @@ def place_all(records, sequence_of):
     breseq's polymorphism mode writes one insertion as several lines at one position, told
     apart by `insert_position`. The first looks like any other insertion, so it can only be
     recognized beside the rest: it stays where they are rather than moving off on its own.
+
+    **Two lines of one file never become one mutation by moving.** The caller, or the person
+    who wrote the file, listed them apart: a deletion written base by base, or one that
+    happened twice. Lines written at different positions that would land on one key all stay
+    where they were written.
     """
     pieces = {(record.get("seq_id"), _int(record.get("position"))) for record in records
               if record.get("type") == "INS" and insert_position(record) > 1}
-    return [place(record, sequence_of(record.get("seq_id")),
-                  piece=(record.get("seq_id"), _int(record.get("position"))) in pieces)
-            for record in records]
+    placements = [place(record, sequence_of(record.get("seq_id")),
+                        piece=(record.get("seq_id"), _int(record.get("position"))) in pieces)
+                  for record in records]
+    written = {}
+    for record, (_placed, key) in zip(records, placements):
+        written.setdefault((record.get("seq_id"), key), set()).add(_int(record.get("position")))
+    return [place(record, sequence_of(record.get("seq_id")), piece=True)
+            if len(written[record.get("seq_id"), key]) > 1 else (placed, key)
+            for record, (placed, key) in zip(records, placements)]
 
 
 def spelling(record):
@@ -221,7 +232,8 @@ def _rewrite(record, position, start, ref, alt):
         record["type"] = kind
         record.pop("size", None)
         record.pop("new_seq", None)
-    elif not shift:
+    elif not shift and (kind != "SUB" or _int(record.get("size")) == len(ref)):
+        # A SUB can lose bases from its end alone, which moves nothing and still changes it.
         return
     record["position"] = moved_to
     if kind != "DEL":

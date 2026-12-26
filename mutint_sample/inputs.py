@@ -73,7 +73,7 @@ def url_for(entry):
     return template.format(value=entry.get("value", "")) if template else None
 
 
-def record_inputs(sample, entries, replace=True, save=True):
+def record_inputs(sample, entries, replace=True, save=True, call_set=None):
     """Record what `sample` was made from.
 
     `save=False` sets the value without writing, for a caller already batching one
@@ -96,6 +96,9 @@ def record_inputs(sample, entries, replace=True, save=True):
     contributes facts to rather than a plugin's own material: one shape, one reader, against a
     box that would otherwise have to walk every component's key and merge what it found.
 
+    `call_set` is the results these inputs made, by default the leading set's. They are kept
+    there, and shown on the sample while that set leads.
+
     A caller passing nothing with `replace=True` clears the record, which is what re-importing
     a sample from something that says nothing about its inputs should do.
     """
@@ -104,7 +107,17 @@ def record_inputs(sample, entries, replace=True, save=True):
              for entry in entries]
     if not replace:
         items = list(sample.inputs) + items
-    sample.set_record(Sample.COMPONENT, Sample.INPUTS, {"items": items}, save=save)
+    from mutint_sample import call_sets
+
+    lead = call_sets.lead_of(sample)
+    call_set = call_set or lead
+    if call_set is not None and call_set.pk is None:
+        # A file of hand-added mutations: not what the sample was made from.
+        return items
+    if call_set is not None:
+        call_set.set_record(Sample.COMPONENT, Sample.INPUTS, {"items": items})
+    if lead is None or call_set.pk == lead.pk:
+        sample.set_record(Sample.COMPONENT, Sample.INPUTS, {"items": items}, save=save)
     return items
 
 

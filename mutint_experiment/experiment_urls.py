@@ -13,6 +13,9 @@ else. A route added below is a route, not a trap.
 
 from django.urls import re_path
 
+from mutint_experiment.callers_views import (
+    experiment_callers, experiment_callers_delete, experiment_callers_use,
+)
 from mutint_experiment.sample_views import (
     experiment_samples, experiment_samples_metadata, experiment_samples_read_metadata,
     experiment_samples_delete, experiment_samples_selected, experiment_samples_update,
@@ -44,6 +47,12 @@ urlpatterns = [
             experiment_samples_update, name="experiment_samples_update"),
     re_path(r'^(?P<pk>[0-9]+)/samples/delete/$',
             experiment_samples_delete, name="experiment_samples_delete"),
+    # Whose results each sample holds.
+    re_path(r'^(?P<pk>[0-9]+)/callers/$', experiment_callers, name="experiment_callers"),
+    re_path(r'^(?P<pk>[0-9]+)/callers/delete/$',
+            experiment_callers_delete, name="experiment_callers_delete"),
+    re_path(r'^(?P<pk>[0-9]+)/callers/use/$',
+            experiment_callers_use, name="experiment_callers_use"),
     # The same samples as a metadata.csv -- the import's own format -- and that file read
     # back into the table. Reading writes nothing; the page's Save does.
     re_path(r'^(?P<pk>[0-9]+)/samples/metadata\.csv$',

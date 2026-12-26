@@ -8,6 +8,8 @@ loads commands through `importlib.import_module` on a string, so this is fine; n
 from django.core.management import BaseCommand, CommandError
 
 from mutint_import.experiments import import_paths, resolve_experiment
+from mutint_import.metadata import MetadataError
+from mutint_sample.call_sets import CallSetError
 
 
 class Command(BaseCommand):
@@ -34,6 +36,19 @@ class Command(BaseCommand):
                                  'the project owner with --experiment-id.')
         parser.add_argument('--public', action='store_true',
                             help='Make a newly created project public.')
+        parser.add_argument('--caller', type=str,
+                            help='The program that made these calls (gatk, cnvnator, ...), '
+                                 'for files whose headers do not say. By default a .gd is '
+                                 'breseq\'s and a VCF that names no caller is "vcf".')
+        parser.add_argument('--call-set', type=str,
+                            help='Keep these results under this name beside the ones the '
+                                 'sample has from the same caller, e.g. breseq-0.40.0. '
+                                 'Without it they replace them.')
+        parser.add_argument('--primary', action='store_true',
+                            help='Count these results instead of the caller\'s others.')
+        parser.add_argument('--keep-edits', action='store_true',
+                            help='Make hand edits again on the new results instead of '
+                                 'losing them with the old.')
 
     def handle(self, *args, **options):
         try:
@@ -46,4 +61,9 @@ class Command(BaseCommand):
         except ValueError as error:
             raise CommandError(str(error))
 
-        import_paths(options['path(s)'], experiment, user)
+        try:
+            import_paths(options['path(s)'], experiment, user, options={
+                name: options.get(name)
+                for name in ('caller', 'call_set', 'primary', 'keep_edits')})
+        except (MetadataError, CallSetError) as error:
+            raise CommandError(str(error))

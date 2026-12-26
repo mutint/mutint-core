@@ -67,7 +67,10 @@
             {% comment %} A link rather than a button acting on a ticked row: designating is not a
                value in a box, and the picker page says what it does before it is chosen. {% endcomment %}
             <a class="btn btn-default" id="sb-ancestor"
-               href="/experiment/{{ experiment.id }}/ancestor/">Designate ancestor</a>{% endif %}
+               href="/experiment/{{ experiment.id }}/ancestor/">Designate ancestor</a>
+            {% comment %} Whose results each sample holds, and where one caller's are deleted. {% endcomment %}
+            <a class="btn btn-default" id="sb-callers"
+               href="/experiment/{{ experiment.id }}/callers/">Callers</a>{% endif %}
             <a class="btn btn-default" {% if can_edit %}style="margin-left: 15px;"{% endif %}
                href="/experiment/{{ experiment.id }}/samples/metadata.csv">Download CSV</a>
         </div>

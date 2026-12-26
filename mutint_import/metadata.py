@@ -66,6 +66,10 @@ COLUMNS = ("sample", "population", "time_point", "data")
 #: sample is a population (mixed) or a clone (individual, isolate). Blank leaves the
 #: importer's own rule -- breseq's `-p` in the `.gd`'s command line -- in force.
 OPTIONAL_COLUMNS = ("sample_type", "treatment")
+#: Whose results the row's inputs are, for a sample with more than one caller's: the caller,
+#: the name of the call set they go to, and whether it is the one of that caller's sets that
+#: counts. CSV only, and blank leaves each to the file's header (`mutint_import.incoming`).
+CALL_SET_COLUMNS = ("caller", "call_set", "primary")
 TREATMENT_COLUMN = "treatment"
 POPULATION_TYPES = ("population", "mixed")
 CLONE_TYPES = ("clone", "individual", "isolate")
@@ -167,10 +171,12 @@ class MetadataConflict(MetadataError):
 #: None; `population` is "" for an unplaced sample; `is_clonal` is True for a clone, False
 #: for a population sample, None when the row said nothing; `line` is the CSV line number.
 #: `description` and `treatment` are None when the file has no such column; `flags` holds
-#: only the flags the row set, `{Sample field: bool}`.
+#: only the flags the row set, `{Sample field: bool}`. `caller`, `call_set` and `primary` are
+#: None where the row left them to the file. One sample has a row per call set.
 Row = namedtuple("Row",
-                 "line sample population time_point data is_clonal description flags treatment",
-                 defaults=(None, None, {}, None))
+                 "line sample population time_point data is_clonal description flags treatment "
+                 "caller call_set primary",
+                 defaults=(None, None, {}, None, None, None, None))
 
 
 def details_of(row):
@@ -319,7 +325,8 @@ class Metadata:
 
     def report(self):
         """What this file did during the import it was installed for."""
-        applied = sorted(name for names in self._matched.values() for name in names)
+        # Each once: an input is looked up when the drop is checked and again as it imports.
+        applied = sorted({name for names in self._matched.values() for name in names})
         unmatched = ["line %d (%s)" % (row.line, ", ".join(row.data))
                      for row in self.rows if row.line not in self._matched]
         return {"file": self.source, "rows": len(self.rows), "applied": applied,
@@ -360,11 +367,12 @@ def parse(text, source=FILENAME):
         if column in mapped:
             index[column] = mapped.index(column)
     flags = flag_columns()
-    for column in (DESCRIPTION_COLUMN,) + tuple(flags):
+    for column in (DESCRIPTION_COLUMN,) + CALL_SET_COLUMNS + tuple(flags):
         if _normalize_key(column) in mapped:
             index[column] = mapped.index(_normalize_key(column))
 
-    rows = {}      # coordinate -> Row, so repeated rows merge their data
+    rows = {}      # (coordinate, call set) -> Row, so repeated rows merge their data
+    samples = {}   # coordinate -> what its rows say of the sample, together
     order = []
     for number, line in kept[1:]:
         cells = next(csv.reader([line]))
@@ -390,9 +398,12 @@ def parse(text, source=FILENAME):
                 if token.strip()]
         if not data:
             raise MetadataError("%s: the data column names no input." % where)
-        key = (sample, population, time_point)
-        if key in rows:
-            existing = rows[key]
+        caller, call_set = cell("caller") or None, cell("call_set") or None
+        primary = _clean_flag(cell("primary"), "primary", where)
+        coordinate = (sample, population, time_point)
+        key = (coordinate, (caller or "").lower(), (call_set or "").lower())
+        if coordinate in samples:
+            existing = samples[coordinate]
             if existing.is_clonal is not None and is_clonal is not None \
                     and existing.is_clonal != is_clonal:
                 raise MetadataError(
@@ -409,17 +420,28 @@ def parse(text, source=FILENAME):
                     raise MetadataError(
                         "%s: the same sample has a flag set one way here and the other way "
                         "on another row." % where)
-            rows[key] = existing._replace(
-                data=existing.data + data,
+            samples[coordinate] = existing._replace(
                 is_clonal=existing.is_clonal if is_clonal is None else is_clonal,
                 description=existing.description or description,
                 flags=dict(existing.flags, **row_flags),
                 treatment=existing.treatment or treatment)
         else:
-            rows[key] = Row(number, sample, population, time_point, data, is_clonal,
-                            description, row_flags, treatment)
+            samples[coordinate] = Row(number, sample, population, time_point, [], is_clonal,
+                                      description, row_flags, treatment)
+        if key in rows:
+            rows[key] = rows[key]._replace(
+                data=rows[key].data + data,
+                primary=rows[key].primary if primary is None else primary)
+        else:
+            rows[key] = Row(number, sample, population, time_point, data,
+                            caller=caller, call_set=call_set, primary=primary)
             order.append(key)
-    return Metadata([rows[key] for key in order], source=source)
+    # Every row of a sample says what all of them do about it, so the last one imported
+    # cannot undo the first.
+    return Metadata([samples[key[0]]._replace(
+        line=rows[key].line, data=rows[key].data, caller=rows[key].caller,
+        call_set=rows[key].call_set, primary=rows[key].primary) for key in order],
+        source=source)
 
 
 def write(entries):
@@ -427,7 +449,8 @@ def write(entries):
 
     Each entry is a dict: `sample`, `population`, `time_point` (a number or None),
     `is_clonal`, `treatment`, `description`, `flags` (`{Sample field: bool}`) and `data` (a
-    string, or a list joined with `;`). Population and time point are written together or
+    string, or a list joined with `;`), and `caller`, `call_set` and `primary` for a sample
+    with a row per call set. Population and time point are written together or
     not at all, as `parse` requires -- a sample with no time point is an unplaced one,
     whatever population it was filed under. The archive writes its `metadata.csv` with this,
     and the Edit samples page its spreadsheet.
@@ -440,10 +463,13 @@ def write(entries):
     from mutint_experiment.coordinates import format_time_point
 
     flags = flag_columns()
+    entries = list(entries)
+    # Only for samples with several callers' results, so any other file reads as it always has.
+    sets = CALL_SET_COLUMNS if any(entry.get("call_set") for entry in entries) else ()
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow((SAMPLE_HEADER, "population", "time_point", "sample_type",
-                     TREATMENT_COLUMN, LABEL_HEADER) + tuple(flags) + ("data",))
+                     TREATMENT_COLUMN, LABEL_HEADER) + tuple(flags) + sets + ("data",))
     for entry in entries:
         placed = entry.get("time_point") is not None
         data = entry.get("data") or ""
@@ -458,6 +484,8 @@ def write(entries):
              entry.get("treatment") or "",
              entry.get("description") or ""]
             + ["yes" if entry_flags.get(field) else "no" for field in flags.values()]
+            + ([entry.get("caller") or "", entry.get("call_set") or "",
+                "yes" if entry.get("primary", True) else "no"] if sets else [])
             + [data])
     return out.getvalue()
 

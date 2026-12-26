@@ -34,6 +34,7 @@ from mutint_common.import_registry import (
     KIND_REFERENCE,
 )
 from mutint_import.metadata import MetadataError
+from mutint_sample.call_sets import CallSetError
 from mutint_experiment.models import Experiment
 from mutint_experiment.permissions import can_edit_experiment, experiment_lock_refusal
 from mutint_common.annotator_registry import (
@@ -346,7 +347,12 @@ def finalize_upload(request, upload_id):
 
     root = store.staging_dir(session.id)
     payload = _payload(request)
-    options = {"confirm_rename": payload.get("confirm_rename")}
+    # `ask`: somebody is here to answer, so a drop that would replace results or hand edits
+    # says so before it writes anything.
+    options = {"confirm_rename": payload.get("confirm_rename"),
+               "call_sets": payload.get("call_sets"),
+               "caller": payload.get("caller"),
+               "ask": True}
     progress = _SessionProgress(session.id)
 
     # The reference annotators the page ticked, checked now -- before the download and the
@@ -492,8 +498,8 @@ def _finalize_holding_lock(session, request, root, options, progress, downloaded
         # 200 rather than 409: the client's postJson throws on any non-2xx and renders
         # `error`, so a status code would turn a question into a failure message.
         return JsonResponse({"needs_confirmation": ask.payload})
-    except MetadataError as exc:
-        # The person's own file, refused before anything landed: a 400 with the line.
+    except (MetadataError, CallSetError) as exc:
+        # The person's own files, refused before anything landed: a 400 saying which.
         return _fail(session, root, progress, str(exc), status=400)
     except Exception as exc:
         logger.exception("breseq folder finalize failed for session %s", session.id)

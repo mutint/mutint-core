@@ -56,7 +56,7 @@ def register_import_handler(name, label, patterns, handle,
                             only_without_reference=False, accepts_options=False,
                             accepts_accessions=False,
                             list_units=None, menu_order=None, directories=(),
-                            annotators=False):
+                            annotators=False, peek=None, names_callers=False):
     """Register an import type.
 
     name        stable slug; the value the Import data page submits
@@ -84,6 +84,15 @@ def register_import_handler(name, label, patterns, handle,
                 dict, e.g. an answer to a ConfirmationRequired it raised earlier. Opt-in so
                 the documented four-argument `handle` contract keeps working untouched: a
                 plugin's handler must not have to change because core grew a seam.
+    peek        optional callable(staged_root, claimed, experiment) ->
+                [mutint_import.incoming.Incoming], one per sample this handler is about to
+                write one caller's results to, read from the files' headers. It is what lets
+                a drop be checked before anything is written: two inputs that would replace
+                each other are refused, and somebody is asked before results or hand edits
+                are replaced. A handler that writes no calls leaves it out.
+    names_callers
+                the Import data page offers a box for which program made the calls, for a
+                type whose files often do not say.
     accepts_accessions
                 a drop of this type may also name NCBI accessions, which are downloaded
                 into the staging area and imported alongside whatever files were dropped.
@@ -173,6 +182,8 @@ def register_import_handler(name, label, patterns, handle,
         "list_units": list_units,
         "menu_order": priority if menu_order is None else menu_order,
         "annotators": bool(annotators),
+        "peek": peek,
+        "names_callers": bool(names_callers),
     })
 
 
@@ -223,8 +234,10 @@ def get_import_types():
         "requires_reference": h["requires_reference"],
         "only_without_reference": h["only_without_reference"],
         "accepts_accessions": h["accepts_accessions"],
+        "names_callers": h["names_callers"],
         "menu_order": h["menu_order"],
         "annotators": h["annotators"],
+        "names_callers": h["names_callers"],
     } for h in get_import_handlers()]
 
 
@@ -316,7 +329,11 @@ def run_import(experiment, staged_root, user, import_type=None, options=None):
     the point of choosing explicitly.
 
     ``options`` is passed only to handlers that declared ``accepts_options``; it carries
-    per-request answers, such as agreement to a rename the handler asked about.
+    per-request answers, such as agreement to a rename the handler asked about. It also says
+    whose results these are and what to do about results already there
+    (`mutint_import.incoming.answers_from`). With ``ask`` set, a drop that would replace one
+    caller's results raises ``ConfirmationRequired`` until ``call_sets`` holds the answer;
+    without it the defaults apply, and ``notify`` is called with what they cost.
 
     Returns the standard summary dict, so callers render one shape either way. A handler may
     instead raise ``ConfirmationRequired``, which propagates: it is a question about the whole
@@ -344,8 +361,10 @@ def run_import(experiment, staged_root, user, import_type=None, options=None):
     from mutint_experiment.permissions import ExperimentLocked
 
     from mutint_common import import_progress
+    from mutint_import import incoming
     from mutint_import import metadata as sample_metadata
 
+    options = options or {}
     if experiment is not None and getattr(experiment, "is_locked", False):
         raise ExperimentLocked(experiment.lock_message())
 
@@ -394,7 +413,14 @@ def run_import(experiment, staged_root, user, import_type=None, options=None):
     total_mutations = 0
 
     cursor = 0
-    with sample_metadata.applying(parsed_metadata):
+    with sample_metadata.applying(parsed_metadata), incoming.applying(
+            incoming.answers_from(options)):
+        incoming.check(
+            experiment,
+            [one for handler, claimed, _count in plan if handler.get("peek")
+             for one in handler["peek"](staged_root, claimed, experiment)],
+            ask=bool(options.get("ask")), answered=options.get("call_sets") is not None,
+            notify=options.get("notify"))
         for handler, claimed, unit_count in plan:
             # Each handler writes into its own slice of the announcement, so one that
             # reports nothing costs its rows and nobody else's.
