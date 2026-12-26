@@ -84,7 +84,8 @@ sits at 0.0.1.
 **Tag an assembly all the same.** `mutint`'s tag is the whole of the **stable** update channel
 — `mutint_common/update.py` asks the project-root repo for tags and never a submodule — so
 pointers bumped and never tagged leave every installation on that channel told there is nothing
-to update to. ALEdb's tag is a marker only, it having set `MUTINT_UPDATE_ENABLED = False`.
+to update to. The same goes for `aledb`: its update page is on, and its stable channel reads
+its own tags.
 
 A bump that carries migrations is verified by migrating, not by looking at pages. See the
 suite `CLAUDE.md` under **How much to verify after a bump**.

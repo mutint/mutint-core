@@ -8,8 +8,7 @@ admin, for as long as the admin is the only account there is.
 Three things decide it, and each is a guard rather than a feature:
 
 - **`MUTINT_AUTO_LOGIN`**, absent meaning True -- right for anything installed from the
-  public repository. A hosted deployment sets it False (ALEdb does), as it does
-  `MUTINT_UPDATE_ENABLED`.
+  public repository. A hosted deployment sets it False (ALEdb does).
 - **Exactly one user, and a superuser.** The moment a second account is created, in Django
   admin or by `createsuperuser`, this stops and the login page is what everyone meets.
   Counting is the whole rule: no username is checked, so renaming `admin` changes nothing,

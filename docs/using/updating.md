@@ -126,6 +126,8 @@ what the dump in `data/backups/` is for.
 
 ## Installations that do not update themselves
 
-A deployment can turn the feature off with `MUTINT_UPDATE_ENABLED = False`, and ALEdb does:
-it is served from a private repository and updated deliberately by whoever runs it. The
-**Update** page still lists what is installed; it simply offers no buttons.
+A deployment can turn the feature off with `MUTINT_UPDATE_ENABLED = False`. The **Update** page
+still lists what is installed; it simply offers no buttons.
+
+One served from a private repository can leave it on, as ALEdb does, but its server needs read
+access to that repository, such as a deploy key, before it can check for updates.
