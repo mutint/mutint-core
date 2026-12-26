@@ -62,7 +62,7 @@ def installation_tiles(mutations):
         tile(count["project"], "Project", url="/project/", kind="project", large=True),
         tile(count["experiment"], "Experiment", url="/experiment/", kind="experiment",
              large=True),
-        *([tile(organisms, "Organism")] if organisms else []),
+        *([tile(organisms, "Organism", large=True)] if organisms else []),
         tile(count["population"], "Population"),
         tile(count["time_point"], "Time point"),
         tile(count["sample"], "Sample"),

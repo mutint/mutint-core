@@ -13,6 +13,13 @@
     background-color: white;
 }
 
+/* Bootstrap sizes `.container` from the window -- 1170px in a 1200px one -- and this content
+   shares the window with the sidebar, so one ran past the right edge and the page scrolled
+   sideways into nothing. As wide as the content instead; a page's own max-width still holds. */
+#mutint-content .container {
+    width: auto;
+}
+
 /* The header block -- the project/experiment title and the | links under it -- used to sit
    in 65px of space above and 53px below, on every page. Three stacked pieces made the gap
    below: .page-header's 9px padding-bottom, its 20px margin-bottom, and the

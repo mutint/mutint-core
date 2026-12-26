@@ -7,9 +7,7 @@ from mutint_common.logger import user_extra
 from mutint_common.rebuild_registry import ensure_fresh
 from mutint_dashboard.models import InstallationCounts
 from mutint_dashboard.util import counts
-from mutint_dashboard.views import get_general_count_dict, type_rows
-from mutint_search.views import MUT_TYPES, MUT_TYPES_DISPLAY, load_strains, load_ref_sequences
-from mutint_experiment.utils import get_user_projects
+from mutint_dashboard.views import get_general_count_dict, installation_tiles, type_rows
 
 
 import logging
@@ -61,11 +59,8 @@ def home(request):
                     "call_total": calls.get('total', 0),
                     "unique_total": unique.get('total', 0),
                     "type_rows": type_rows(calls, unique)})
-    user_projects = get_user_projects(request.user)
-    context.update({"mut_types": MUT_TYPES,
-                    "strains": load_strains(),
-                    "ref_seqs": load_ref_sequences(),
-                    "projects": user_projects})
+    # The Overview's own row of numbers, for `number_tiles.html`.
+    context["tiles"] = installation_tiles(unique.get('total', 0))
     logger.info("home", extra=user_extra(request))
     context.update({"unique_publication_count": get_unique_publication_count()})
     return HttpResponse(template.render(context, request), content_type="text/html")
