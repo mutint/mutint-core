@@ -9,7 +9,7 @@ cd mutint-core
 ```
 
 That migrates the database, creates an admin user, opens a browser and starts the server on
-port 8000. It is the whole first run.
+port 8000, or another with `--port 8124`. It is the whole first run.
 
 `./mutint` bootstraps a virtualenv at `env/main/` and re-execs under it, so there is nothing to
 activate. `env/` is git-ignored. If a component declares non-Python tools in a `tools.txt`,

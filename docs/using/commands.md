@@ -6,6 +6,7 @@ its plugins ship.
 
 ```bash
 ./mutint start                # migrate, create an admin, open a browser, run the server
+./mutint start --port 8124    # ...on a port of your choosing; the default is 8000
 ./mutint install              # (re)install every component's requirements
 ./mutint check                # Django's system checks
 ./mutint test                 # the full suite
@@ -16,6 +17,23 @@ its plugins ship.
 ./mutint db stop
 ./mutint db reset --yes       # throw the database away and start again, empty
 ```
+
+### Running two installations at once
+
+Each installation has its own database and files, so two can run side by side once each has a
+port of its own:
+
+```bash
+cd ~/mutint && ./mutint start                 # http://127.0.0.1:8000
+cd ~/aledb && ./aledb start --port 8124       # http://127.0.0.1:8124
+```
+
+`start` serves on this machine only, whichever port it is given. A restart from the update page
+keeps the port. If the port is taken, `start` says so and stops before it changes anything.
+
+Browsers share cookies between the ports of one address, so signing in to one installation signs
+you out of the other. Open one of them as `http://localhost:8124` instead of `127.0.0.1` to
+keep the two apart.
 
 ## Data
 

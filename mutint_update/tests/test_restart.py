@@ -114,6 +114,12 @@ class RelaunchArgvTestCase(TestCase):
                                      project_root=self.root)
         self.assertEqual(["start", "--workers", "3"], argv[-3:])
 
+    def test_the_port_is_carried(self):
+        """Or a restarted ALEdb comes back on MutInt's port, and the page waits for ever."""
+        for given in (["--port", "8124"], ["--port=8124"]):
+            argv = restart.relaunch_argv([self.script, "start"] + given, project_root=self.root)
+            self.assertEqual(["start"] + given, argv[-1 - len(given):])
+
     def test_the_root_comes_from_the_entry_scripts_export_when_there_is_one(self):
         with mock.patch.object(update, "project_root", return_value=self.root):
             self._managed_python()

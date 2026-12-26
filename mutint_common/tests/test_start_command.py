@@ -13,15 +13,28 @@ the reloader's child.
 
 import os
 import signal
+import socket
 import sys
 import threading
+import time
 import unittest
 from io import StringIO
 from unittest import mock
 
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 
 from mutint_common.management.commands import start
+
+_port_problem = start.port_problem
+
+
+def setUpModule():
+    """`handle()` looks at the real port, and a developer running these may well have a MutInt
+    on 8000. The port's own tests call the real function."""
+    # Assigned rather than patched: a test below ends with `mock.patch.stopall`.
+    start.port_problem = lambda port, wait=0: None
+    unittest.addModuleCleanup(setattr, start, "port_problem", _port_problem)
 
 
 class IsFirstLaunchTestCase(unittest.TestCase):
@@ -132,6 +145,100 @@ class StartCommandTestCase(TestCase):
                 mock.patch.object(start.threading, "Timer"):
             command.handle()
         self.assertEqual("", command.stdout.getvalue())
+
+
+class PortTestCase(TestCase):
+    """`--port`, which is what lets two installations run at once."""
+
+    def _start(self, *argv, env=None, problem=None, restarted=False):
+        command = start.Command(stdout=StringIO())
+        options = vars(command.create_parser("mutint", "start").parse_args(list(argv)))
+        with mock.patch.dict(os.environ, env or {}, clear=True), \
+                mock.patch.object(start, "call_command") as call, \
+                mock.patch.object(start.restart, "arm"), \
+                mock.patch.object(start, "_asked_for_this_restart", return_value=restarted), \
+                mock.patch.object(start, "port_problem", return_value=problem) as check, \
+                mock.patch.object(command, "_start_worker", return_value=None) as worker, \
+                mock.patch.object(start.browser, "browser_command", return_value=["open"]), \
+                mock.patch.object(start.browser, "open_browser") as opened, \
+                mock.patch.object(start.threading, "Timer") as timer:
+            error = None
+            try:
+                command.handle(**options)
+            except CommandError as raised:
+                error = str(raised)
+            if timer.called:
+                timer.call_args.args[1]()
+        return mock.Mock(calls=[c.args for c in call.call_args_list], check=check, worker=worker,
+                         opened=opened, out=command.stdout.getvalue(), error=error)
+
+    def test_the_default_is_8000_on_loopback(self):
+        run = self._start()
+        self.assertEqual(("runserver", "127.0.0.1:8000"), run.calls[-1])
+        self.assertIn("http://127.0.0.1:8000", run.out)
+        run.opened.assert_called_once_with("http://127.0.0.1:8000")
+
+    def test_another_port_is_served_printed_and_opened(self):
+        run = self._start("--port", "8124")
+        self.assertEqual(("runserver", "127.0.0.1:8124"), run.calls[-1])
+        self.assertIn("http://127.0.0.1:8124/admin/", run.out)
+        self.assertNotIn("8000", run.out)
+        run.opened.assert_called_once_with("http://127.0.0.1:8124")
+
+    def test_a_port_that_is_not_one_is_refused(self):
+        for bad in ("0", "65536", "http"):
+            with self.subTest(bad), self.assertRaises(CommandError):
+                start.Command().create_parser("mutint", "start").parse_args(["--port", bad])
+
+    def test_a_taken_port_stops_before_migrating_or_spawning(self):
+        run = self._start(problem="Port 8000 is already in use")
+        self.assertEqual("Port 8000 is already in use", run.error)
+        self.assertEqual([], run.calls)
+        run.worker.assert_not_called()
+
+    def test_the_reloaders_child_does_not_look(self):
+        """It serves on the port its predecessor just let go of."""
+        run = self._start("--port", "8124", env={"RUN_MAIN": "true"}, problem="in use")
+        run.check.assert_not_called()
+        self.assertEqual([("runserver", "127.0.0.1:8124")], run.calls)
+
+    def test_only_a_restart_waits_for_the_port(self):
+        self.assertEqual(0, self._start().check.call_args.kwargs["wait"])
+        self.assertEqual(start.RESTART_PORT_WAIT_SECONDS,
+                         self._start(restarted=True).check.call_args.kwargs["wait"])
+
+    # --- the check itself, against real sockets ------------------------------
+
+    def _listener(self):
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind((start.HOST, 0))
+        listener.listen()
+        return listener, listener.getsockname()[1]
+
+    def test_a_port_in_use_is_named_with_the_way_out(self):
+        _listener, port = self._listener()
+        problem = _port_problem(port)
+        self.assertIn("Port %d is already in use" % port, problem)
+        self.assertIn("--port", problem)
+
+    def test_a_free_port_is_no_problem(self):
+        listener, port = self._listener()
+        listener.close()
+        self.assertIsNone(_port_problem(port))
+
+    def test_waiting_outlasts_a_port_being_released(self):
+        listener, port = self._listener()
+        timer = threading.Timer(0.4, listener.close)
+        timer.start()
+        self.addCleanup(timer.join)
+        self.assertIsNone(_port_problem(port, wait=10))
+
+    def test_waiting_ends(self):
+        _listener, port = self._listener()
+        began = time.monotonic()
+        self.assertIn("already in use", _port_problem(port, wait=0.3))
+        self.assertLess(time.monotonic() - began, 5)
 
 
 @override_settings(TASKS={"default": {"BACKEND": "django_tasks_db.DatabaseBackend"}})

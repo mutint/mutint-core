@@ -102,7 +102,7 @@ def server_pid():
 def relaunch_argv(argv=None, project_root=None):
     """The command that starts MutInt again: the managed interpreter where the entry script
     has provisioned one, else the entry script itself through its shebang, with the same
-    arguments (`--workers N`, `--no-worker`) this launch was given.
+    arguments (`--port N`, `--workers N`, `--no-worker`) this launch was given.
 
     `env/python/bin/python3` first because it is what the entry script would choose for
     itself, and exists after any first run; the host `python3` the shebang names may be a

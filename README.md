@@ -23,7 +23,8 @@ cd mutint-core
 2. Start a private PostgreSQL server and create the database
 3. Run database migrations
 4. Create a default admin user (`admin` / `admin`)
-5. Open your browser to `http://127.0.0.1:8000`, signed in as `admin`
+5. Open your browser to `http://127.0.0.1:8000`, signed in as `admin` (`./mutint start --port 8124`
+   serves on another port, so two installations can run at once)
 
 **Nothing has to be installed first, and nothing is installed outside this directory** --
 not Python, not PostgreSQL. The database listens on a unix socket inside `env/`, not on the

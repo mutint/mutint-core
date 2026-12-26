@@ -819,7 +819,7 @@ things about it are load-bearing:
 - **The relaunch is decided at `arm()` time**: `env/python/bin/python3` where the entry script
   has provisioned one (what `Start MutInt.command` already prefers; the host `python3` the
   shebang names may be a stub), else the script through its shebang, with this launch's own
-  arguments so `--workers N` survives. Its environment is this process's minus `RUN_MAIN`
+  arguments so `--port N` and `--workers N` survive. Its environment is this process's minus `RUN_MAIN`
   (the parent never has it; belt to that braces) and minus what the entry script exports
   about the cluster, which the exec'd entry script re-derives.
 
@@ -5563,6 +5563,16 @@ breseq run that is a stranded row **and** an orphaned breseq process group nothi
 signal, because `runner.py` deliberately put it in a session of its own. Saving a file would
 saturate the machine indefinitely. The cost is that the worker runs the code as of launch,
 which the startup banner says out loud.
+
+**`--port N` is what lets two installations run at once**, 8000 by default and loopback only
+whatever it is. `port_problem` binds the port the way `runserver` will, before anything is
+migrated or spawned, because `runserver` finds a taken port only after both and after the
+banner and the browser have announced somebody else's server. The reloader's child never
+checks, and a launch `/update/` asked for waits up to `RESTART_PORT_WAIT_SECONDS`, since the
+process it replaced may be a moment from letting go. Which is why the no-browser note is read
+at the top of the launch. **The two installations still share cookies**, because a browser
+scopes those to a host and not a port: at `127.0.0.1` on both, signing in to one signs you out
+of the other, and `docs/using/commands.md` says to open one as `localhost`.
 
 **The browser is opened through `mutint_common.browser`, which decides per platform.**
 `start.py` ran macOS's `open` and nothing else, so under WSL and on Linux no browser appeared

@@ -1,9 +1,13 @@
+import argparse
 import atexit
+import errno
 import os
 import signal
+import socket
 import subprocess
 import sys
 import threading
+import time
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -37,6 +41,51 @@ WORKER_STOP_GRACE_SECONDS = 11
 #: `pg.py` does not tune. A guard against a typo rather than a considered maximum.
 MAX_WORKERS = 16
 
+#: Loopback only, whatever the port: `start` is one person's own machine.
+HOST = '127.0.0.1'
+DEFAULT_PORT = 8000
+
+#: How long a launch /update/ asked for waits for the port. The process it replaced was serving
+#: on it a moment ago, and its reloader child may still be on the way out.
+RESTART_PORT_WAIT_SECONDS = 10
+
+
+def port_number(text):
+    """argparse's type for `--port`."""
+    try:
+        port = int(text)
+    except ValueError:
+        port = 0
+    if not 1 <= port <= 65535:
+        raise argparse.ArgumentTypeError('%r is not a port number (1 to 65535)' % text)
+    return port
+
+
+def port_problem(port, wait=0):
+    """Why this port cannot be served on, as a sentence, or None when it can.
+
+    Binds it the way `runserver` will, SO_REUSEADDR included, so the two agree: a connection
+    lingering in TIME_WAIT is not a port in use. `wait` is how many seconds to keep trying
+    while something else holds it.
+    """
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                probe.bind((HOST, port))
+            return None
+        except OSError as error:
+            in_use = error.errno == errno.EADDRINUSE
+            if in_use and time.monotonic() < deadline:
+                time.sleep(0.25)
+                continue
+            other = port + 1 if port < 65535 else DEFAULT_PORT
+            reason = ('is already in use, perhaps by another installation' if in_use
+                      else 'cannot be used (%s)' % error.strerror)
+            return ('Port %d %s. Choose another with --port, for example:\n  %s start --port %d'
+                    % (port, reason, _command_name(), other if in_use else DEFAULT_PORT))
+
 
 def is_first_launch():
     return os.environ.get(RELOADER_CHILD_ENV) != 'true'
@@ -45,6 +94,10 @@ def is_first_launch():
 def _entry_script():
     """The `./mutint` (or `./mutint`) script that invoked us, absolutely."""
     return os.path.abspath(sys.argv[0])
+
+
+def _command_name():
+    return './' + os.path.basename(_entry_script())
 
 
 def _supervisor_script():
@@ -85,7 +138,7 @@ def _spawn_worker(count):
 
     # Our own process group, so the supervisor can also clear up the *runserver child* if we
     # are killed outright. `restart_with_reloader` runs it with `subprocess.run`, so it is an
-    # ordinary child in this group -- and `kill -9` here orphans it holding port 8000, which
+    # ordinary child in this group -- and `kill -9` here orphans it holding the port, which
     # is what makes the next `./mutint start` fail with "That port is already in use". That has
     # always been true and is not this feature's doing, but a deadman that leaves the most
     # annoying orphan of the three behind is only half a deadman.
@@ -206,6 +259,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument(
+            '--port', type=port_number, default=DEFAULT_PORT,
+            help='The port to serve on, at %s (default: %%(default)s). Give each installation '
+                 'its own to run several at once.' % HOST)
+        parser.add_argument(
             '--no-worker', action='store_true',
             help='Do not start a background worker alongside the server.')
         parser.add_argument(
@@ -214,9 +271,20 @@ class Command(BaseCommand):
                  'Zero is the same as --no-worker.')
 
     def handle(self, *args, **options):
-        url = 'http://127.0.0.1:8000'
+        # Neither the reloader's child nor a restart needs telling the port again: both re-run
+        # this command line, `--port` included.
+        port = options.get('port') or DEFAULT_PORT
+        url = 'http://%s:%d' % (HOST, port)
 
         if is_first_launch():
+            # Before anything is migrated or spawned: `runserver` would find a taken port only
+            # after both, and after the banner and the browser had announced a server that is
+            # somebody else's. Not in the reloader's child, whose port is this process's own.
+            restarted = _asked_for_this_restart()
+            problem = port_problem(port, wait=RESTART_PORT_WAIT_SECONDS if restarted else 0)
+            if problem:
+                raise CommandError(problem)
+
             # Before the worker, and not merely tidier: `db_worker`'s loop opens with
             # `DBTaskResult.objects.ready()`, and on a fresh checkout that table does not exist
             # until this runs. A missing relation raises ProgrammingError, which the worker
@@ -266,7 +334,7 @@ class Command(BaseCommand):
             # navigates it to the site root instead -- so pressing Restart on /update/ took
             # them away from the page that said it would reload. See `update.note_restart`.
             no_browser = False
-            if not _asked_for_this_restart():
+            if not restarted:
                 # Which command, and whether there is one, is `mutint_common.browser`'s:
                 # `open` here is a Mac's, and under WSL the browser to open is Windows'.
                 if browser.browser_command(url) is None:
@@ -310,7 +378,7 @@ class Command(BaseCommand):
                     '  No background worker. Queued work will not run until you start one:\n'
                     '  `./mutint db_worker` in another terminal, or `./mutint coverage`.\n')
 
-        call_command('runserver')
+        call_command('runserver', '%s:%d' % (HOST, port))
 
     def _worker_count(self, no_worker, asked):
         """How many workers to run: `--no-worker` > `--workers N` > MUTINT_WORKERS > 1.
