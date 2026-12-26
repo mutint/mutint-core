@@ -1318,24 +1318,25 @@ indefinitely -- the quiet failure the registry's isolation deliberately trades f
 `/overview` (`mutint_dashboard`; the app keeps the old name, because its
 table and its published migrations carry it, and `/dashboard` redirects) is headed
 **Overview**. From the top: tiles, the first two linking to the project and experiment lists;
-one bar of every mutation by category; the ring of organisms; and the map of experiments.
+the ring of organisms; the map of experiments; and a funnel of every mutation by category.
 
 **Two audiences are mixed on it, and the line between them is what names something.** The tiles
-and the bar are totals over the whole installation for every reader. The ring and the map name
+and the funnel are totals over the whole installation for every reader. The ring and the map name
 experiments, so `mutint_dashboard/composition.py` builds them from `get_all_user_exps` alone.
 
-**The tiles are `number_tiles.html`, shared with the project page and an experiment's
-Overview**, from `mutint_stats/tiles.py`. All of them leave out the designated ancestor and
-count a time point once per population, and Mutations is the N of the bar underneath.
+**The tiles are `number_tiles.html`, shared with an experiment's Overview**, from `mutint_stats/tiles.py`. All of them leave out the designated ancestor and
+count a time point once per population, and Mutations is the N of the bar or funnel on the same page.
 Treatments and Organisms are absent when there are none. Organisms counts species over the
 whole installation, so two strains are one: it is a number, and names no experiment.
 
-**The bar is `count_bar.html`, one template on three pages**: here, the project page and an
-experiment's Overview. `mutint_stats.counts.count_bar` takes `{category: n}` and the categories
+**The funnel is `count_funnel.html`, shared with ALEdb's front page**, from
+`mutint_stats.counts.count_funnel`: a centered bar per category, the most common first. **An
+experiment's Overview draws one stacked bar instead**, `count_bar.html`. `mutint_stats.counts.count_bar` takes `{category: n}` and the categories
 are the Counts page's, so a color means one thing everywhere. Its legend is
 the segments' tooltip, one entry at a time, and stays in the page for a screen reader. N is distinct mutations with a
-present call in a live experiment, the ancestor's subtracted. Here the counts are stored, by
-`rebuild_mutation_counts`; the other two pages count per request and apply no reader's filter.
+present call in a live experiment, the ancestor's subtracted. The funnel's counts are stored, by
+`rebuild_mutation_counts`; an experiment's are counted per request, with no reader's filter. The
+project page has neither tiles nor bar: it is the list of its experiments.
 
 **The ring and the map are `js/overview_plots.js`, from one list.** In the ring the color is
 the genus: seven validated slots go to the genera with the most experiments, in fixed order, and

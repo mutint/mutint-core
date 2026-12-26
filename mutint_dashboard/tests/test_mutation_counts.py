@@ -143,7 +143,7 @@ class MutationCountsTestCase(TestCase):
         self.assertEqual(1, unique["category"]["nonsense"])
         self.assertEqual({str(self.experiment.id): made}, unique["experiment"])
 
-    def test_the_three_pages_draw_the_same_bar(self):
+    def test_both_overviews_count_the_same_mutations(self):
         """One installation holding one project holding one experiment."""
         from django.contrib.auth.models import User
         from mutint_experiment.models import Project
@@ -156,14 +156,15 @@ class MutationCountsTestCase(TestCase):
         rebuild_mutation_counts()
         self.client.force_login(user)
 
-        bars = [self.client.get(url, follow=True).context["count_bar"] for url in (
-            "/overview", "/project/%d/" % project.id,
-            "/stats/?experiment_id=%d" % self.experiment.id)]
-        self.assertEqual(made, bars[0]["n"])
-        self.assertEqual(bars[0], bars[1])
-        self.assertEqual(bars[0], bars[2])
-        listed = [entry["n"] for box in bars[0]["legend"] for entry in box["entries"]]
+        bar = self.client.get("/stats/?experiment_id=%d" % self.experiment.id,
+                              follow=True).context["count_bar"]
+        self.assertEqual(made, bar["n"])
+        listed = [entry["n"] for box in bar["legend"] for entry in box["entries"]]
         self.assertEqual(made, sum(listed), "the legend is the bar as text")
+        funnel = self.client.get("/overview").context["count_funnel"]
+        self.assertEqual({entry["key"]: entry["n"] for box in bar["legend"]
+                          for entry in box["entries"] if entry["n"]},
+                         {row["key"]: row["n"] for row in funnel})
 
     def test_the_ancestor_and_deleted_experiments_are_left_out(self):
         ancestral, evolved = self._mutation(position=1), self._mutation(position=2)
@@ -188,7 +189,7 @@ class MutationCountsTestCase(TestCase):
             data={"total": 1, "type": {"SNP": 1}, "functional_change": {}})
         import_module("mutint_dashboard.migrations.0002_recount_mutations").recount(apps, None)
 
-        self.assertEqual(1, self.client.get("/overview").context["count_bar"]["n"])
+        self.assertEqual(1, sum(row["n"] for row in self.client.get("/overview").context["count_funnel"]))
 
     def test_the_page_with_nothing_in_it(self):
         self.assertContains(self.client.get("/overview"), "No mutations yet")

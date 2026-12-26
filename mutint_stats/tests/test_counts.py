@@ -1,12 +1,12 @@
 """The Counts page: an experiment's mutations by kind, per sample or per population."""
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from mutint_experiment.models import Experiment, Population
 from mutint_filter.view_filter import ViewFilter
 from mutint_sample.models import Mutation, MutationCall, Sample
-from mutint_stats.counts import experiment_counts
+from mutint_stats.counts import count_funnel, experiment_counts
 
 
 class CountsFixture(TestCase):
@@ -191,3 +191,13 @@ class CountsPageTestCase(CountsFixture):
     def test_without_an_experiment_the_page_says_so(self):
         html = self.client.get("/counts/").content.decode()
         self.assertIn("Select an experiment to see its mutation counts.", html)
+
+
+class CountFunnelTestCase(SimpleTestCase):
+    def test_most_common_first_and_scaled_to_it(self):
+        rows = count_funnel({"nonsense": 5, "mob": 20, "synonymous": 10, "structural": 0})
+        self.assertEqual([("mob", 20, 100), ("synonymous", 10, 50), ("nonsense", 5, 25)],
+                         [(row["key"], row["n"], row["width"]) for row in rows])
+
+    def test_nothing_counted_is_no_bars(self):
+        self.assertEqual([], count_funnel({}))

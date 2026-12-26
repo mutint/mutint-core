@@ -16,9 +16,9 @@ def tile(number, word, *, url="", kind="", large=False):
     return {"number": number, "word": word, "url": url, "kind": kind, "large": large}
 
 
-def _experiment_tile(number, word):
-    """A project's and an experiment's tiles are all alike: large, green, and not links."""
-    return tile(number, word, kind="experiment", large=True)
+def _plain_tile(number, word):
+    """An experiment's tiles are all alike: large, black, and not links."""
+    return tile(number, word, large=True)
 
 
 def experiment_tiles(experiment, mutations):
@@ -32,22 +32,11 @@ def experiment_tiles(experiment, mutations):
                      paths.to_sample_treatment())
         .annotate(total=Count("pk")))
     treatments = {treatment for _, _, treatment, _ in places if treatment}
-    tiles = [_experiment_tile(len(treatments), "Treatment")] if treatments else []
+    tiles = [_plain_tile(len(treatments), "Treatment")] if treatments else []
     return tiles + [
-        _experiment_tile(len({population for population, _, _, _ in places}), "Population"),
-        _experiment_tile(len({(population, time_point) for population, time_point, _, _ in places
+        _plain_tile(len({population for population, _, _, _ in places}), "Population"),
+        _plain_tile(len({(population, time_point) for population, time_point, _, _ in places
                               if time_point is not None}), "Time point"),
-        _experiment_tile(sum(total for _, _, _, total in places), "Sample"),
-        _experiment_tile(mutations, "Mutation"),
-    ]
-
-
-def project_tiles(experiments, mutations):
-    """A project's numbers, over the live `experiments` queryset its page lists."""
-    samples = exclude_ancestor_samples(
-        Sample.objects.filter(**{paths.to_experiment() + "__in": experiments}))
-    return [
-        _experiment_tile(experiments.count(), "Experiment"),
-        _experiment_tile(samples.count(), "Sample"),
-        _experiment_tile(mutations, "Mutation"),
+        _plain_tile(sum(total for _, _, _, total in places), "Sample"),
+        _plain_tile(mutations, "Mutation"),
     ]

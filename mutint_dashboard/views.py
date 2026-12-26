@@ -15,7 +15,7 @@ from mutint_dashboard.models import InstallationCounts
 from mutint_dashboard.util import counts
 from mutint_experiment.models import Experiment, Project, live
 from mutint_sample.views.common import MUTATION_TYPE_LABELS, MUTATION_TYPE_LIST
-from mutint_stats.counts import count_bar
+from mutint_stats.counts import count_funnel
 from mutint_stats.tiles import tile
 
 logger = logging.getLogger(__name__)
@@ -37,7 +37,7 @@ def overview(request):
     context.update({
         "tiles": installation_tiles(unique.get("total", 0)),
         "composition": composition(request.user),
-        "count_bar": count_bar(unique.get("category") or {}),
+        "count_funnel": count_funnel(unique.get("category") or {}),
     })
     response = render(request, "dashboard/overview.html", context)
     logger.info("overview performance", extra=join_extras(

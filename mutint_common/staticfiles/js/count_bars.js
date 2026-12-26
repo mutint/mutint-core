@@ -194,7 +194,7 @@
                 var lo = base, hi = base + seg.all * scale;
                 base = hi;
                 var share = bar.n ? Math.round(1000 * seg.all / bar.n) / 10 : 0;
-                var tip = bar.label + ": " + c.words + ", " + seg.all + " of " + bar.n + " (" + share + "%)"
+                var tip = bar.label + ": " + c.name + ", " + seg.all + " of " + bar.n + " (" + share + "%)"
                     + (seg.inactivating ? "; " + seg.inactivating + " " + hatchWords.charAt(0).toLowerCase()
                        + hatchWords.slice(1) : "");
                 var g = el("g", { "data-category": c.key });

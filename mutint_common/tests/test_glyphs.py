@@ -69,6 +69,10 @@ class BarCategoryTestCase(SimpleTestCase):
         self.assertEqual(sorted(groups, key=lambda g: g != glyphs.WIDE), groups)
 
     def test_the_legend_lists_the_narrow_group_first_top_down(self):
+        # Under the legend's heading a base substitution's name is short; alone, it says what it is.
+        names = {c["key"]: c["name"] for c in glyphs.count_categories_payload()["bar_categories"]}
+        self.assertEqual("Nonsense base substitution", names["nonsense"])
+        self.assertEqual("Deletion (> 50 bp)", names["large_deletion"])
         legend = glyphs.count_legend()
         self.assertEqual(["Base substitutions", "Other mutations"], [b["title"] for b in legend])
         self.assertEqual("Intergenic", legend[0]["entries"][0]["words"])

@@ -14,6 +14,7 @@ import logging
 
 from mutint_experiment.models import Experiment
 from mutint_experiment.views import projects
+from mutint_stats.counts import count_funnel
 
 
 logger = logging.getLogger(__name__)
@@ -61,6 +62,7 @@ def home(request):
                     "type_rows": type_rows(calls, unique)})
     # The Overview's own row of numbers, for `number_tiles.html`.
     context["tiles"] = installation_tiles(unique.get('total', 0))
+    context["count_funnel"] = count_funnel(unique.get('category') or {})
     logger.info("home", extra=user_extra(request))
     context.update({"unique_publication_count": get_unique_publication_count()})
     return HttpResponse(template.render(context, request), content_type="text/html")

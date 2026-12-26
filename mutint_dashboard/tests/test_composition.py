@@ -45,7 +45,7 @@ class CompositionTestCase(TestCase):
         page = self.client.get("/overview")
         self.assertNotContains(page, "secret-name")
         self.assertNotContains(page, "albertii")
-        self.assertEqual(5, page.context["count_bar"]["n"], "the bar is the whole installation")
+        self.assertEqual(5, sum(row["n"] for row in page.context["count_funnel"]), "the funnel is the whole installation")
 
         self.client.force_login(self.owner)
         self.assertContains(self.client.get("/overview"), "secret-name")

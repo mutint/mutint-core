@@ -132,13 +132,14 @@ BAR_GROUPS = ((NARROW, "Base substitutions"), (WIDE, "Other mutations"))
 #: Okabe-Ito's eight plus grey and white, so the ten stay apart under the common colour-vision
 #: deficiencies; the hues follow that figure, with deletion black and small indel grey.
 #: White goes to the rarest category, inversions and conversions; every segment's outline is
-#: what draws it.
+#: what draws it. The words are read under their group's heading in a legend; anywhere a
+#: category stands alone it goes by `category_name`.
 BAR_CATEGORIES = (
     ("mob", "Insertion sequence", WIDE, "#CC79A7"),
     ("indel", "Indel or multibase substitution (≤ 50 bp)", WIDE, "#999999"),
     ("large_deletion", "Deletion (> 50 bp)", WIDE, "#000000"),
     ("large_insertion", "Insertion or amplification (> 50 bp)", WIDE, "#56B4E9"),
-    ("structural", "Other structural (INV, CON, INT)", WIDE, "#FFFFFF"),
+    ("structural", "Other structural mutation", WIDE, "#FFFFFF"),
     ("nonsense", "Nonsense", NARROW, "#D55E00"),
     ("nonsynonymous", "Nonsynonymous", NARROW, "#0072B2"),
     ("synonymous", "Synonymous", NARROW, "#009E73"),
@@ -175,12 +176,19 @@ def bar_category(glyph, mutation_type=""):
     return _GLYPH_CATEGORIES.get(glyph, "structural")
 
 
+def category_name(words, group):
+    """A category's name where no legend heading says it is a base substitution."""
+    return words + " base substitution" if group == NARROW else words
+
+
 def count_categories_payload():
     """The categories and their two groups as a page's script reads them: `bar_categories`
-    in stacking order, `bar_groups` narrow first. Handed to `js/count_bars.js` with the bars,
+    in stacking order, each with its `words` for a legend and its `name` for anywhere else;
+    `bar_groups` narrow first. Handed to `js/count_bars.js` with the bars,
     so a page's colors and legend cannot drift from this table."""
     return {
-        "bar_categories": [{"key": key, "words": words, "group": group, "color": color}
+        "bar_categories": [{"key": key, "words": words, "name": category_name(words, group),
+                            "group": group, "color": color}
                            for key, words, group, color in BAR_CATEGORIES],
         "bar_groups": [{"key": key, "words": words} for key, words in BAR_GROUPS],
     }

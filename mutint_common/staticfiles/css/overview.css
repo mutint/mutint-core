@@ -1,4 +1,4 @@
-/* The Overviews: the tiles are the installation's, a project's and an experiment's
+/* The Overviews: the tiles are the installation's and an experiment's
    (number_tiles.html); the rest is the installation's alone (dashboard/overview.html). */
 .overview-tiles { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0 24px; }
 .overview-tile {
@@ -26,9 +26,18 @@ a.overview-tile:hover, a.overview-tile:focus { text-decoration: none; background
 .overview-organisms { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
 .overview-ring { flex: 0 1 460px; min-width: 260px; }
 .overview-ring svg { display: block; width: 100%; height: auto; }
-.overview-list { flex: 1 1 280px; max-height: 460px; overflow-y: auto; }
+.overview-list { flex: 1 1 280px; max-height: 460px; display: flex; flex-direction: column; overflow-x: auto; overflow-y: hidden; }
 .overview-list h4 { margin-top: 0; }
-.overview-list table { width: 100%; }
+/* Only the rows scroll, so the bar runs beside them and not beside the header. The rows are
+   grids of the same columns, and both halves keep a scroll bar's width free, so they line up. */
+.overview-list table { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; width: 100%; min-width: 350px; margin: 0; }
+.overview-list thead, .overview-list tbody { display: block; overflow: hidden; scrollbar-gutter: stable; }
+.overview-list thead { flex: none; border-bottom: 2px solid #ddd; }
+.overview-list tbody { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.overview-list tr { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) 84px 74px; }
+.overview-list th, .overview-list td { overflow-wrap: anywhere; }
+.overview-list thead > tr > th { border: 0; }
+.overview-list tbody > tr:first-child > td { border-top: 0; }
 .overview-list td:nth-child(n+3), .overview-list th:nth-child(n+3) { text-align: right; white-space: nowrap; }
 .overview-legend { flex: 1 1 320px; }
 .overview-legend span { margin-right: 16px; white-space: nowrap; }
@@ -41,3 +50,4 @@ a:hover > .overview-map-project, a:focus > .overview-map-project { text-decorati
 .overview-wedge:focus, .overview-block:focus rect { outline: none; stroke: #191919; stroke-width: 3; }
 .overview-wedge-chosen { stroke: #191919; }
 .overview-map { margin-top: 24px; }
+.overview-funnel { margin-top: 32px; max-width: 1200px; }

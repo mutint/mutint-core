@@ -1,4 +1,4 @@
-"""The numbers that open an experiment's Overview and a project's page."""
+"""The numbers that open an experiment's Overview."""
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -60,15 +60,3 @@ class TilesTestCase(TestCase):
         self.assertEqual(
             [("Population", 0), ("Time point", 0), ("Sample", 0), ("Mutation", 0)],
             self.tiles("/stats/?experiment_id=%d" % empty.id))
-
-    def test_a_project_counts_its_live_experiments(self):
-        gone = Experiment.objects.create(name="gone", project=self.project)
-        self._call(self._sample(Population.objects.create(experiment=gone, name="1"), 1, "1"), 9)
-        gone.soft_delete(self.user)
-        self.assertEqual([("Experiment", 1), ("Sample", 3), ("Mutation", 2)],
-                         self.tiles("/project/%d/" % self.project.id))
-
-    def test_an_empty_project_renders(self):
-        empty = Project.objects.create(name="empty", user=self.user)
-        self.assertEqual([("Experiment", 0), ("Sample", 0), ("Mutation", 0)],
-                         self.tiles("/project/%d/" % empty.id))

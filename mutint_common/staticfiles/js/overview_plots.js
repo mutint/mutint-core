@@ -204,20 +204,26 @@
             var box = part("list");
             box.textContent = "";
             html("h4", node.name || "All organisms", box);
-            var table = html("table", undefined, box);
+            // The roles say what the stylesheet's grid layout takes away from a table.
+            function cell(tag, role, text, parent) {
+                var made = html(tag, text, parent);
+                made.setAttribute("role", role);
+                return made;
+            }
+            var table = cell("table", "table", undefined, box);
             table.className = "table table-condensed";
-            var head = html("tr", undefined, html("thead", undefined, table));
-            ["Experiment", "Organism", "Mutations", "Samples"].forEach(function (w) { html("th", w, head); });
-            var body = html("tbody", undefined, table);
+            var head = cell("tr", "row", undefined, cell("thead", "rowgroup", undefined, table));
+            ["Experiment", "Organism", "Mutations", "Samples"].forEach(function (w) { cell("th", "columnheader", w, head); });
+            var body = cell("tbody", "rowgroup", undefined, table);
             node.experiments.slice().sort(function (a, b) { return value(b) - value(a); }).forEach(function (e) {
-                var row = html("tr", undefined, body);
-                var link = html("a", e.name, html("td", undefined, row));
+                var row = cell("tr", "row", undefined, body);
+                var link = html("a", e.name, cell("td", "cell", undefined, row));
                 link.href = e.url;
                 link.className = "mutint-experiment-name";
                 link.title = e.project;
-                html("td", e.organism || NONE, row);
-                html("td", e.mutations.toLocaleString(), row);
-                html("td", e.samples.toLocaleString(), row);
+                cell("td", "cell", e.organism || NONE, row);
+                cell("td", "cell", e.mutations.toLocaleString(), row);
+                cell("td", "cell", e.samples.toLocaleString(), row);
             });
         }
 

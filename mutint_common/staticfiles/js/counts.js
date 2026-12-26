@@ -184,7 +184,7 @@
             var bySample = lump === "sample";
             var header = bySample ? ["Sample", "Population", "Time point", "Treatment", "N"]
                                   : ["Population", "Treatment", "N"];
-            categories.forEach(function (c) { header.push(c.words, c.words + " (inactivating)"); });
+            categories.forEach(function (c) { header.push(c.name, c.name + " (inactivating)"); });
             var lines = [header.map(csvCell).join(",")];
             bars().forEach(function (bar) {
                 var row = bySample ? [bar.label, bar.population, bar.time_point, bar.treatment, bar.n]

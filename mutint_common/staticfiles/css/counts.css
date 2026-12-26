@@ -39,4 +39,12 @@ label.counts-control { font-weight: normal; margin: 0; }
 .count-bar-tip .counts-legend-box { border: 0; padding: 0; line-height: 1.6; }
 .count-bar-tip .counts-legend-entry { margin: 0; }
 .count-bar-tip-open legend, .count-bar-tip-open .counts-legend-entry:not(.count-bar-here) { display: none; }
+.count-bar-name, .count-bar-tip-open .count-bar-words { display: none; }
+.count-bar-tip-open .count-bar-name { display: inline; }
 .count-bar-n { color: #666; white-space: nowrap; }
+/* The funnel (count_funnel.html): bars of one thickness, centered on each other. */
+.count-funnel { width: 100%; font-size: 14px; line-height: 1.3; }
+.count-funnel td { width: 100%; min-width: 120px; padding: 2px 14px 2px 0; }
+.count-funnel th { font-weight: normal; }
+.count-funnel-bar { box-sizing: border-box; height: 26px; min-width: 3px; margin: 0 auto; border: 1px solid #222; }
+@media (min-width: 768px) { .count-funnel th { white-space: nowrap; } .count-funnel td { min-width: 220px; } }

@@ -156,9 +156,11 @@ def count_bar(counts):
     total = sum(counts.values())
     payload = count_categories_payload()
     words = {entry["words"]: entry["key"] for entry in payload["bar_categories"]}
+    names = {entry["words"]: entry["name"] for entry in payload["bar_categories"]}
     legend = []
     for box in count_legend():
-        entries = [dict(entry, key=words[entry["words"]], n=counts[words[entry["words"]]],
+        entries = [dict(entry, key=words[entry["words"]], name=names[entry["words"]],
+                        n=counts[words[entry["words"]]],
                         percent=100.0 * counts[words[entry["words"]]] / total)
                    for entry in box["entries"] if counts.get(words[entry["words"]])]
         if entries:
@@ -168,3 +170,13 @@ def count_bar(counts):
                                "segments": {key: {"all": n, "inactivating": 0}
                                             for key, n in counts.items()}}],
                      **payload}}
+
+
+def count_funnel(counts):
+    """What `count_funnel.html` draws from `{category: n}`: a centered bar per category, the
+    most common first, as wide as its share of the largest. Categories with none are left out.
+    """
+    rows = [dict(entry, n=counts[entry["key"]])
+            for entry in count_categories_payload()["bar_categories"] if counts.get(entry["key"])]
+    rows.sort(key=lambda row: -row["n"])
+    return [dict(row, width=100.0 * row["n"] / rows[0]["n"]) for row in rows]

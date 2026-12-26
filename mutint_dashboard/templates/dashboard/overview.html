@@ -8,7 +8,6 @@
 {% endblock %}
 {% block content %}
     {% include "number_tiles.html" %}
-    {% include "count_bar.html" %}
 
     {% if composition %}
     {% comment %} Both plots are js/overview_plots.js, from one list. The list beside the ring
@@ -34,6 +33,11 @@
         <div class="overview-map" data-role="map"></div>
     </div>
     {% endif %}
+
+    <div class="overview-funnel">
+        <h3>Unique mutations by category</h3>
+        {% include "count_funnel.html" %}
+    </div>
 
     <hr>
     <div class="container">

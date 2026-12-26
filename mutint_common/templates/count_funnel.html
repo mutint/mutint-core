@@ -1,0 +1,18 @@
+{% load static %}{% load humanize %}{% load l10n %}
+{% comment %} What kinds of mutation there are as a funnel: a centered bar per category, the most
+   common on top, each named with its number at the right. Include it with `count_funnel` in the
+   context (mutint_stats.counts.count_funnel). The categories and colors are the Counts page's.
+   A table with no script, so a page that loads no JavaScript can show it. {% endcomment %}
+<link rel="stylesheet" href="{% static 'css/counts.css' %}?v={{ asset_version }}">
+{% if count_funnel %}
+<table class="count-funnel" aria-label="Mutations by category, most common first">
+    {% for row in count_funnel %}
+    <tr title="{{ row.name }}: {{ row.n|intcomma }}">
+        <td><div class="count-funnel-bar" style="width: {{ row.width|unlocalize }}%; background: {{ row.color }}"></div></td>
+        <th scope="row">{{ row.name }} <span class="count-bar-n">({{ row.n|intcomma }})</span></th>
+    </tr>
+    {% endfor %}
+</table>
+{% else %}
+<p>No mutations yet.</p>
+{% endif %}
