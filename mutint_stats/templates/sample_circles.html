@@ -5,9 +5,11 @@
    in the page as each Tiles link's own words, and a Tubes circle reads it from there. {% endcomment %}
 {% if circles.groups %}
 <div class="sample-views">
-    <div class="btn-group" role="group" aria-label="How to draw the samples">
-        <button type="button" class="btn btn-default{% if samples_view == "tiles" %} active{% endif %}" data-samples-view="tiles" aria-pressed="{% if samples_view == "tiles" %}true{% else %}false{% endif %}" title="Each population as a row, its samples in order of time">Tiles</button>
-        <button type="button" class="btn btn-default{% if samples_view == "tubes" %} active{% endif %}" data-samples-view="tubes" aria-pressed="{% if samples_view == "tubes" %}true{% else %}false{% endif %}" title="Each population as an area, its samples overlapping by the mutations they share">Tubes</button>
+    <div>Display:
+        <div class="btn-group" role="group" aria-label="How to draw the samples">
+            <button type="button" class="btn btn-default{% if samples_view == "tiles" %} active{% endif %}" data-samples-view="tiles" aria-pressed="{% if samples_view == "tiles" %}true{% else %}false{% endif %}" title="Each population as a row, its samples in order of time">Tiles</button>
+            <button type="button" class="btn btn-default{% if samples_view == "tubes" %} active{% endif %}" data-samples-view="tubes" aria-pressed="{% if samples_view == "tubes" %}true{% else %}false{% endif %}" title="Each population as an area, its samples overlapping by the mutations they share">Tubes</button>
+        </div>
     </div>
     {% if circles.several_rows %}<div>Scale:
         <div class="btn-group" role="group" aria-label="What a circle's size is relative to">
@@ -32,7 +34,7 @@
         </div>
     </div>
     {% endfor %}
-    {% if circles.groups %}<p class="sample-circles-key">Each area is a population{% if circles.has_treatments %}, colored by treatment,{% endif %} and each circle in it a sample{% if circles.several_times %}, from the earliest time point in white to the latest in black{% endif %}. A circle's size is its mutations, and circles overlap by about the mutations they share. <span class="when-within">Every population is drawn to fill its area, so compare sizes within one and not between them.</span><span class="when-across">Every population is drawn at one scale.</span></p>{% endif %}
+    {% if circles.groups %}<p class="sample-circles-key">Each colored panel represents a population. Circles represent samples. Their areas are proportional to how many mutations they have. Overlap between circles represents roughly how many mutations they share. Circles are shaded by time point: white for the earliest to black for the latest.</p>{% endif %}
     </div>
     <div data-samples-pane="tiles"{% if samples_view != "tiles" %} hidden{% endif %}>
     {% for group in circles.groups %}
@@ -56,7 +58,7 @@
         </div>
     </div>
     {% endfor %}
-    <p class="sample-circles-key">{% if circles.groups %}Each circle is a sample, larger with more mutations{% if circles.most %}<span class="when-across"> (the largest has {{ circles.most|intcomma }})</span>{% endif %} and colored by {% if circles.has_treatments %}treatment{% else %}population{% endif %}.<span class="when-within"> Sizes are relative to the largest in its row, so compare them within a row and not between rows.</span> The numbers under them are time points.{% endif %}</p>
+    {% if circles.groups %}<p class="sample-circles-key">Circles represent samples. Their areas are scaled by the square root of how many mutations they have. Labels to the left are population designations. Numbers below are time points.</p>{% endif %}
     </div>
     {% if not circles.groups %}<p class="sample-circles-key">No samples yet.</p>{% endif %}
     <div class="sample-circles-tip" aria-hidden="true" hidden></div>

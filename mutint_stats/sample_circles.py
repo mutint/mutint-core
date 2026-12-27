@@ -139,8 +139,8 @@ def sample_circles(experiment):
     _draw_tubes(rows, mutations_of, side, ranks)
     name_width = _name_width(row["population"] for row in rows)
     return {
-        "groups": groups, "has_treatments": bool(treatments), "most": most,
-        "side": side, "several_rows": len(rows) > 1, "several_times": len(ranks) > 1,
+        "groups": groups, "has_treatments": bool(treatments),
+        "side": side, "several_rows": len(rows) > 1,
         "name_width": name_width,
         "row_width": name_width + 8 + max((_row_width(row) for row in rows), default=0),
     }

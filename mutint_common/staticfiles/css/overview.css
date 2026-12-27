@@ -106,7 +106,6 @@ a:hover > .overview-map-project, a:focus > .overview-map-project { text-decorati
 .sample-circles-label { font-size: 11px; line-height: 13px; color: #666; text-align: center; white-space: nowrap; min-height: 13px; }
 /* Every circle carries its geometry at both scales, and this class picks one. */
 .sample-scale-within .sample-circle > i { width: var(--within); height: var(--within); }
-.sample-circles:not(.sample-scale-within) .when-within, .sample-scale-within .when-across { display: none; }
 /* The Tubes view (sample_tubes.py): --tube is the side of every population's square. */
 .sample-views { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 24px; margin-top: 4px; }
 .sample-views + .sample-circles { margin-top: 10px; }
