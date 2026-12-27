@@ -1,6 +1,6 @@
 # The registries
 
-There are fifteen, all in `mutint_common`. Each is a module holding a list, a `register_*`
+There are sixteen, all in `mutint_common`. Each is a module holding a list, a `register_*`
 function an app calls from `AppConfig.ready()`, and a `get_*` function core calls when it
 renders. That is the whole mechanism — there is no plugin base class, no manifest and no
 entry-point scanning.
@@ -28,6 +28,7 @@ holds core's five import types. A plugin is just another caller.
 | [`read_step_registry`](../reference/read_step_registry.md) | a step on a sample's reads, and its stage | offers it as a checkbox wherever reads are analysed, and a producer runs it before predicting mutations |
 | [`sample_link_registry`](../reference/sample_link_registry.md) | a callable returning links | draws them in the box at the top of a sample's page |
 | [`job_link_registry`](../reference/job_link_registry.md) | a task and a callable returning two links | puts "back to where it was started" and "see the result" on that task's job log pages |
+| [`organism_image_registry`](../reference/organism_image_registry.md) | a callable returning the picture for an organism, and one returning all of them | draws it, with its credit, wherever it shows an organism |
 
 `context_registry` and `panel_registry` are close enough together to be worth telling apart.
 The first hands the experiment views extra *context*, which some template must already be
@@ -35,6 +36,10 @@ written to render — so it can enrich a page core draws, and cannot add a secti
 second hands over a **template as well**, which is what lets a component put content of its own
 on `/stats` with no edit to core. `mutint-needle`, the needle plot, is a component that
 registers a panel and nothing else at all: no URL, no nav entry, no model.
+
+`organism_image_registry` gives core a picture and leaves the drawing to it. `register_organism_images`
+takes two callables, one answering for a single organism and one listing every picture you have,
+and core draws the credit wherever it draws the picture. `mutint-phylopic` is one.
 
 ## Direction
 

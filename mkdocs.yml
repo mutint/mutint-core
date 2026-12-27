@@ -112,6 +112,7 @@ nav:
           - example_registry: reference/example_registry.md
           - context_registry: reference/context_registry.md
           - panel_registry: reference/panel_registry.md
+          - organism_image_registry: reference/organism_image_registry.md
           - annotator_registry: reference/annotator_registry.md
           - storage_registry: reference/storage_registry.md
           - read_step_registry: reference/read_step_registry.md

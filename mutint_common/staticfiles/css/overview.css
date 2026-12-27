@@ -25,9 +25,19 @@ a.overview-tile:hover, a.overview-tile:focus { text-decoration: none; background
 .titled-box-title { flex: 0 0 130px; padding: 10px 14px; background: #f5f5f5; border-right: 1px solid #ddd; font-weight: bold; }
 .titled-box-body { flex: 1 1 auto; min-width: 0; padding: 10px 14px; overflow-wrap: anywhere; }
 .titled-box-body > p:last-child { margin-bottom: 0; }
+/* A picture of an organism, and its credit on hover, focus or tap. In the Organism box the credit
+   hangs below it, so that box alone does not clip; its title cell rounds its own corners instead. */
+#experiment-organism { overflow: visible; }
+#experiment-organism .titled-box-title { border-radius: 6px 0 0 6px; }
+.organism-picture { position: relative; flex: 0 0 auto; padding: 6px 14px; cursor: help; }
+.organism-picture img { display: block; height: 56px; max-width: 110px; object-fit: contain; }
+.organism-picture-credit { display: none; position: absolute; z-index: 5; right: 0; top: 100%; width: 270px; padding: 8px 12px; background: #fff; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); font-size: 12px; cursor: auto; }
+.organism-picture:hover .organism-picture-credit, .organism-picture:focus .organism-picture-credit, .organism-picture:focus-within .organism-picture-credit { display: block; }
 .citation + .citation { margin-top: 10px; }
 .citation-title { font-weight: bold; }
-@media (max-width: 600px) { .titled-box { display: block; } .titled-box-title { border-right: 0; border-bottom: 1px solid #ddd; } }
+@media (max-width: 600px) { .titled-box { display: block; } .titled-box-title { border-right: 0; border-bottom: 1px solid #ddd; }
+    #experiment-organism .titled-box-title { border-radius: 6px 6px 0 0; }
+    .organism-picture-credit { position: static; width: auto; margin-top: 6px; } }
 
 .overview-box { border: 1px solid #ddd; border-radius: 6px; padding: 12px 16px; }
 .overview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; margin: 0 0 12px; }

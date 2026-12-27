@@ -2159,6 +2159,13 @@ included, as the Samples page lists them, and **Created** is the experiment's da
 blank. Description is the experiment's `notes` column (the edit page labels it Description; the
 column keeps its name).
 
+**The Organism box asks for a picture, and core has none.** `mutint_common/organism_image_registry.py`,
+the sixteenth registry, is where a plugin supplies the picture that goes with an organism, and
+its whole collection; core decides where one is drawn, so a new place needs nothing from the
+plugin. `{% organism_picture organism lineage %}` draws one, or nothing. **A picture is never
+drawn without its credit**, which most of their licenses require, so any new place uses that
+tag or `organism_picture.html` rather than an `<img>` of its own. mutint-phylopic is the source.
+
 **Changing a sample's identity never writes a number.** A coordinate is
 `(population, time_point, label)`, and **half of it is on the sample and half is not**: the
 label and the time point are the sample's own columns, the population is a row it shares with

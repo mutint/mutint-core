@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% load sample_flags %}
+{% load organism_images %}
 {% load static %}
 {% load humanize %}
 {% block title %}{{ project_name }}: {{ experiment_name }} experiment overview{% endblock %}
@@ -167,6 +168,7 @@
     <div class="titled-box" id="experiment-organism">
         <div class="titled-box-title">Organism</div>
         <div class="titled-box-body">{{ experiment.organism|italicize }}{% if taxon_url %} (<a href="{{ taxon_url }}" target="_blank" rel="noopener">NCBI taxon {{ experiment.tax_id }}</a>{% if experiment.tax_rank %}, {{ experiment.tax_rank }}{% endif %}){% endif %}</div>
+        {% organism_picture experiment.organism experiment.lineage %}
     </div>
     {% endif %}
     {% if pub_qryset %}

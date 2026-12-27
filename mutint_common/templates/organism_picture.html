@@ -1,0 +1,10 @@
+{% load static %}{% if picture %}{% comment %} One picture and its credit, which opens on hover, on focus and on a tap: hence the
+   tabindex. The page loads css/overview.css. {% endcomment %}
+<div class="organism-picture" tabindex="0">
+    <img src="{% static picture.path %}" alt="{{ picture.taxon }}">
+    <div class="organism-picture-credit">
+        {% if picture.standing_in %}Shown: <i>{{ picture.taxon }}</i>, {{ picture.standing_in }}.<br>Image{% else %}<i>{{ picture.taxon }}</i>{% endif %} by {{ picture.creator }},
+        <a href="{{ picture.license_url }}" target="_blank" rel="noopener">{{ picture.license }}</a>,
+        via <a href="{{ picture.page }}" target="_blank" rel="noopener">{{ picture.source }}</a>
+    </div>
+</div>{% endif %}
