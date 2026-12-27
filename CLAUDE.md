@@ -193,6 +193,18 @@ log or a CSV -- the name stays upright. Inside text that is already italic (the
 Overviews' footnotes) it stays as it is, since italic within italic reads as
 nothing.
 
+### So are species names
+
+Two filters, both builtins, because there are two kinds of text. **`italicize_organism` is for
+text that is an organism's name**: genus, species and subspecies italic, strain upright, a virus
+left alone. The browser has `window.mutintOrganismHtml`, and `mutintOrganismParts` for an SVG;
+a test holds the two patterns equal. **`italicize_names` is for text a person typed**, a
+project's or an experiment's name or description. It marks only the organisms this installation
+has experiments on, as "Escherichia coli", "E. coli", "E.coli" or the genus, since a guess
+would slant ordinary words. It reads them once a request (`mutint_import/organism.py`), and
+paper titles use the same names. The Overview's script works its own out from the
+experiments it was given: the page must not list organisms the reader cannot open.
+
 ### The mutation glyphs are shared
 
 `mutint_common/glyphs.py` says which of twelve shapes a mutation is drawn as --

@@ -1,5 +1,6 @@
 """Naming an experiment's organism, and placing it in the tree of life."""
 
+import gc
 import io
 import json
 import os
@@ -237,6 +238,25 @@ class OrganismTestCase(TestCase):
         call_command("organisms", fill=True, stdout=io.StringIO())
         self.experiment.refresh_from_db()
         self.assertEqual(whole, self.experiment.lineage)
+
+    def test_a_name_somebody_typed_has_the_installations_organisms_in_italics(self):
+        self.install()
+        Project.objects.update(name="E. coli & E.coli, Ecoli_x")
+        Experiment.objects.update(name="Escherichia coli vs Bacillus", notes="E. coli <b>")
+        self.client.force_login(self.owner)
+        shown = "<i>E. coli</i> &amp; <i>E.coli</i>, Ecoli_x"
+        for url in ("/project/", "/experiment/", "/project/%d/" % self.experiment.project_id):
+            self.assertContains(self.client.get(url), shown)
+        page = self.client.get("/stats/?experiment_id=%d" % self.experiment.id)
+        self.assertContains(page, "<i>Escherichia coli</i> vs Bacillus</span>")
+        self.assertContains(page, "<p><i>E. coli</i> &lt;b&gt;</p>")
+        self.assertContains(page, "<i>Escherichia coli</i> B str. REL606")
+        self.assertContains(page, ": Escherichia coli vs Bacillus experiment overview</title>")
+
+        # The names are read again for each request, so a new organism is not missed.
+        gc.collect()
+        Experiment.objects.update(organism="Bacillus subtilis", lineage=[])
+        self.assertContains(self.client.get("/experiment/"), "Escherichia coli vs <i>Bacillus</i>")
 
     def test_the_command_lists_and_fills(self):
         self.install()

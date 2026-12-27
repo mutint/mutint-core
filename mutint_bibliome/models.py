@@ -49,27 +49,12 @@ class Publication(models.Model):
             text = re.sub(r"&lt;(/?)(i|sub|sup)&gt;", r"<\1\2>", text)
         else:
             text = str(escape(self.details.get("title") or ""))
-        names = self._organism_names() if "<i>" not in text else []
-        if names:
-            text = re.sub(r"(?<![\w-])(%s)(?![\w-])" % "|".join(map(re.escape, names)),
-                          r"<i>\1</i>", text)
+        if "<i>" not in text and self.experiment_id:
+            from mutint_import.organism import names_in_prose, wrap_names
+
+            text = wrap_names(text, names_in_prose(self.experiment.organism,
+                                                   self.experiment.lineage))
         return mark_safe(text)
-
-    def _organism_names(self):
-        """`Escherichia coli`, `E. coli` and `Escherichia`, longest first; none for a virus,
-        whose name is not a binomial."""
-        from mutint_import.organism import ranks_of
-
-        if not self.experiment_id:
-            return []
-        ranks = ranks_of(self.experiment.organism, self.experiment.lineage)
-        genus, species = ranks["genus"][0] or "", ranks["species"][0] or ""
-        if not re.fullmatch(r"[A-Z][a-z]+", genus) or re.search(r"phage|virus", species):
-            return []
-        names = [genus]
-        if re.fullmatch(genus + r" [a-z][a-z-]+", species):
-            names = [species, "%s. %s" % (genus[0], species.split()[1]), genus]
-        return names
 
     @property
     def author_line(self):

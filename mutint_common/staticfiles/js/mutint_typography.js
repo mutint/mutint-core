@@ -17,4 +17,21 @@
         if (text === null || text === undefined) { return ""; }
         return escapeHtml(text).replace(PATTERN, "$1<i>$2</i>");
     };
+
+    /* An organism's name with its genus, species and subspecies in italics and its strain
+       upright, by typography.py's ORGANISM_PATTERN. `mutintOrganismParts` is the same as
+       `[text, italic]` pairs, for an SVG. */
+    var ORGANISM = /^([A-Z][a-z]+ [a-z][a-z-]{2,}|[A-Z][a-z]+(?= sp\.))(?![\w.])(?:( (?:subsp|var|pv)\. )([a-z-]+))?/;
+    window.mutintOrganismParts = function (name) {
+        name = String(name || "");
+        var match = /phage|virus/i.test(name) ? null : ORGANISM.exec(name);
+        if (!match) { return [[name, false]]; }
+        return [[match[1], true], [match[2] || "", false], [match[3] || "", true],
+                [name.slice(match[0].length), false]].filter(function (part) { return part[0]; });
+    };
+    window.mutintOrganismHtml = function (name) {
+        return window.mutintOrganismParts(name).map(function (part) {
+            return part[1] ? "<i>" + escapeHtml(part[0]) + "</i>" : escapeHtml(part[0]);
+        }).join("");
+    };
 }());

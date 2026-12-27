@@ -113,7 +113,7 @@
         <ul>
             {% for grant in shared_projects %}
                 <li>
-                    <a href="/project/{{ grant.project.id }}/">{{ grant.project.name }}</a>
+                    <a href="/project/{{ grant.project.id }}/">{{ grant.project.name|italicize_names }}</a>
                     &mdash; {{ grant.get_role_display }}
                 </li>
             {% empty %}

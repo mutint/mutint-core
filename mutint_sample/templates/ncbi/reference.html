@@ -27,7 +27,7 @@
                     Assembly
                     <a href="{{ assembly.url }}" target="_blank" rel="noopener"><code>{{ assembly.accession }}</code></a>{% if assembly.name %}
                     &middot; {{ assembly.name }}{% endif %}{% if assembly.organism %}
-                    &middot; {{ assembly.organism }}{% endif %}
+                    &middot; {{ assembly.organism|italicize_organism }}{% endif %}
                     <span class="reference-muted">&mdash;
                     {% if assembly.count == assembly.total %}{% if assembly.total == 1 %}the sequence below{% else %}all {{ assembly.total }} sequences below{% endif %}{% else %}{{ assembly.count }} of {{ assembly.total }} sequences: {% for seq_id in assembly.seq_ids %}<code>{{ seq_id }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</span>
                 </p>

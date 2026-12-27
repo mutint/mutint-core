@@ -37,6 +37,17 @@
         if (parent) { parent.appendChild(node); }
         return node;
     }
+    /* `[text, italic]` pairs into a node, HTML or SVG. */
+    function write(node, parts) {
+        var svg = node.namespaceURI === NS;
+        node.textContent = "";
+        parts.forEach(function (part) {
+            var piece = svg ? el("tspan", {}, part[0]) : html(part[1] ? "i" : "span", part[0]);
+            if (svg && part[1]) { piece.setAttribute("font-style", "italic"); }
+            node.appendChild(piece);
+        });
+        return node;
+    }
     function width(text, size) {
         measurer.font = size + "px " + FONT;
         return measurer.measureText(text).width;
@@ -61,6 +72,34 @@
         if (!root) { return; }
         var experiments = JSON.parse(document.getElementById("overview-data").textContent);
         var size = "mutations", chosen = "";
+        /* A project's or an experiment's name, with the organisms on this page in italics: the
+           browser's half of mutint_import.organism.italicize_names. */
+        var known = {};
+        experiments.forEach(function (e) {
+            var genus = e.taxa[1], species = (e.taxa[2] || "").split(" ");
+            if (!/^[A-Z][a-z]+$/.test(genus || "") || /phage|virus/i.test(e.taxa[2] || "")) { return; }
+            known[genus] = true;
+            if (species[0] === genus && species.length === 2 && /^[a-z][a-z-]+$/.test(species[1])) {
+                known[species.join(" ")] = known[genus.charAt(0) + "\\.\\s?" + species[1]] = true;
+            }
+        });
+        var names = Object.keys(known).sort(function (a, b) { return b.length - a.length; });
+        var mention = names.length ? new RegExp("(^|[^\\w-])(" + names.join("|") + ")(?![\\w-])", "g") : null;
+        function named(text) {
+            var parts = [], from = 0;
+            if (mention) {
+                text.replace(mention, function (all, before, name, at) {
+                    parts.push([text.slice(from, at + before.length), false], [name, true]);
+                    from = at + all.length;
+                });
+            }
+            return parts.concat([[text.slice(from), false]]).filter(function (part) { return part[0]; });
+        }
+        /* A taxon's own name, by its place in the ring: a genus and a species are italic. */
+        function taxon(name, depth) {
+            if (depth === 1 && /^[A-Z][a-z]+$/.test(name) && name !== NONE) { return [[name, true]]; }
+            return depth ? window.mutintOrganismParts(name) : [[name, false]];
+        }
         function part(role) { return root.querySelector("[data-role='" + role + "']"); }
         function value(e) { return size === "experiments" ? 1 : e[size]; }
         function genus(e) { return e.taxa[1] || e.taxa[2] || e.taxa[0] || NONE; }
@@ -197,13 +236,16 @@
             svg.appendChild(el("path", { id: id, fill: "none",
                 d: "M" + point(r, a) + "A" + r + " " + r + " 0 " + (half > Math.PI / 2 ? 1 : 0) + " " + (under ? 0 : 1) + " " + point(r, b) }));
             var node = el("text", { "font-size": 12, fill: ink, "text-anchor": "middle", "pointer-events": "none" });
-            node.appendChild(el("textPath", { href: "#" + id, startOffset: "50%" }, text));
+            // The species' label is shortened to "E. coli", and the strain's to what follows it.
+            var italic = child.depth === 3 ? [[text, false]] : taxon(child.name, child.depth);
+            if (text !== child.name && child.depth === 2) { italic = [[text, italic[0][1]]]; }
+            node.appendChild(write(el("textPath", { href: "#" + id, startOffset: "50%" }), italic));
             svg.appendChild(node);
         }
         function list(node) {
             var box = part("list");
             box.textContent = "";
-            html("h4", node.name || "All organisms", box);
+            write(html("h4", "", box), node.name ? taxon(node.name, node.depth) : [["All organisms", false]]);
             // The roles say what the stylesheet's grid layout takes away from a table.
             function cell(tag, role, text, parent) {
                 var made = html(tag, text, parent);
@@ -217,11 +259,11 @@
             var body = cell("tbody", "rowgroup", undefined, table);
             node.experiments.slice().sort(function (a, b) { return value(b) - value(a); }).forEach(function (e) {
                 var row = cell("tr", "row", undefined, body);
-                var link = html("a", e.name, cell("td", "cell", undefined, row));
+                var link = write(html("a", "", cell("td", "cell", undefined, row)), named(e.name));
                 link.href = e.url;
                 link.className = "mutint-experiment-name";
                 link.title = e.project;
-                cell("td", "cell", e.organism || NONE, row);
+                write(cell("td", "cell", "", row), e.organism ? window.mutintOrganismParts(e.organism) : [[NONE, false]]);
                 cell("td", "cell", e.mutations.toLocaleString(), row);
                 cell("td", "cell", e.samples.toLocaleString(), row);
             });
@@ -289,7 +331,8 @@
                 var name = h > 44 ? clip(box.item.name, 13, w - 4) : "";
                 if (name) {
                     var heading = el("text", { x: x + 1, y: y + 13, "font-size": 13, "font-weight": "bold",
-                                               "class": "overview-map-project" }, name);
+                                               "class": "overview-map-project" });
+                    write(heading, named(name));
                     heading.appendChild(el("title", {}, box.item.name));
                     // Every experiment sits in a project; only a stray one has nowhere to link.
                     var project = box.item.items[0].experiment.project_id;
@@ -309,7 +352,7 @@
                                                   height: bh.toFixed(1), rx: 3, fill: fill }));
                     var words = bh > 20 ? clip(e.name, 12, bw - 12) : "";
                     if (words) {
-                        link.appendChild(el("text", { x: b.x + 6, y: b.y + 16, "font-size": 12, fill: ink }, words));
+                        link.appendChild(write(el("text", { x: b.x + 6, y: b.y + 16, "font-size": 12, fill: ink }), named(words)));
                         var total = [count(e.mutations, "mutations"), e.mutations.toLocaleString()]
                             .filter(function (t) { return width(t, 12) <= bw - 12; })[0];
                         if (bh > 36 && total) {

@@ -59,7 +59,7 @@ class OverviewDescriptionTestCase(TestCase):
         self.experiment.save()
         html = self._html()
         self.assertIn('id="experiment-organism"', html)
-        self.assertIn('<div class="titled-box-body">Escherichia coli</div>', html)
+        self.assertIn('<div class="titled-box-body"><i>Escherichia coli</i></div>', html)
 
     def test_the_organism_is_pictured_with_its_credit_when_a_plugin_has_one(self):
         self.experiment.organism = "Escherichia coli"

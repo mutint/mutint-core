@@ -157,7 +157,7 @@
                     {% if item.key == 'experiments' %}
                         {% if project_id %}
                             <li class="mutint-sidebar-project">
-                                <a href="/project/{{ project_id }}/" class="mutint-sidebar-selection"><b>{{ project_name }}</b></a>
+                                <a href="/project/{{ project_id }}/" class="mutint-sidebar-selection"><b>{{ project_name|italicize_names }}</b></a>
                             </li>
                         {% endif %}
                         {% if experiment_id %}
@@ -167,7 +167,7 @@
                                    every experiment page and a badge added to the default would
                                    render on none of them. This block is not overridden
                                    anywhere. {% endcomment %}
-                                <a href="/stats?experiment_id={{ experiment_id }}" class="mutint-sidebar-selection"><b>{% if experiment_locked %}<i class="fa fa-lock" aria-hidden="true" title="This experiment is locked"></i> {% endif %}{{ experiment_name }}</b></a>
+                                <a href="/stats?experiment_id={{ experiment_id }}" class="mutint-sidebar-selection"><b>{% if experiment_locked %}<i class="fa fa-lock" aria-hidden="true" title="This experiment is locked"></i> {% endif %}{{ experiment_name|italicize_names }}</b></a>
                             </li>
                             {% comment %} Through the tag, not the raw list: an entry marked
                                `requires_edit` is left out for a reader with no write role on

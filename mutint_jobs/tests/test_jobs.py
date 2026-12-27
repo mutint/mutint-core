@@ -590,7 +590,7 @@ class RowPermissionTestCase(TestCase):
         self.client.force_login(self.owner)
         row = self.client.get("/jobs/list").json()["jobs"][0]
         self.assertEqual({
-            "id", "label", "component", "user", "experiment", "experiment_id",
+            "id", "label", "component", "user", "experiment", "experiment_html", "experiment_id",
             "created_at", "status", "finished", "cancel_requested",
             "cancel_requested_by", "cancellable", "log",
         }, set(row))

@@ -7,7 +7,7 @@ from django.template import Context, Template
 from django.test import SimpleTestCase
 from django.utils.safestring import mark_safe
 
-from mutint_common.typography import italicize
+from mutint_common.typography import ORGANISM_PATTERN, italicize, italicize_organism
 
 STATIC_JS = (pathlib.Path(__file__).resolve().parents[1]
              / "staticfiles" / "js" / "mutint_typography.js")
@@ -49,7 +49,23 @@ class FilterTestCase(SimpleTestCase):
         self.assertEqual("Run <i>breseq</i>", rendered)
 
 
+class OrganismTestCase(SimpleTestCase):
+    def test_italic_as_far_as_the_species(self):
+        for name, marked in (
+                ("Escherichia coli", "<i>Escherichia coli</i>"),
+                ("Escherichia coli B str. REL606", "<i>Escherichia coli</i> B str. REL606"),
+                ("Lactococcus cremoris subsp. cremoris MG1363",
+                 "<i>Lactococcus cremoris</i> subsp. <i>cremoris</i> MG1363"),
+                ("Synechocystis sp. PCC 6803", "<i>Synechocystis</i> sp. PCC 6803"),
+                ("Escherichia phage T7", "Escherichia phage T7"),
+                ("Mine & yours", "Mine &amp; yours"), ("413997", "413997"), ("", "")):
+            self.assertEqual(marked, italicize_organism(name))
+
+
 class BrowserHalfTestCase(SimpleTestCase):
+    def test_the_script_has_the_organism_pattern(self):
+        self.assertIn("/%s/" % ORGANISM_PATTERN.pattern, STATIC_JS.read_text())
+
     def test_the_script_names_the_same_names(self):
         """Two copies of one rule: the list of names is what is checked between them."""
         from mutint_common.typography import ITALIC_NAMES

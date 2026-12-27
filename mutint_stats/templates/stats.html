@@ -161,13 +161,13 @@
     {% if notes %}
     <div class="titled-box" id="experiment-description">
         <div class="titled-box-title">Description</div>
-        <div class="titled-box-body">{{ notes|linebreaks }}</div>
+        <div class="titled-box-body">{{ notes|italicize_names|linebreaks }}</div>
     </div>
     {% endif %}
     {% if experiment.organism %}
     <div class="titled-box" id="experiment-organism">
         <div class="titled-box-title">Organism</div>
-        <div class="titled-box-body">{{ experiment.organism|italicize }}{% if taxon_url %} (<a href="{{ taxon_url }}" target="_blank" rel="noopener">NCBI taxon {{ experiment.tax_id }}</a>{% if experiment.tax_rank %}, {{ experiment.tax_rank }}{% endif %}){% endif %}</div>
+        <div class="titled-box-body">{{ experiment.organism|italicize_organism }}{% if taxon_url %} (<a href="{{ taxon_url }}" target="_blank" rel="noopener">NCBI taxon {{ experiment.tax_id }}</a>{% if experiment.tax_rank %}, {{ experiment.tax_rank }}{% endif %}){% endif %}</div>
         {% organism_picture experiment.organism experiment.lineage %}
     </div>
     {% endif %}

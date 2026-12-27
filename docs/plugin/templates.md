@@ -55,6 +55,10 @@ JavaScript, `window.mutintItalicize(text)` returns the same HTML; assign it to `
 where you would otherwise set `textContent`. Labels you register -- an import tab, a nav
 entry, a sample link, a read step -- are already put through it where core draws them.
 
+Species names are italic too. Use `{{ organism|italicize_organism }}` for an organism's name
+(`window.mutintOrganismHtml(name)` in JavaScript), and `|italicize_names` where you show a
+project's or an experiment's name, which may mention one.
+
 ## Reusing core's mutation table
 
 A plugin that shows mutations should render them the way every other page does, not imitate

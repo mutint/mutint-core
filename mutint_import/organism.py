@@ -23,10 +23,16 @@ import os
 import re
 from urllib.parse import quote, unquote
 
+from asgiref.local import Local
+from django.core.signals import request_started
 from django.db import transaction
+from django.dispatch import receiver
+from django.utils.html import escape
+from django.utils.safestring import SafeData, mark_safe
 
 from mutint_common import store
 from mutint_common.store import REFERENCE_GFF3
+from mutint_common.typography import NOT_A_BINOMIAL
 from mutint_import import ncbi_fetch
 from mutint_sample import ncbi
 
@@ -258,3 +264,47 @@ def one_name_each(ranks):
         named.append({rank: names.get(tax_id or ids.get((rank, name)), name)
                       for rank, (name, tax_id) in row.items()})
     return named
+
+
+def names_in_prose(organism, lineage):
+    """How prose may name an organism, for setting in italics: `Escherichia coli`, `E. coli` and
+    `Escherichia`, longest first. None for a virus, whose name is not a binomial."""
+    ranks = ranks_of(organism, lineage)
+    genus, species = ranks["genus"][0] or "", ranks["species"][0] or ""
+    if not re.fullmatch(r"[A-Z][a-z]+", genus) or NOT_A_BINOMIAL.search(species):
+        return []
+    if re.fullmatch(genus + r" [a-z][a-z-]+", species):
+        return [species, "%s. %s" % (genus[0], species.split()[1]), genus]
+    return [genus]
+
+
+def wrap_names(html, names):
+    """`html`, already escaped, with each of `names` in `<i>`. "E.coli" is "E. coli" too."""
+    if not names:
+        return html
+    pattern = "|".join(re.escape(name).replace(r"\.\ ", r"\.\s?")
+                       for name in sorted(names, key=len, reverse=True))
+    return re.sub(r"(?<![\w-])(%s)(?![\w-])" % pattern, r"<i>\1</i>", html)
+
+
+#: The names `italicize_names` looks for, read once a request.
+_known = Local()
+
+
+@receiver(request_started)
+def _forget_names(**kwargs):
+    _known.names = None
+
+
+def italicize_names(text):
+    """Somebody's own text, escaped, with the organisms this installation has experiments on in
+    italics wherever it names one. Only those: a guess would slant ordinary words."""
+    from mutint_experiment.models import Experiment, live
+
+    if isinstance(text, SafeData):
+        return text
+    if getattr(_known, "names", None) is None:
+        _known.names = {name for organism, lineage in live(Experiment.objects).exclude(
+                            organism="").values_list("organism", "lineage")
+                        for name in names_in_prose(organism, lineage)}
+    return mark_safe(wrap_names(str(escape(text or "")), _known.names))

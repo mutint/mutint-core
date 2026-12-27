@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Project {{ project.name }}{% endblock %}
-{% block header %}Project: <span class="mutint-project-name">{{ project.name }}</span>{% endblock %}
+{% block header %}Project: <span class="mutint-project-name">{{ project.name|italicize_names }}</span>{% endblock %}
 {% block scripts_and_style %}
     <script type="text/javascript">
         var project_id = {{ project.id }};
@@ -31,7 +31,7 @@
     {% if project.description %}
     <div class="panel panel-default" id="project-description">
         <div class="panel-heading">Description</div>
-        <div class="panel-body">{{ project.description|linebreaks }}</div>
+        <div class="panel-body">{{ project.description|italicize_names|linebreaks }}</div>
     </div>
     {% endif %}
     <div class="row">
@@ -71,7 +71,7 @@
                 <tr data-experiment-id="{{ experiment.id }}">
                     <td></td>
                     <td>
-                        <a href="/experiment/{{ experiment.id }}" class="mutint-experiment-name">{{ experiment.name }}</a>
+                        <a href="/experiment/{{ experiment.id }}" class="mutint-experiment-name">{{ experiment.name|italicize_names }}</a>
                     </td>
                     {% if show_publications %}
                     <td>

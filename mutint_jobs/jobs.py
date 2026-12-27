@@ -256,12 +256,15 @@ def row(job, *, user):
 
     status = queue.status_of(job.task_result_id, job.task_path)
     over = finished(status)
+    from mutint_import.organism import italicize_names
+
     return {
         "id": job.pk,
         "label": job.label or job.task_path,
         "component": job.component,
         "user": job.user.username if job.user else "",
         "experiment": job.experiment.name if job.experiment else "",
+        "experiment_html": italicize_names(job.experiment.name) if job.experiment else "",
         "experiment_id": job.experiment_id,
         "created_at": job.created_at.isoformat(),
         "status": status,
