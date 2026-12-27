@@ -1,11 +1,16 @@
 """The Overview's circles: one per sample, a row per population, grouped by treatment."""
 
 from django.contrib.auth.models import User
+from django.db import connection
 from django.test import SimpleTestCase, TestCase
+from django.test.utils import CaptureQueriesContext
 
+from mutint_common.preferences import set_preference
 from mutint_experiment.models import Experiment, Population, Project
 from mutint_sample.models import Mutation, MutationCall, Sample
 from mutint_stats.sample_circles import LARGEST, SMALLEST, diameter, sample_circles
+
+from mutint_stats.util import mutation_counts
 
 
 class DiameterTestCase(SimpleTestCase):
@@ -93,10 +98,81 @@ class SampleCirclesTestCase(TestCase):
         html = self.client.get("/stats/", {"experiment_id": self.experiment.id}).content.decode()
         self.assertEqual(4, html.count('<a class="sample-circle '))
         self.assertEqual(1, html.count("sample-circle-empty\""))
-        circle = html[html.index("sample_id=%d\"" % self.late.pk):]
+        circle = html[html.index("sample_id=%d\"><i" % self.late.pk):]
         circle = circle[:circle.index("</a>")]
         for words in ("16 mutations", "Population A-1, time point 500", "Mixed, Mutator"):
             self.assertIn(words, circle)
+
+    def tubes(self):
+        """`[(treatment, [(population, {sample id: its circle})])]`"""
+        return [(group["treatment"], [(row["population"], {c["id"]: c for c in row["tube"]})
+                                      for row in group["rows"]])
+                for group in sample_circles(self.experiment)["groups"]]
+
+    def test_a_tube_holds_its_populations_samples_shaded_by_time_the_largest_first(self):
+        (_, [(first, one), (second, two)]), = self.tubes()
+        self.assertEqual(["A-1", "A-2"], [first, second])
+        self.assertEqual([self.late.pk, self.early.pk, self.untimed.pk], list(one))
+        self.assertEqual([self.other.pk], list(two))
+        self.assertGreater(one[self.early.pk]["grey"], one[self.late.pk]["grey"])
+        self.assertIsNone(one[self.untimed.pk]["grey"])
+        self.assertEqual(one[self.late.pk]["grey"], two[self.other.pk]["grey"])
+
+    def test_a_population_split_across_treatments_is_a_tube_in_each(self):
+        self.treat(early="glucose", late="acetate", other="glucose")
+        self.assertEqual([
+            ("acetate", [("A-1", [self.late.pk])]),
+            ("glucose", [("A-1", [self.early.pk]), ("A-2", [self.other.pk])]),
+            ("", [("A-1", [self.untimed.pk])])],
+            [(name, [(population, list(circles)) for population, circles in rows])
+             for name, rows in self.tubes()])
+
+    def test_two_callers_of_one_mutation_count_it_once_as_the_samples_page_does(self):
+        for call in list(MutationCall.objects.filter(sample=self.late)[:3]):
+            MutationCall.objects.create(sample=self.late, mutation=call.mutation, present=True,
+                                        frequency="0.5000", source="vcf")
+        self.assertEqual(16, self.circles()[self.late.pk]["mutations"])
+        self.assertEqual(16, mutation_counts([self.late.pk], self.experiment.id)[self.late.pk])
+
+    def test_the_ancestor_is_in_no_tube(self):
+        self.experiment.set_ancestor(self.late)
+        self.assertNotIn(self.late.pk, [pk for _, rows in self.tubes() for _, tube in rows for pk in tube])
+
+    def shown(self):
+        html = self.client.get("/stats/", {"experiment_id": self.experiment.id}).content.decode()
+        self.assertEqual(4, html.count('<a class="tube-sample"'))
+        return ([view for view in ("tubes", "tiles") if 'data-samples-pane="%s">' % view in html]
+                + ["within" if 'class="sample-circles sample-scale-within"' in html else "across"])
+
+    def test_the_page_opens_on_tiles_across_populations_and_then_as_last_used(self):
+        self.assertEqual(["tiles", "across"], self.shown())
+        owner = User.objects.get(username="owner")
+        self.client.force_login(owner)
+        self.assertEqual(["tiles", "across"], self.shown())
+        set_preference(owner, "overview.samples_view", "tubes")
+        set_preference(owner, "overview.samples_scale", "within")
+        self.assertEqual(["tubes", "within"], self.shown())
+
+    def test_sizes_are_relative_to_the_experiment_or_to_the_population(self):
+        circles = self.circles()
+        late, other = circles[self.late.pk], circles[self.other.pk]
+        self.assertEqual([LARGEST, LARGEST], [late["size"], late["size_within"]])
+        self.assertLess(other["size"], LARGEST)
+        self.assertEqual(LARGEST, other["size_within"])
+        (_, [(_, one), (_, two)]), = self.tubes()
+        one, two = one[self.late.pk], two[self.other.pk]
+        self.assertGreater(one["across"][2], 2 * two["across"][2])
+        self.assertGreater(two["within"][2], 2 * two["across"][2])
+
+    def test_more_samples_ask_no_more_queries(self):
+        def queries():
+            with CaptureQueriesContext(connection) as captured:
+                sample_circles(self.experiment)
+            return len(captured)
+        before = queries()
+        for time_point in range(5):
+            self.sample(self.two, time_point, "7", mutations=2)
+        self.assertEqual(before, queries())
 
     def test_an_experiment_with_no_samples_says_so(self):
         empty = Experiment.objects.create(name="empty", project=self.experiment.project)

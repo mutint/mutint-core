@@ -1345,12 +1345,29 @@ count a time point once per population, and Mutations is the N of the funnel whe
 Treatments and Organisms are absent when there are none. Organisms counts species over the
 whole installation, so two strains are one: it is a number, and names no experiment.
 
-**An experiment's samples are circles**, `sample_circles.html` from
-`mutint_stats/sample_circles.py`: a row per population in time order, grouped and colored by
-treatment where any sample has one and colored by population otherwise, in the matrix's palette.
-A circle's *area* follows the square root of its mutation count, so its diameter follows the
-fourth root; a hollow one has none. No filter applies and the ancestor is left out. It is HTML
-and CSS; the script only places the tooltip, whose words are in each link for a screen reader.
+**An experiment's samples are circles, in two views**, `sample_circles.html` from
+`mutint_stats/sample_circles.py`. Both group by treatment where any sample has one, and color by
+it, or by population otherwise, in the matrix's palette. No filter applies and the ancestor is
+left out. Buttons switch the view and the scale, which serves both. The page holds everything,
+and opens on Tiles across populations, then as the reader last left it (`overview.samples_view`,
+`overview.samples_scale`). **Across** is one scale for the experiment; **within** sizes each
+population's circles against its own largest. A population split across treatments is sized by
+the samples of that treatment.
+
+- **Tubes** looks down each population's line of descent: an equal square per population, and in
+  it a grey circle per sample, white for the experiment's earliest time point to black for its
+  latest. A circle's area is its mutations and two circles' overlap the mutations they share, so
+  a lineage nests and branches part. `sample_tubes.py` finds the arrangement on the server, by
+  repeated averaging from three fixed starts. It is approximate from three samples up, and always
+  the same picture for the same data. Only pairs within a population are compared, and the rounds shrink as a
+  population grows, so 67 samples take under 0.1 s and nothing is stored. Within
+  populations each fills its square. Across them a mutation has the same area everywhere, set by
+  the population that needs the most room, so one mutator makes the others small.
+- **Tiles** is a row per population in time order. A circle's *area* follows the square root of
+  its mutation count, so its diameter follows the fourth root. A hollow one has no mutations.
+
+It is HTML, CSS and SVG the server writes; the script switches views and places the tooltip,
+whose words are in each Tiles link for a screen reader and named by each Tubes one.
 
 **The funnel is `count_funnel.html`, shared with ALEdb's front page**, from
 `mutint_stats.counts.count_funnel`: the total in black, then a centered
@@ -4468,7 +4485,7 @@ All apps use the `mutint_*` namespace. Key apps:
   **Adding a mutation by hand** above.
 - **`mutint_export/`** — CSV export of the mutation table. The whole-experiment archive is
   `mutint_import/archive.py`, beside the importer that reads it back.
-- **`mutint_stats/`** — The `/stats` page: the Overview's numbers, its circles (`sample_circles.py`),
+- **`mutint_stats/`** — The `/stats` page: the Overview's numbers, its circles (`sample_circles.py`, `sample_tubes.py`),
   and whatever the installed components register as panels. **It has no models**: its counts
   are computed by the request that renders them, reading the three or four columns the answer
   needs as `values_list` tuples instead of materialising every MutationCall.

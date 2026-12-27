@@ -6,6 +6,7 @@ from django.conf import settings
 from mutint_experiment import caller_policy
 from mutint_sample.views import common
 from mutint_stats.sample_circles import sample_circles
+from mutint_common.preferences import get_preference
 from mutint_common.util import get_user_context
 from mutint_import.organism import taxon_url
 from mutint_stats.tiles import experiment_tiles
@@ -57,6 +58,10 @@ def stats(request):
                             caller_policy.not_counted(experiment)),
                         "tiles": experiment_tiles(experiment),
                         "circles": sample_circles(experiment),
+                        "samples_view": ("tubes" if get_preference(
+                            request.user, "overview.samples_view") == "tubes" else "tiles"),
+                        "samples_scale": ("within" if get_preference(
+                            request.user, "overview.samples_scale") == "within" else "across"),
                         "panels": panels,
                         "notes": experiment.notes,
                         # Gates the whole experiment_actions block. Delete used to render

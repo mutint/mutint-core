@@ -1,8 +1,40 @@
 {% load humanize %}{% load l10n %}
-{% comment %} A circle per sample, a row per population, grouped by treatment where there are any.
-   `circles` comes from mutint_stats/sample_circles.py; the page loads css/overview.css. What the
-   tooltip says is in the page as each link's own words, for a screen reader. {% endcomment %}
-<div class="sample-circles" id="sample-circles" style="--row-width: {{ circles.row_width }}px; --name-width: {{ circles.name_width }}px">
+{% comment %} A circle per sample, grouped by treatment where there are any, in two views: Tubes, an
+   area per population with overlapping circles, and Tiles, a row per population. `circles` comes
+   from mutint_stats/sample_circles.py; the page loads css/overview.css. What the tooltip says is
+   in the page as each Tiles link's own words, and a Tubes circle reads it from there. {% endcomment %}
+{% if circles.groups %}
+<div class="sample-views">
+    <div class="btn-group" role="group" aria-label="How to draw the samples">
+        <button type="button" class="btn btn-default{% if samples_view == "tiles" %} active{% endif %}" data-samples-view="tiles" aria-pressed="{% if samples_view == "tiles" %}true{% else %}false{% endif %}" title="Each population as a row, its samples in order of time">Tiles</button>
+        <button type="button" class="btn btn-default{% if samples_view == "tubes" %} active{% endif %}" data-samples-view="tubes" aria-pressed="{% if samples_view == "tubes" %}true{% else %}false{% endif %}" title="Each population as an area, its samples overlapping by the mutations they share">Tubes</button>
+    </div>
+    {% if circles.several_rows %}<div>Scale:
+        <div class="btn-group" role="group" aria-label="What a circle's size is relative to">
+            <button type="button" class="btn btn-default{% if samples_scale == "within" %} active{% endif %}" data-samples-scale="within" aria-pressed="{% if samples_scale == "within" %}true{% else %}false{% endif %}" title="Size each population's circles against its own largest">Within populations</button>
+            <button type="button" class="btn btn-default{% if samples_scale == "across" %} active{% endif %}" data-samples-scale="across" aria-pressed="{% if samples_scale == "across" %}true{% else %}false{% endif %}" title="Size every circle on one scale, so populations can be compared">Across populations</button>
+        </div>
+    </div>{% endif %}
+</div>
+{% endif %}
+<div class="sample-circles{% if samples_scale == "within" %} sample-scale-within{% endif %}" id="sample-circles" style="--row-width: {{ circles.row_width }}px; --name-width: {{ circles.name_width }}px; --tube: {{ circles.side }}px">
+    <div data-samples-pane="tubes"{% if samples_view != "tubes" %} hidden{% endif %}>
+    {% for group in circles.groups %}
+    <div class="sample-circles-group">
+        {% if circles.has_treatments %}<div class="sample-circles-treatment circle-palette-{{ group.palette }}">{{ group.treatment|default:"No treatment" }}</div>{% endif %}
+        <div class="sample-tubes">
+            {% for row in group.rows %}
+            <div class="sample-tube circle-palette-{{ row.palette }}">
+                <div class="sample-tube-name" title="Population {{ row.population }}">{{ row.population }}</div>
+                <svg width="{{ circles.side }}" height="{{ circles.side }}" viewBox="0 0 {{ circles.side }} {{ circles.side }}" role="group" aria-label="Population {{ row.population }}">{% for circle in row.tube %}<a class="tube-sample" href="/mutations/breseq?experiment_id={{ experiment_id }}&amp;sample_id={{ circle.id }}" data-sample="{{ circle.id }}" aria-labelledby="sample-words-{{ circle.id }}"><circle style="{% for value in circle.across %}--a{{ forloop.counter }}: {{ value|unlocalize }}px; {% endfor %}{% for value in circle.within %}--w{{ forloop.counter }}: {{ value|unlocalize }}px; {% endfor %}"{% if circle.grey is None %} class="tube-sample-hollow"{% else %}{% if circle.grey < 128 %} class="tube-sample-dark"{% endif %} fill="rgb({{ circle.grey }},{{ circle.grey }},{{ circle.grey }})"{% endif %}/></a>{% endfor %}</svg>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+    {% if circles.groups %}<p class="sample-circles-key">Each area is a population{% if circles.has_treatments %}, colored by treatment,{% endif %} and each circle in it a sample{% if circles.several_times %}, from the earliest time point in white to the latest in black{% endif %}. A circle's size is its mutations, and circles overlap by about the mutations they share. <span class="when-within">Every population is drawn to fill its area, so compare sizes within one and not between them.</span><span class="when-across">Every population is drawn at one scale.</span></p>{% endif %}
+    </div>
+    <div data-samples-pane="tiles"{% if samples_view != "tiles" %} hidden{% endif %}>
     {% for group in circles.groups %}
     <div class="sample-circles-group">
         {% if circles.has_treatments %}<div class="sample-circles-treatment circle-palette-{{ group.palette }}">{{ group.treatment|default:"No treatment" }}</div>{% endif %}
@@ -14,7 +46,7 @@
                     {% for time in row.times %}
                     <div class="sample-circles-time">
                         <div class="sample-circles-cells">{% for sample in time.samples %}<a class="sample-circle circle-palette-{{ sample.palette }}{% if not sample.mutations %} sample-circle-empty{% endif %}"
-                            href="/mutations/breseq?experiment_id={{ experiment_id }}&amp;sample_id={{ sample.id }}"><i style="width: {{ sample.size|unlocalize }}px; height: {{ sample.size|unlocalize }}px"></i><span class="sample-circle-words"><b>{{ sample.label }}</b> <span>{{ sample.mutations|intcomma }} mutation{{ sample.mutations|pluralize }}</span> <span>Population {{ sample.population }}{% if sample.time_point %}, time point {{ sample.time_point }}{% endif %}</span>{% if sample.treatment %} <span>{{ sample.treatment }}</span>{% endif %}{% if sample.tags %} <span>{{ sample.tags|join:", " }}</span>{% endif %}</span></a>{% endfor %}</div>
+                            href="/mutations/breseq?experiment_id={{ experiment_id }}&amp;sample_id={{ sample.id }}"><i style="--across: {{ sample.size|unlocalize }}px; --within: {{ sample.size_within|unlocalize }}px"></i><span class="sample-circle-words" id="sample-words-{{ sample.id }}"><b>{{ sample.label }}</b> <span>{{ sample.mutations|intcomma }} mutation{{ sample.mutations|pluralize }}</span> <span>Population {{ sample.population }}{% if sample.time_point %}, time point {{ sample.time_point }}{% endif %}</span>{% if sample.treatment %} <span>{{ sample.treatment }}</span>{% endif %}{% if sample.tags %} <span>{{ sample.tags|join:", " }}</span>{% endif %}</span></a>{% endfor %}</div>
                         <div class="sample-circles-label">{{ time.label }}</div>
                     </div>
                     {% endfor %}
@@ -24,24 +56,59 @@
         </div>
     </div>
     {% endfor %}
+    <p class="sample-circles-key">{% if circles.groups %}Each circle is a sample, larger with more mutations{% if circles.most %}<span class="when-across"> (the largest has {{ circles.most|intcomma }})</span>{% endif %} and colored by {% if circles.has_treatments %}treatment{% else %}population{% endif %}.<span class="when-within"> Sizes are relative to the largest in its row, so compare them within a row and not between rows.</span> The numbers under them are time points.{% endif %}</p>
+    </div>
+    {% if not circles.groups %}<p class="sample-circles-key">No samples yet.</p>{% endif %}
     <div class="sample-circles-tip" aria-hidden="true" hidden></div>
 </div>
-<p class="sample-circles-key">{% if circles.groups %}Each circle is a sample, larger with more mutations{% if circles.most %} (the largest has {{ circles.most|intcomma }}){% endif %} and colored by {% if circles.has_treatments %}treatment{% else %}population{% endif %}. The numbers under them are time points.{% else %}No samples yet.{% endif %}</p>
 <script>
 (function () {
     "use strict";
     var root = document.getElementById("sample-circles");
     var tip = root.querySelector(".sample-circles-tip");
     function show(event) {
-        var circle = event.target.closest(".sample-circle");
+        var circle = event.target.closest(".sample-circle, .tube-sample");
         if (!circle) { tip.hidden = true; return; }
-        tip.innerHTML = circle.querySelector(".sample-circle-words").innerHTML;
+        var id = circle.getAttribute("data-sample");
+        tip.innerHTML = (id ? document.getElementById("sample-words-" + id)
+                            : circle.querySelector(".sample-circle-words")).innerHTML;
         tip.hidden = false;
         var box = circle.getBoundingClientRect(), all = root.getBoundingClientRect();
         var left = (box.left + box.right) / 2 - all.left - tip.offsetWidth / 2;
         tip.style.left = Math.max(0, Math.min(root.clientWidth - tip.offsetWidth, left)) + "px";
         tip.style.top = (box.bottom - all.top + 4) + "px";
     }
+    var prefs = window.mutintPreferences({
+        authenticated: {{ request.user.is_authenticated|yesno:"true,false" }}, url: "{% url "preferences" %}"
+    });
+    /* A group of buttons, one of them on, remembered under `key`. A signed-in reader's page is
+       already drawn as they left it; anyone else's choice is in the browser. */
+    function choice(attribute, key, apply) {
+        var buttons = document.querySelectorAll("[" + attribute + "]");
+        function choose(value) {
+            tip.hidden = true;
+            buttons.forEach(function (button) {
+                var on = button.getAttribute(attribute) === value;
+                button.classList.toggle("active", on);
+                button.setAttribute("aria-pressed", String(on));
+            });
+            apply(value);
+        }
+        var kept = prefs.get(key, null);
+        buttons.forEach(function (button) {
+            var value = button.getAttribute(attribute);
+            if (value === kept) { choose(value); }
+            button.addEventListener("click", function () { choose(value); prefs.set(key, value); });
+        });
+    }
+    choice("data-samples-view", "overview.samples_view", function (view) {
+        root.querySelectorAll("[data-samples-pane]").forEach(function (pane) {
+            pane.hidden = pane.getAttribute("data-samples-pane") !== view;
+        });
+    });
+    choice("data-samples-scale", "overview.samples_scale", function (scale) {
+        root.classList.toggle("sample-scale-within", scale === "within");
+    });
     root.addEventListener("mouseover", show);
     root.addEventListener("focusin", show);
     root.addEventListener("mouseleave", function () { tip.hidden = true; });
