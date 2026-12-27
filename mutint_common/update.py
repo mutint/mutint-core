@@ -775,8 +775,36 @@ def backup(base_dir, pg, label):
     return path
 
 
+def _explain(message):
+    """The failure with its remedy in front, where git's own words do not give one."""
+    if "transport 'file' not allowed" not in message:
+        return message
+    return (
+        "This installation updates from a folder on this computer rather than from GitHub, and "
+        "git will not install a new component from a folder. Point it at the repository it came "
+        "from with `git remote set-url origin <its address>`, then update again. git said: %s"
+        % message)
+
+
+def _put_back(base_dir, before):
+    """Return the checkout to `before` after an update failed part-way. Raises if it cannot.
+
+    Needs no network: the components it had are still in their own clones. A component the
+    update had already fetched stays behind as an untracked folder, which nothing reads --
+    components come from `.gitmodules` -- and the next attempt uses.
+    """
+    _git(base_dir, 'checkout', before)
+    _git(base_dir, 'submodule', 'sync', '--recursive')
+    _git(base_dir, 'submodule', 'update', '--init', '--recursive')
+
+
 def apply(base_dir, ref, pg=None, take_backup=True):
     """Move this checkout onto `ref`. Raises UpdateError with a sentence if it will not.
+
+    **All of it moves or none does.** The project is checked out before its components are
+    fetched, so a component that cannot be fetched would leave new code over old components --
+    which starts, or fails to, in no version anybody released, and which `blockers` then calls
+    uncommitted work and refuses to update. So a failure puts the old version back.
 
     Deliberately does *not* install dependencies or migrate. The entry script's sentinels
     already rebuild the venv and the tools when a component's requirements change, and
@@ -795,9 +823,24 @@ def apply(base_dir, ref, pg=None, take_backup=True):
     # A branch has to be resolved through its remote-tracking ref: `git checkout main` in a
     # deployment that has never had a local `main` would create one, and pin it here forever.
     target = 'origin/%s' % ref if ref == MAIN_BRANCH else ref
-    _git(base_dir, 'checkout', '--detach', target)
-    _git(base_dir, 'submodule', 'sync', '--recursive')
-    _git(base_dir, 'submodule', 'update', '--init', '--recursive')
+    # The branch's name where it is on one, so putting it back does not detach it.
+    before = (_git(base_dir, 'symbolic-ref', '--short', '-q', 'HEAD', check=False).strip()
+              or _git(base_dir, 'rev-parse', 'HEAD').strip())
+    try:
+        _git(base_dir, 'checkout', '--detach', target)
+        _git(base_dir, 'submodule', 'sync', '--recursive')
+        _git(base_dir, 'submodule', 'update', '--init', '--recursive')
+    except UpdateError as exc:
+        reason = _explain(str(exc))
+        try:
+            _put_back(base_dir, before)
+        except UpdateError as again:
+            raise UpdateError(
+                "The update stopped part-way and the version before it could not be put back, so "
+                "this installation is a mixture of the two. In its folder, run `git checkout %s` "
+                "and then `git submodule update --init --recursive`. Putting it back failed with: "
+                "%s The update failed with: %s" % (before, again, reason))
+        raise UpdateError("The version you had is still installed. %s" % reason)
     return {'ref': ref, 'at': _now(), 'ok': True, 'backup': saved,
             'now': current_ref(base_dir)}
 

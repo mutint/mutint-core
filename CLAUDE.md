@@ -711,7 +711,8 @@ error.
 nothing else -- not which commit, not when it was made, and not what installing it would do to
 the components, which is most of what a version *is* here: a release is a commit of the
 assembled project, and what that commit contains is a pinned SHA per component, which
-`apply`'s `submodule update --init --recursive` then moves. So `update.describe` fetches the
+`apply`'s `submodule update --init --recursive` then moves. (**All of it moves or none does**: when a component cannot be fetched, `apply` puts the
+old version back whole.) So `update.describe` fetches the
 target and reads its tree, `component_changes` diffs the gitlinks against HEAD, and
 `summarize` composes one sentence naming the commit, its timestamp, how far ahead it is and
 which components move.

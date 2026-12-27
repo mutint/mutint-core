@@ -101,7 +101,14 @@ worth knowing about if you ever restore a database by hand.
 
 The **Update** page reports what the last attempt did, including a failure — an update that
 cannot run is recorded rather than stopping MutInt from starting, so the page is where you find
-out.
+out. If any part of an update cannot be fetched, the version you had is put back whole.
+
+An installation cloned from a folder on the same computer cannot install a component that an
+update adds, because git refuses to. Point it at the repository it came from, then update again:
+
+```bash
+git remote set-url origin https://github.com/mutint/mutint.git
+```
 
 To go back, update to the version you came from:
 

@@ -20,6 +20,8 @@ import subprocess
 import tempfile
 import time
 
+from unittest import mock
+
 from django.test import TestCase
 
 from mutint_common import update
@@ -517,6 +519,79 @@ class ApplyStagedTestCase(TestCase):
         state = update.read_state(self.base)
         self.assertNotIn("requested", state)
         self.assertFalse(state["last_result"]["ok"])
+
+
+class PartWayTestCase(TestCase):
+    """An update whose components cannot all be fetched leaves the version it started from.
+
+    Against real repositories, and with the failure that really happened: an installation cloned
+    from a folder, and an update that adds a component. git refuses to clone a submodule from a
+    folder unless it is told otherwise.
+    """
+
+    def setUp(self):
+        if shutil.which("git") is None:
+            self.skipTest("no git available")
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        self.source, self.child, self.late, self.base = (
+            os.path.join(root, name) for name in ("super", "child", "late", "installed"))
+        for path in (self.source, self.child, self.late):
+            os.makedirs(path)
+            _run(path, "init", "-q", "-b", "main")
+            _run(path, "config", "user.email", "t@example.com")
+            _run(path, "config", "user.name", "T")
+            _run(path, "commit", "-q", "--allow-empty", "-m", "first")
+        self._add(self.child, "child")
+        _run(root, "-c", "protocol.file.allow=always", "clone", "-q", "--recurse-submodules",
+             self.source, self.base)
+        self.before = self._state()
+
+        _run(self.child, "commit", "-q", "--allow-empty", "-m", "second")
+        _run(os.path.join(self.source, "child"), "pull", "-q", "origin", "main")
+        self._add(self.late, "late")
+
+    def _add(self, path, name):
+        _run(self.source, "-c", "protocol.file.allow=always", "submodule", "add", "-q", path, name)
+        _run(self.source, "commit", "-qam", "add " + name)
+
+    def _state(self):
+        return (update._git(self.base, "symbolic-ref", "-q", "HEAD", check=False),
+                update._git(self.base, "rev-parse", "HEAD"),
+                update._git(os.path.join(self.base, "child"), "rev-parse", "HEAD"))
+
+    def test_the_old_version_is_put_back_and_can_update_again(self):
+        with self.assertRaises(update.UpdateError) as failed:
+            update.apply(self.base, "main", take_backup=False)
+
+        self.assertIn("The version you had is still installed.", str(failed.exception))
+        self.assertIn("git remote set-url origin", str(failed.exception))
+        self.assertEqual(self.before, self._state())
+        self.assertEqual([], update.blockers(self.base))
+
+        # Once the component can be fetched, the same update goes through.
+        with mock.patch.dict(os.environ, {"GIT_ALLOW_PROTOCOL": "file"}):
+            self.assertTrue(update.apply(self.base, "main", take_backup=False)["ok"])
+        self.assertTrue(os.path.exists(os.path.join(self.base, "late", ".git")))
+        self.assertNotEqual(self.before[2], self._state()[2])
+
+    def test_a_detached_installation_goes_back_to_its_commit(self):
+        _run(self.base, "checkout", "-q", "--detach")
+        before = self._state()
+        with self.assertRaises(update.UpdateError):
+            update.apply(self.base, "main", take_backup=False)
+        self.assertEqual(before, self._state())
+
+    def test_it_says_so_when_the_old_version_cannot_be_put_back(self):
+        with mock.patch.object(update, "_put_back", side_effect=update.UpdateError("disk full")):
+            with self.assertRaises(update.UpdateError) as failed:
+                update.apply(self.base, "main", take_backup=False)
+        self.assertIn("mixture", str(failed.exception))
+        self.assertIn("git checkout main", str(failed.exception))
+        self.assertIn("disk full", str(failed.exception))
+
+    def test_a_failure_git_explains_itself_is_passed_on(self):
+        self.assertEqual("no such host", update._explain("no such host"))
 
 
 class RestartNoteTestCase(TestCase):
