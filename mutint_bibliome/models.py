@@ -16,7 +16,7 @@ class Publication(models.Model):
     #: not been asked or knows nothing. Fields rather than a finished citation, so how a
     #: page writes one can change without asking again.
     details = models.JSONField(default=dict, blank=True)
-    experiment = models.ForeignKey(Experiment, on_delete=models.DO_NOTHING)
+    experiment = models.ForeignKey(Experiment, on_delete=models.CASCADE)
 
     DOI_URL = "https://doi.org/"
 

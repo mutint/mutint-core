@@ -5,6 +5,7 @@ from io import StringIO
 
 from django.contrib.auth.models import AnonymousUser, User
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -604,6 +605,19 @@ class PurgeDeletedTestCase(TestCase):
 
         self.assertFalse(Project.objects.filter(pk=self.project.id).exists())
         self.assertFalse(Experiment.objects.filter(pk=self.experiment.id).exists())
+
+    def test_an_experiment_with_a_publication_is_removed_with_it(self):
+        from mutint_bibliome.models import Publication
+        Publication.objects.create(experiment=self.experiment, title="A paper",
+                                   url="https://doi.org/10.1000/xyz")
+        self.experiment.soft_delete(
+            self.user, when=timezone.now() - timezone.timedelta(days=40))
+        self._purge("--older-than", "30")
+        # What the commit would check, which a test's transaction never reaches.
+        connection.check_constraints()
+
+        self.assertFalse(Experiment.objects.filter(pk=self.experiment.id).exists())
+        self.assertFalse(Publication.objects.exists())
 
     def test_purge_removes_the_stored_reference_files(self):
         reference_dir = store.ensure_dir(
