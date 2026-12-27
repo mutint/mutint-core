@@ -9,7 +9,7 @@ from django.db.models import Q
 import operator
 from functools import reduce
 from mutint_sample.mutation_matrix import build_matrix
-from mutint_experiment.utils import get_user_projects, get_strains
+from mutint_experiment.utils import get_all_user_exps, get_strains, get_user_projects
 from mutint_sample.util import samples_in_calls, get_ref_sequences
 from mutint_experiment.ancestor import exclude_all_ancestry
 from mutint_filter.util import filter_mutation_calls
@@ -228,7 +228,12 @@ def _add_project_to_query(request, include_argument_list, user_projects):
     :param include_argument_list:
     :param user_projects:
     :return: True if there is project param and the project is valid, else FALSE
+
+    Always narrows to what this reader can open, whatever project the address names: a project
+    they cannot open finds nothing, rather than lifting the limit.
     """
+    include_argument_list.append(
+        Q(**{paths.to_experiment(paths.FROM_CALL, 'in'): get_all_user_exps(request.user)}))
     # One evaluation of the queryset, not one per branch: `get_user_projects` returns a
     # QuerySet, and both branches below used to re-run it.
     project_ids = list(user_projects.values_list("id", flat=True))
@@ -237,10 +242,9 @@ def _add_project_to_query(request, include_argument_list, user_projects):
         ok = int(project_id) in project_ids
         if ok:
             include_argument_list.append(Q(**{paths.to_experiment(paths.FROM_CALL, 'project_id'): project_id}))
+        else:
+            include_argument_list.append(Q(pk__in=[]))
         return ok
-    elif not request.user.is_superuser:
-        include_argument_list.append(
-            Q(**{paths.to_experiment(paths.FROM_CALL, 'project_id__in'): project_ids}))
     return False
 
 

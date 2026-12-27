@@ -58,6 +58,22 @@ class SearchPageTestCase(TestCase):
         self.assertIn('data-experiment-id=""', html)
         self.assertIn("<b>1</b> Unique Mutations", html)
 
+    def test_naming_a_project_the_reader_cannot_open_finds_nothing(self):
+        from mutint_experiment.models import Experiment, Project
+
+        project = Project.objects.get()
+        self.client.logout()
+        for public, found in ((True, 1), (False, 0)):
+            Project.objects.update(is_public=public)
+            for named in (project.pk, ""):
+                with self.subTest(public=public, named=named):
+                    self.assertContains(self._search(gene="thrA", project=named),
+                                        "<b>%d</b> Unique Mutations" % found)
+        # Deleted, it is gone for a superuser too.
+        self.client.force_login(self.user)
+        Experiment.objects.get().soft_delete(self.user)
+        self.assertContains(self._search(gene="thrA"), "<b>0</b> Unique Mutations")
+
     def test_no_hit_says_so_rather_than_drawing_a_table(self):
         html = self._search(gene="nosuchgene").content.decode()
         self.assertIn("0</b> Unique Mutations", html)
