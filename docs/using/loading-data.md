@@ -83,7 +83,7 @@ mystery,,,,,,,mystery_sample.gd
 
 - `sample_id` is the sample's ID within its population; `population` and `time_point`
   place it. Leave both blank for a sample that is not placed yet. (`sample` is accepted
-  too: it is what this column was called before the Samples page said Sample ID.)
+  too, and is what the Samples page calls it.)
 - `sample_type` is optional: `population` or `mixed` marks a sample of many genotypes,
   `clone`, `individual` or `isolate` one genotype. Left blank, or with the column absent,
   the data decides (breseq's `-p` in the `.gd`'s command line). On the Run breseq page it

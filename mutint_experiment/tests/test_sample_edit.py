@@ -723,23 +723,19 @@ class TimePointLabelingTestCase(SampleEditTestCase):
                 self.assertNotIn(">TimePoint</", html)
 
     def test_both_pages_label_the_three_names(self):
-        """`source_name` is Source Name, `name` is Sample ID and `description` is Label,
-        which sits with the coordinate it overrides: in the Identity section of the single
-        page, and between Sample ID and Mixed on the bulk page."""
-        for url in ("/sample/%d/edit/" % self.sample.pk,
-                    "/experiment/%d/samples/" % self.experiment.id):
-            with self.subTest(url=url):
-                html = self.client.get(url).content.decode()
-                for label in ("Source Name", "Sample ID", ">Label<"):
-                    self.assertIn(label, html)
-                for old in (">Sample name<", ">Sample<", ">Description<"):
-                    self.assertNotIn(old, html)
+        """`source_name` is Source Name, `name` is Sample ID and `description` is Label on
+        the sample's own page. The table calls `name` Sample, and has no source name in it at
+        all."""
+        single = self.client.get("/sample/%d/edit/" % self.sample.pk).content.decode()
+        for label in ("Source Name", "Sample ID", ">Label<"):
+            self.assertIn(label, single)
         bulk = self.client.get("/experiment/%d/samples/" % self.experiment.id).content.decode()
         # The headings only: the sentence above the table names the same words in bold.
         headings = re.findall(r"<th[^>]*>([^<]*)</th>", bulk)
-        self.assertLess(headings.index("Sample ID"), headings.index("Label"))
-        self.assertLess(headings.index("Label"), headings.index("Mixed"))
-        single = self.client.get("/sample/%d/edit/" % self.sample.pk).content.decode()
+        self.assertEqual(["Treatment", "Label", "Population", "Time point", "Sample", "Tags",
+                          "Mutations", "Cov (Mapped) / Len / Uncalled"], [h for h in headings if h])
+        table = bulk[bulk.index("<tbody>"):bulk.index("</tbody>")]
+        self.assertNotIn(self.sample.source_name, table)
         self.assertLess(single.index("Identity"), single.index('id="se-description"'))
         self.assertLess(single.index('id="se-description"'), single.index('id="se-mixed"'))
 

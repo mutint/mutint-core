@@ -56,42 +56,30 @@ def _percent_of(bases, reference_length):
         return None
     return 100.0 * bases / reference_length
 
-def get_sample_info_list(samples):
-    """One dict per sample for the Overview's per-sample table.
-
-    **Keyed by name, and this used to be an eleven-member tuple the template indexed.**
-    `mutint_metadata.get_sample_info_list` was converted away from exactly that shape after
-    two of its values drifted onto the wrong column, and this one was one insertion away
-    from the same thing: adding the uncalled-bases percentage in the middle moved the
-    mutation count from `.9` to `.10`, in a template that says neither name.
-
-    Seven of those eleven members went with the conversion -- species, strain, the
-    population's description, the sample type, two media fields and the carbon source. The
-    template read `.0`, `.1` and `.9` and nothing else, so each of the seven was traversed
-    off the sample on every request and rendered nowhere.
-
-    **Two counts, two queries, however many samples there are.** Both used to be per-sample:
-    the missing-coverage list was a queryset built in this loop, and the mutation count was
-    `{{ ...0.mutations.count }}` in the template. Neither was evaluated here, so both fired
-    during template rendering -- after the view's "stats performance" log had already been
-    written, which is why that number never showed them. For an experiment with N samples the
-    Overview issued 2N queries nobody was counting.
+def mutation_counts(sample_ids, experiment_id):
+    """`{sample id: mutations}`, without the designated ancestor's.
 
     **Mutations, not calls.** A sample holds a call of one mutation from every caller that
     found it, and carries that mutation once (`counted_calls`).
-
-    They are two queries rather than two annotations on one, for the standard reason: two
-    joined aggregates on the same row multiply each other's counts.
-
-    **The mutation count subtracts the designated ancestor**, because the Overview totals
-    above it do. These two numbers sit on one page: a per-sample column counting ancestral
-    rows beside a summary that excluded them would not add up, and the reader has no way to
-    tell which of the two is answering their question.
     """
     from django.db.models import Count
     from mutint_experiment.ancestor import exclude_ancestry
     from mutint_sample.models import MutationCall
 
+    return dict(
+        exclude_ancestry(
+            counted_calls(MutationCall.objects.filter(sample_id__in=sample_ids)),
+            experiment_id)
+        .values_list('sample_id')
+        .annotate(total=Count('mutation_id')))
+
+
+def get_sample_info_list(samples):
+    """One dict per sample for the Samples page: its mutations and its uncalled bases.
+
+    **Two counts, two queries, however many samples there are**, and two rather than two
+    annotations on one: two joined aggregates on the same row multiply each other's counts.
+    """
     samples = list(samples)
     sample_ids = [sample.id for sample in samples]
     experiment_id = (samples[0].experiment.id
@@ -99,19 +87,14 @@ def get_sample_info_list(samples):
 
     uncalled_bases = uncalled_bases_per_sample(sample_ids)
     reference_length = _reference_length(experiment_id)
-    mutation_counts = dict(
-        exclude_ancestry(
-            counted_calls(MutationCall.objects.filter(sample_id__in=sample_ids)),
-            experiment_id)
-        .values_list('sample_id')
-        .annotate(total=Count('mutation_id')))
+    mutations = mutation_counts(sample_ids, experiment_id)
 
     rows = []
     for sample in samples:
         bases = uncalled_bases.get(sample.id, 0)
         rows.append({
             "sample": sample,
-            "mutation_count": mutation_counts.get(sample.id, 0),
+            "mutation_count": mutations.get(sample.id, 0),
             "uncalled_bases": bases,
             # None when the reference length is unknown -- see `_percent_of`.
             "uncalled_percent": _percent_of(bases, reference_length),

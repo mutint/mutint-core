@@ -98,7 +98,7 @@ def _row_context(sample):
         "treatment": sample.treatment or "",
         "medium_description": sample.curation.get("medium_description") or "",
         # The flags as the templates draw them: what to call each, and whether it is on.
-        "flags": [{"field": flag.field, "key": flag.key, "label": flag.label,
+        "flags": [{"field": flag.field, "key": flag.key, "label": flag.label, "heading": flag.column_heading,
                    "help": flag.help, "on": bool(getattr(sample, flag.field))}
                   for flag in FLAGS],
     }
@@ -142,6 +142,59 @@ def _treatment_names(experiment):
     return get_treatment_names(experiment.pk, include_ancestor=True)
 
 
+def _coverage_words(info):
+    """`(cell, hover)` for the Samples page's Cov (Mapped) / Len / Uncalled.
+
+    The cell is `55\u00d7 (98.1%) / 150 bp / 1.20%`. Its parts are told apart by where they
+    stand, so one nobody recorded is a dash rather than left out. Uncalled is a dash only where
+    there are uncalled bases and the genome's length is unknown. The hover has the counts
+    behind the cell.
+    """
+    breseq = info["sample"].breseq
+    coverage, mapped = breseq.get("mean_coverage"), breseq.get("percentage_mapped")
+    length, reads = breseq.get("average_read_length"), breseq.get("reads")
+    bases, percent = info["uncalled_bases"], info["uncalled_percent"]
+    if not bases:
+        uncalled = "0%"
+    elif percent is None:
+        uncalled = "\u2013"
+    else:
+        uncalled = "%.2f%%" % percent if percent >= 0.01 else "<0.01%"
+    cell = [
+        ("%.0f\u00d7" % coverage if coverage else "\u2013") + (" (%.1f%%)" % mapped if mapped else ""),
+        "%.0f bp" % length if length else "\u2013",
+        uncalled,
+    ]
+    hover = ["{:,} reads".format(reads)] if reads else []
+    hover.append("{:,} bases uncalled".format(bases))
+    return " / ".join(cell), ", ".join(hover)
+
+
+def _table_rows(experiment):
+    """The Samples page's rows: `_row_context` and the numbers beside it.
+
+    The ancestor has no mutation count: its mutations are the starting line, so the count of
+    them is 0 by subtraction and would read as a finding.
+    """
+    from mutint_sample.flags import tags_of
+    from mutint_stats.util import get_sample_info_list
+
+    rows = []
+    for info in get_sample_info_list(_experiment_samples(experiment)):
+        sample = info["sample"]
+        is_ancestor = sample.pk == experiment.ancestor_id
+        words, detail = _coverage_words(info)
+        rows.append({
+            **_row_context(sample),
+            "tags": tags_of(sample, is_ancestor=is_ancestor),
+            "mutations": None if is_ancestor else info["mutation_count"],
+            "coverage": sample.breseq.get("mean_coverage"),
+            "coverage_words": words,
+            "coverage_detail": detail,
+        })
+    return rows
+
+
 @ensure_csrf_cookie
 def experiment_samples(request, pk):
     """Every sample of one experiment: a read-only table for any reader, and for an editor
@@ -158,17 +211,19 @@ def experiment_samples(request, pk):
         return render(request, "403.html", context, status=403)
 
     can_edit = can_edit_experiment(request.user, experiment)
+    samples = _table_rows(experiment)
     context.update(experiment.experiment_context())
     context.update({
         "experiment": experiment,
         "can_edit": can_edit,
+        # A column nothing uses shows only with the boxes, where it can be filled in.
+        "any_treatment": any(sample["treatment"] for sample in samples),
+        "any_label": any(sample["description"] for sample in samples),
         # `?edit=` opens the boxes on load, for an editor only: it is what the Overview's and
         # the edit page's Edit samples buttons link to. Presence, not truthiness, as the
         # session filter's parameters are read.
         "start_editing": can_edit and "edit" in request.GET,
-        "samples": [_row_context(sample) for sample in _experiment_samples(experiment)],
-        # For the table's header row; each sample row carries its own resolved copy.
-        "flags": FLAGS,
+        "samples": samples,
         "treatment_names": _treatment_names(experiment),
     })
     return render(request, "sample/list.html", context)

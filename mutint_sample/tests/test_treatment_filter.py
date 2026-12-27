@@ -93,23 +93,6 @@ class TreatmentFilterTestCase(TestCase):
                        body)
         self.assertNotIn("sample_id=%d&amp;" % self.lactose.pk, body)
 
-    def test_the_overview_shows_a_treatment_column_only_when_there_is_one(self):
-        response = self.client.get("/stats?experiment_id=%d" % self.experiment.id, follow=True)
-        self.assertEqual(200, response.status_code)
-        body = response.content.decode()
-        self.assertIn("<th>Treatment</th>", body)
-        self.assertIn('<td class="treatment">glucose</td>', body)
-        response = self.client.get("/stats?experiment_id=%d&treatment=lactose" % self.experiment.id,
-                                   follow=True)
-        body = response.content.decode()
-        self.assertIn('<td class="treatment">lactose</td>', body)
-        self.assertNotIn('<td class="treatment">glucose</td>', body)
-
-        Sample.objects.filter(population__experiment=self.experiment).update(treatment="")
-        body = self.client.get("/stats?experiment_id=%d" % self.experiment.id,
-                               follow=True).content.decode()
-        self.assertNotIn("<th>Treatment</th>", body)
-
     def test_the_sample_box_names_the_treatment(self):
         body = self.client.get(
             "/mutations/breseq?experiment_id=%d&sample_id=%d"

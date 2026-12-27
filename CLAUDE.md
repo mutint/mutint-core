@@ -1345,6 +1345,13 @@ count a time point once per population, and Mutations is the N of the funnel whe
 Treatments and Organisms are absent when there are none. Organisms counts species over the
 whole installation, so two strains are one: it is a number, and names no experiment.
 
+**An experiment's samples are circles**, `sample_circles.html` from
+`mutint_stats/sample_circles.py`: a row per population in time order, grouped and colored by
+treatment where any sample has one and colored by population otherwise, in the matrix's palette.
+A circle's *area* follows the square root of its mutation count, so its diameter follows the
+fourth root; a hollow one has none. No filter applies and the ancestor is left out. It is HTML
+and CSS; the script only places the tooltip, whose words are in each link for a screen reader.
+
 **The funnel is `count_funnel.html`, shared with ALEdb's front page**, from
 `mutint_stats.counts.count_funnel`: the total in black, then a centered
 bar per category as wide as its share of the total, the most common first. The categories
@@ -2217,7 +2224,7 @@ rename is what would make this feel broken in production. A descriptive-only sav
 nothing.
 
 **The Samples page opens read-only, and Edit opens the boxes.** Any reader who can view the
-experiment gets the table -- coordinates, treatments, flags as ticks -- with Download CSV
+experiment gets the table -- coordinates, treatments, badges and numbers -- with Download CSV
 beside it; an editor also gets **Edit**, which shows the boxes, the instructions and the
 control row (Save, Cancel, Upload CSV, Designate ancestor, Delete selected). Every cell is
 server-rendered twice, the value as text (`.sb-view`) and as the box the save script reads
@@ -2262,9 +2269,20 @@ ends in a reload, and the rows come back sorted by their *new* coordinates -- wh
 browser restores typed values on reload by the field's position in the document, not its
 id. So a renumber that moved rows put each row's old values into whichever sample now sat
 in its slot: the database was right, the boxes were wrong, and the next Save wrote the
-wrong ones for real. The sample-name link is server-rendered and never restored, which is
-how to tell. `test_sample_spreadsheet` asserts the attribute on every input, because a
+wrong ones for real. `test_sample_spreadsheet` asserts the attribute on every input, because a
 column added without it fails silently.
+
+**In the view the table is also where a sample's numbers are.** They come from
+`mutint_stats.util.get_sample_info_list`, two queries for any number of samples. **Cov
+(Mapped) / Len / Uncalled** is one cell, `55× (98.1%) / 150 bp / 1.20%`: mean coverage, the
+share of reads mapped, the mean read length and the share of the genome uncalled, with a dash
+for a part nobody recorded and the counts in its hover. It sorts by coverage. The ancestor's Mutations is blank
+rather than 0. Tags is `flags.tags_of`: the three flags plus Mixed and Ancestor, as badges; in
+the edit mode each is a toggle, grey when off, with the checkbox the script reads under it. An
+editor's rows end in an **Edit** button to the sample's own page. Treatment and Label are hidden in the view when no sample has one
+(`sb-unused`). A heading sorts by its cells' `data-sort`, blanks last either way, by moving the
+rows: all of them stay in the page, which Save depends on, and that is why this is not a
+DataTable. It does nothing while the boxes are open.
 
 **The bulk page's table scrolls in a box of its own, sized to the window.** A scroll box
 round the whole page put the horizontal scrollbar under the last row, off screen on any
@@ -2279,10 +2297,10 @@ Save
 and Cancel sit in the one control row *above* the table beside the CSV buttons, with
 the error line under that row, precisely so nothing sits below the box.
 
-**The source name is read-only on the bulk page**: a link to the sample's own page, which
+**The source name is not on the bulk page**: the sample's own page, behind each row's Edit button,
 is the one place it is changed. It is what a re-import finds the sample by, so it is not a
 box to change by accident while renumbering forty rows. The pages call the three names
-what they are -- **Source Name** (`source_name`), **Sample ID** (`name`, the coordinate's
+what they are -- **Source Name** (`source_name`), **Sample ID**, or **Sample** in the table (`name`, the coordinate's
 third part) and **Label** (`description`, what the site shows in place of the coordinate)
 -- and `metadata.csv` writes `sample_id` and `label` for the last two while still reading
 `sample` and `description`, so nothing written before the headers changed stops importing. The save script sends no
@@ -2305,7 +2323,7 @@ recorded everywhere it matters. `--owner` on `./mutint import` resolves a real `
 import path fills it with the filename for every sample whose name is not `A-F-I-R`. So the
 sample page shows the computed coordinate beside the effective label, and both pages put
 the Label box (the `description` column) right beside the coordinate's three parts -- in the
-Identity section, and as the column after Sample ID. A duplicate source name within an
+Identity section, and as the column before them, whose heading has a color of its own while theirs share one. A duplicate source name within an
 experiment is refused for a related reason -- re-import finds an existing sample by name --
 but only when the name actually *changed*, or an experiment that already had a duplicate pair
 could never be saved at all.
@@ -2992,8 +3010,7 @@ MutInt's own interchange text, read back by `metadata.parse`, and stay plain.
 (`{% sample_flag_badges %}`, `sample/_flags.html`) and the matrix's `SampleColumn.flags` agree.
 They are edited on the sample page and the bulk table, both of which send every flag as `"1"`/`"0"`
 -- the same rule as the mixed box -- while the parser treats an *absent* key as "leave it", so a
-client that predates a flag cannot clear it. They show as badges wherever a sample is named:
-the Mutations page picker, the stats table, the matrix header and its Samples menu.
+client that predates a flag cannot clear it. They show as badges (`.sample-flag`, `common.css`) wherever a sample is named: the Mutations page picker, the Samples page, the matrix header and its Samples menu.
 
 **Nothing computes over them yet.** Convergence could leave a hypermutator out, phylogeny could
 drop a contaminated sample; each is its own change with its own reason, and a flag nobody reads
@@ -3036,8 +3053,7 @@ reads the label.
 **Every population selector has a treatment counterpart.** `get_ordered_sample_queryset`
 and `get_ordered_sample_dict` take `treatment=` (keyword-only, like `include_ancestor`),
 `common.get_treatment` reads `?treatment=` with `get_population`'s rule, and
-`common.get_treatment_names` lists the values in use among the visible samples, so `/stats`,
-the per-sample Mutations page and its picker links, and
+`common.get_treatment_names` lists the values in use among the visible samples, so the per-sample Mutations page and its picker links, and
 mutint-phylogeny's session selection all narrow by it. **Compare's is a tab instead**, the
 Treatments tab, decided in the browser like Samples and offered only when some sample carries
 a treatment (a picker of one entry is a control that does nothing); its sets are decided over
@@ -4452,7 +4468,7 @@ All apps use the `mutint_*` namespace. Key apps:
   **Adding a mutation by hand** above.
 - **`mutint_export/`** — CSV export of the mutation table. The whole-experiment archive is
   `mutint_import/archive.py`, beside the importer that reads it back.
-- **`mutint_stats/`** — The `/stats` page: the Overview's mutation counts, the sample table,
+- **`mutint_stats/`** — The `/stats` page: the Overview's numbers, its circles (`sample_circles.py`),
   and whatever the installed components register as panels. **It has no models**: its counts
   are computed by the request that renders them, reading the three or four columns the answer
   needs as `values_list` tuples instead of materialising every MutationCall.

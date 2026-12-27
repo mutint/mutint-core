@@ -56,12 +56,13 @@ class BadgeTestCase(TestCase):
         self.flagged.save()
 
     def _badges(self, html):
-        return html.count('class="sample-flag sample-flag-hypermutator"')
+        # With its title: the Samples page's toggles are drawn as badges and have none.
+        return html.count('class="sample-flag sample-flag-hypermutator" title=')
 
-    def test_the_stats_table_shows_the_badge_once(self):
-        html = self.client.get("/stats/?experiment_id=%d" % self.experiment.id).content.decode()
+    def test_the_samples_table_shows_the_badge_once(self):
+        html = self.client.get("/experiment/%d/samples/" % self.experiment.id).content.decode()
         self.assertEqual(1, self._badges(html))
-        self.assertIn(">Hypermutator<", html)
+        self.assertIn(">Mutator<", html)
 
     def test_the_mutations_picker_shows_it(self):
         html = self.client.get("/mutations/breseq", {
@@ -94,5 +95,5 @@ class BadgeTestCase(TestCase):
     def test_a_sample_with_no_flag_draws_no_badge(self):
         self.flagged.is_hypermutator = False
         self.flagged.save()
-        html = self.client.get("/stats/?experiment_id=%d" % self.experiment.id).content.decode()
-        self.assertNotIn("sample-flag", html)
+        html = self.client.get("/experiment/%d/samples/" % self.experiment.id).content.decode()
+        self.assertEqual(0, self._badges(html))

@@ -103,7 +103,7 @@ class TestListings(SubtractionTestCase):
     def test_the_edit_samples_page_still_shows_it(self):
         self.designate_a()
         response = self.client.get("/experiment/%d/samples/" % self.experiment.id)
-        self.assertContains(response, self.sample_a.source_name)
+        self.assertContains(response, 'data-sample-id="%d"' % self.sample_a.pk)
 
     def test_the_mutation_editor_still_shows_it(self):
         self.designate_a()

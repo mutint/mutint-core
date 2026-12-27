@@ -999,3 +999,17 @@ th.select-checkbox > input.mutint-select-all {
     padding-right: 8px;
     margin-right: 0;
 }
+
+/* What is marked about a sample -- mixed, mutator, contaminated, low coverage, the ancestor --
+   as a pill, wherever a sample is named (sample/_flags.html). The mutation matrix's header is
+   itself colored, so a pill there has an outline. */
+.sample-flag {
+    display: inline-block; margin-left: 0.4em; padding: 1px 8px; border-radius: 999px;
+    background: #5d6d7e; color: #fff; font-size: 12px; font-weight: normal; line-height: 1.4; white-space: nowrap;
+}
+.sample-flag-mixed { background: #337ab7; }
+.sample-flag-hypermutator { background: #b35c00; }
+.sample-flag-contaminated { background: #c0392b; }
+.sample-flag-low_coverage { background: #5d6d7e; }
+.sample-flag-ancestor { background: #333; }
+.breseq-table th .sample-flag { border: 1px solid rgba(255, 255, 255, 0.85); }

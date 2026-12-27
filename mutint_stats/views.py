@@ -3,10 +3,9 @@ from django.http import HttpResponse, Http404, HttpResponseForbidden
 from django.template import loader
 from django.utils.safestring import mark_safe
 from django.conf import settings
-from mutint_sample.util import get_ordered_sample_queryset
 from mutint_experiment import caller_policy
 from mutint_sample.views import common
-from mutint_stats.util import get_sample_info_list
+from mutint_stats.sample_circles import sample_circles
 from mutint_common.util import get_user_context
 from mutint_import.organism import taxon_url
 from mutint_stats.tiles import experiment_tiles
@@ -43,13 +42,6 @@ def stats(request):
         # the lines above had already fetched. The duplicate import is gone with it.
         exp_name = experiment.name
         experiment_id=experiment.id
-        population = common.get_population(request)
-        treatment = common.get_treatment(request)
-        treatment_names = common.get_treatment_names(experiment.id)
-
-        sample_queryset = get_ordered_sample_queryset(experiment.id, population,
-                                                     treatment=treatment)
-        sample_info_list = get_sample_info_list(sample_queryset)
 
         template = loader.get_template(STATS_TEMPLATE)
 
@@ -57,11 +49,6 @@ def stats(request):
         # See mutint_common/panel_registry.py.
         panels = render_overview_panels(experiment, request)
         context.update({"experiment_name": exp_name,
-                        "population": population,
-                        "treatment": treatment,
-                        # The sample table draws a Treatment column only when any sample
-                        # carries one: a column of blanks on every experiment says nothing.
-                        "treatment_names": treatment_names,
                         "experiment_id": experiment_id,
                         # Unfiltered: this page summarizes what the experiment holds, as the
                         # installation's Overview does, and is not a set of rows to read.
@@ -69,7 +56,7 @@ def stats(request):
                         "callers_not_counted": caller_policy.sentence(
                             caller_policy.not_counted(experiment)),
                         "tiles": experiment_tiles(experiment),
-                        "sample_info_list": sample_info_list,
+                        "circles": sample_circles(experiment),
                         "panels": panels,
                         "notes": experiment.notes,
                         # Gates the whole experiment_actions block. Delete used to render

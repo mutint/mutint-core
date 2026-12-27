@@ -152,12 +152,12 @@ class SpreadsheetTestCase(SampleEditTestCase):
             self.assertIn('id="sb-%s-%d"' % (prefix, self.clone.pk), body, prefix)
 
     def test_the_sample_name_is_a_link_to_its_own_page_and_not_a_box(self):
-        """The name is what a re-import finds a sample by, so it is changed on the sample's
-        own page only. The table shows it as a link there, and the save leaves it alone."""
+        """The source name is what a re-import finds a sample by, so it is changed on the
+        sample's own page only, which the table links to; the save leaves it alone."""
         body = self.client.get("/experiment/%d/samples/" % self.experiment.id).content.decode()
         self.assertNotIn('id="sb-name-', body)
-        self.assertIn('<a href="/sample/%d/edit/"' % self.clone.pk, body)
-        self.assertIn(">Ara-2_500gen_763A</a>", body)
+        self.assertIn('<a class="btn btn-primary btn-sm" href="/sample/%d/edit/"' % self.clone.pk, body)
+        self.assertNotIn("Ara-2_500gen_763A<", body)
         row = self.row(self.clone, time_point=600)
         row.pop("source_name")
         self.assertEqual(200, self.bulk([row]).status_code)
@@ -242,10 +242,13 @@ class ViewModeTestCase(SpreadsheetTestCase):
         self.assertIn('<span class="sb-view">the clone</span>', body)
         self.assertIn('<span class="sb-view">glucose</span>', body)
         self.assertIn('<span class="sb-view">500</span>', body)
-        # A flag that is on is a tick; the clone's hypermutator flag is on and the mix's is not.
+        # A flag that is on is a badge; the clone's hypermutator flag is on and the mix's is not.
         clone_row = body[body.index('data-sample-id="%d"' % self.clone.pk):]
         clone_row = clone_row[:clone_row.index("</tr>")]
-        self.assertIn("&#10003;", clone_row)
+        badges = clone_row[clone_row.index('<td class="sb-tags"'):]
+        badges = badges[:badges.index('<span class="sb-edit">')]
+        self.assertIn(">Mutator</span>", badges)
+        self.assertNotIn(">Mixed</span>", badges)
         self.assertIn('id="sb-hypermutator-%d"' % self.clone.pk, clone_row)
 
     def test_the_boxes_and_the_select_column_are_edit_only(self):
@@ -303,6 +306,47 @@ class ViewModeTestCase(SpreadsheetTestCase):
         body = self.client.get(url).content.decode()
         self.assertIn('id="sb-page" class=""', body)
         self.assertNotIn('id="sb-edit"', body)
+
+    COVERAGE = "Cov (Mapped) / Len / Uncalled"
+
+    def _cells(self, sample):
+        """What a row says in the view, by heading."""
+        body = self.page().content.decode()
+        headings = [h for h in re.findall(r"<th[^>]*>([^<]*)</th>", body) if h]
+        row = body[body.index('data-sample-id="%d"' % sample.pk):]
+        cells = re.findall(r"<td([^>]*)>(.*?)</td>", row[:row.index("</tr>")], re.S)[1:]
+        return dict(zip(headings, cells))
+
+    def test_the_coverage_is_one_short_cell_that_sorts_by_coverage(self):
+        self.clone.set_record(self.clone.COMPONENT, self.clone.BRESEQ, {
+            "mean_coverage": 68.0388108058057, "percentage_mapped": 95.5735575027531,
+            "average_read_length": 139.540777568556, "reads": 1234567})
+        attributes, words = self._cells(self.clone)[self.COVERAGE]
+        self.assertEqual("68\u00d7 (95.6%) / 140 bp / 0%", words)
+        self.assertIn('title="1,234,567 reads, 0 bases uncalled"', attributes)
+        self.assertIn('data-sort="68.0388108058057"', attributes)
+        self.assertEqual("\u2013 / \u2013 / 0%", self._cells(self.mix)[self.COVERAGE][1])
+
+    def test_the_ancestor_has_a_badge_and_no_mutation_count(self):
+        self.assertEqual("0", self._cells(self.clone)["Mutations"][1])
+        self.experiment.set_ancestor(self.clone, self.user)
+        cells = self._cells(self.clone)
+        self.assertEqual("", cells["Mutations"][1])
+        self.assertIn(">Ancestor</span>", cells["Tags"][1])
+
+    def test_a_column_no_sample_uses_shows_only_with_the_boxes(self):
+        self.assertNotIn("sb-unused", self._cells(self.clone)["Treatment"][0])
+        type(self.clone).objects.update(treatment="", description="")
+        cells = self._cells(self.clone)
+        for heading in ("Treatment", "Label"):
+            self.assertIn("sb-unused", cells[heading][0])
+
+    def test_a_name_links_to_its_mutations_and_only_an_editor_gets_an_edit_button(self):
+        url = "/sample/%d/edit/" % self.clone.pk
+        self.assertContains(self.page(), url)
+        self.login_reader()
+        self.assertIn("sample_id=%d" % self.clone.pk, self._cells(self.clone)["Sample"][1])
+        self.assertNotContains(self.page(), url)
 
     def test_the_sizing_runs_for_a_reader_too(self):
         self.login_reader()

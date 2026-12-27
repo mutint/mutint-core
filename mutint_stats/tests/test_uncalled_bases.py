@@ -110,18 +110,16 @@ class UncalledBasesTestCase(TestCase):
         self.reference(total_length=4_600_000)
         self.region(1, 46_000)
 
-        html = self.client.get("/stats?experiment_id=%d" % self.experiment.id,
-                               follow=True).content.decode()
+        html = self.client.get("/experiment/%d/samples/" % self.experiment.id).content.decode()
 
         self.assertIn("46,000", html, "grouped, because these run to millions")
-        self.assertIn("(1.00%)", html)
+        self.assertIn("/ 1.00%</td>", html)
 
-    def test_the_page_omits_the_share_when_it_cannot_be_computed(self):
+    def test_the_page_has_a_dash_for_the_share_when_it_cannot_be_computed(self):
         self.region(1, 46_000)
 
-        html = self.client.get("/stats?experiment_id=%d" % self.experiment.id,
-                               follow=True).content.decode()
-        cell = html.split('class="uncalled_bases"')[1][:160]
+        html = self.client.get("/experiment/%d/samples/" % self.experiment.id).content.decode()
+        cell = html.split("sb-view sb-reads")[1].split("</td>")[0]
 
         self.assertIn("46,000", cell)
         self.assertNotIn("%", cell)

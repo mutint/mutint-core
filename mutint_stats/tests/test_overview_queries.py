@@ -1,4 +1,4 @@
-"""The Overview must not issue more queries because an experiment has more samples.
+"""Neither the Overview nor the Samples page may issue more queries because an experiment has more samples.
 
 Nothing in the suite could see this before: every existing test of `/stats` uses one sample
 and no mutations, so the two per-sample queries the page fired -- one for each sample's
@@ -57,10 +57,9 @@ class OverviewQueryCountTestCase(TestCase):
                 present=True, frequency="1.0000")
         return experiment
 
-    def _queries(self, experiment):
+    def _queries(self, experiment, url="/stats/?experiment_id=%d"):
         with CaptureQueriesContext(connection) as captured:
-            response = self.client.get(
-                "/stats?experiment_id=%d" % experiment.id, follow=True)
+            response = self.client.get(url % experiment.id)
         self.assertEqual(200, response.status_code)
         return len(captured)
 
@@ -76,6 +75,9 @@ class OverviewQueryCountTestCase(TestCase):
 
         self.assertEqual(self._queries(small), self._queries(large),
                          "the Overview is issuing queries per sample")
+        samples = "/experiment/%d/samples/"
+        self.assertEqual(self._queries(small, samples), self._queries(large, samples),
+                         "the Samples page is issuing queries per sample")
 
     def test_every_view_costs_the_same(self):
         """No view is a rebuild, so no view is dearer than the next.
@@ -90,15 +92,3 @@ class OverviewQueryCountTestCase(TestCase):
 
         self.assertEqual([counts[0]] * 4, counts,
                          "a view is doing work the others are not")
-
-    def test_the_page_still_shows_the_right_counts(self):
-        """A query-count test that stopped rendering the numbers would still pass."""
-        experiment = self._experiment("shown", samples=3)
-        html = self.client.get("/stats?experiment_id=%d" % experiment.id,
-                               follow=True).content.decode()
-        self.assertIn('<td class="mutation_count">1</td>', html)
-        # Bases, not a count of regions. These samples have neither, so it is 0 -- and no
-        # percentage beside it, because the fixture establishes no reference and a share of
-        # an unknown genome is not 0%.
-        self.assertIn('<td class="uncalled_bases">0', html)
-        self.assertNotIn("%)", html.split('class="uncalled_bases"')[1][:120])

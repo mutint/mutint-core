@@ -1,58 +1,11 @@
 {% extends 'base.html' %}
-{% load sample_flags %}
 {% load organism_images %}
 {% load static %}
-{% load humanize %}
 {% block title %}{{ project_name }}: {{ experiment_name }} experiment overview{% endblock %}
 {% block scripts_and_style %}
     <link rel="stylesheet" href="{% static 'css/overview.css' %}?v={{ asset_version }}">
     <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
-    <style type="text/css">
-        table.dataTable tr.odd {
-            background-color: lightgray;
-        }
-
-        table.dataTable tr.even {
-            background-color: white;
-        }
-    </style>
-    <link rel="stylesheet" type="text/css"
-          href="{% static "vendor/datatables-bundle-bs336/datatables.min.css" %}"/>
-
-    <script type="text/javascript">
-        $(document).ready(function () {
-            $('#runs').DataTable({
-                autoWidth: true,
-                paging: false,
-                dom: 'tir',
-                deferRender: true
-            });
-        })
-    </script>
     <style>
-        .huge {
-            font-size: 28px;
-        }
-
-        .panel-magenta {
-            background-color: #b7337a;
-            color: white;
-        }
-
-        .panel-purple {
-            background-color: #7033b7;
-            color: white;
-        }
-
-        .panel-orange {
-            background-color: #b77033;
-            color: white;
-        }
-
-        .app {
-            height: 100px;
-        }
-
         /* A shade darker than `.btn-default`, which is white: locking is not one of the
            edit actions beside it, and reads as its own thing without going as loud as the
            red on Delete or the orange the Unlock button carries. Hover and active are
@@ -176,70 +129,16 @@
     </div>
     {% endif %}
     {% include "number_tiles.html" with compact=True %}
+    {% include "sample_circles.html" %}
 
     {% if callers_not_counted %}<p id="callers-not-counted">{{ callers_not_counted }}</p>{% endif %}
-
-    <h2>Sample sequencing stats</h2>
-    <div class="row">
-        <table id="runs" class="table">
-            <thead>
-            <tr>
-                <th>Population, Time point, Sample</th>
-                {% if treatment_names %}<th>Treatment</th>{% endif %}
-                <th>Predicted Mutations</th>
-                <th>Uncalled bases</th>
-                <th>Coverage</th>
-                <th>Total Reads</th>
-                <th>Mapped</th>
-                <th>Read Length</th>
-                {% if can_edit %}<th></th>{% endif %}
-            </tr>
-            </thead>
-            <tbody>
-            {% comment %} Read by name. This was an eleven-member tuple indexed as `.0`,
-               `.1` and `.9` -- see `get_sample_info_list` for why it is not.
-               {% endcomment %}
-            {% for row in sample_info_list %}
-                <tr class="experiment_stats">
-                    <td class="source_name">
-                        {{ row.sample.label }} {% sample_flag_badges row.sample %}
-                    </td>
-                    {% if treatment_names %}<td class="treatment">{{ row.sample.treatment|default_if_none:"" }}</td>{% endif %}
-                    <td class="mutation_count">{{ row.mutation_count }}</td>
-                    {% comment %} Bases, not regions: one region can be a single base or a
-                       megabase, so their count said nothing about how much of the genome
-                       is actually missing. The share is omitted rather than shown as 0%
-                       when the reference length is unknown -- "0.0%" beside a real base
-                       count would claim the genome is entirely called. {% endcomment %}
-                    <td class="uncalled_bases">{{ row.uncalled_bases|intcomma }}{% if row.uncalled_percent is not None %}
-                        <small class="text-muted">({{ row.uncalled_percent|floatformat:2 }}%)</small>{% endif %}</td>
-                    {% comment %} floatformat:1 throughout: these are floats straight off
-                       summary.json and rendered raw they run to a dozen decimals, which is
-                       false precision and makes the column unreadable. The class names keep
-                       the fuller meaning the headings used to carry. {% endcomment %}
-                    <td class="mean_coverage">{{ row.sample.breseq.mean_coverage|floatformat:1 }}</td>
-                    <td class="total_reads">{{ row.sample.breseq.reads }}</td>
-                    <td class="percent_reads_mapped">{{ row.sample.breseq.percentage_mapped|floatformat:1 }}%</td>
-                    <td class="average_read_length">{{ row.sample.breseq.average_read_length|floatformat:1 }}</td>
-                    {% comment %} This is the table where you notice a sample is
-                       mislabeled, so it is the main way into the per-sample page. {% endcomment %}
-                    {% if can_edit %}
-                    <td><a href="/sample/{{ row.sample.id }}/edit/">Edit</a></td>
-                    {% endif %}
-                </tr>
-
-            {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <hr>
 
     {% comment %} Whatever the installed components contribute to this page. The heading and
        the rule are drawn here rather than by each panel, so two components cannot disagree
        about what a section on this page looks like -- a panel's template is its body only.
        See mutint_common/panel_registry.py. {% endcomment %}
     {% for panel in panels %}
-        {% if not forloop.first %}<hr>{% endif %}
+        <hr>
         <h2>{{ panel.title }}</h2>
         {{ panel.html }}
     {% endfor %}

@@ -71,3 +71,44 @@ a:hover > .overview-map-project, a:focus > .overview-map-project { text-decorati
 .overview-wedge-chosen { stroke: #191919; }
 .overview-map { margin-top: 24px; }
 .overview-funnel { margin-top: 32px; max-width: 1200px; }
+
+/* An experiment's samples as circles (sample_circles.html). A palette class sets the color, the
+   mutation matrix's eight in its order. Short rows sit side by side: --row-width is the longest. */
+.circle-palette-0 { --circle: #337ab7; } .circle-palette-1 { --circle: #b35c00; }
+.circle-palette-2 { --circle: #2a8a3e; } .circle-palette-3 { --circle: #8e44ad; }
+.circle-palette-4 { --circle: #c0392b; } .circle-palette-5 { --circle: #0e8a8a; }
+.circle-palette-6 { --circle: #a0762b; } .circle-palette-7 { --circle: #5d6d7e; }
+.circle-palette-none { --circle: #9aa1a8; }
+.sample-circles { position: relative; margin: 4px 0 6px; }
+.sample-circles-group { display: flex; gap: 14px; margin-bottom: 12px; }
+.sample-circles-treatment {
+    flex: 0 0 120px; display: flex; align-items: center; justify-content: center; padding: 6px 8px;
+    border-radius: 6px; background: var(--circle); color: #fff; font-weight: bold; text-align: center;
+    overflow-wrap: anywhere;
+}
+.sample-circles-treatment.circle-palette-none { background: #6c757d; }
+.sample-circles-rows {
+    flex: 1 1 auto; min-width: 0; display: grid; gap: 4px 20px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--row-width)), 1fr));
+}
+.sample-circles-row { display: flex; min-width: 0; }
+.sample-circles-population {
+    flex: 0 0 var(--name-width); margin-right: 8px; line-height: 28px; text-align: right; font-weight: bold;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sample-circles-times { display: flex; flex-wrap: wrap; gap: 2px 4px; min-width: 0; }
+.sample-circles-cells { display: flex; flex-wrap: wrap; justify-content: center; }
+.sample-circle { flex: none; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border-radius: 50%; }
+.sample-circle > i { box-sizing: border-box; border-radius: 50%; background: var(--circle); }
+.sample-circle-empty > i { background: #fff; border: 1.5px solid var(--circle); }
+.sample-circle:hover > i, .sample-circle:focus > i { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--circle); }
+.sample-circle-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sample-circles-label { font-size: 11px; line-height: 13px; color: #666; text-align: center; white-space: nowrap; min-height: 13px; }
+.sample-circles-tip {
+    position: absolute; z-index: 20; max-width: 280px; padding: 6px 10px; background: #fff; border: 1px solid #adb5bd;
+    border-radius: 4px; box-shadow: 0 3px 10px rgba(0, 0, 0, .2); pointer-events: none; overflow-wrap: anywhere;
+}
+.sample-circles-tip > * { display: block; }
+.sample-circles-tip[hidden] { display: none; }
+.sample-circles-key { color: #666; }
+@media (max-width: 600px) { .sample-circles-group { display: block; } .sample-circles-treatment { margin-bottom: 6px; } }

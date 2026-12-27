@@ -43,6 +43,20 @@ FLAGS = (
 FLAG_FIELDS = tuple(flag.field for flag in FLAGS)
 
 
+#: Two more things a sample can be, drawn as badges beside the flags where a page asks for
+#: them. Neither is a flag: one is `Sample.is_clonal` turned round, the other the experiment's.
+MIXED = Flag("is_mixed", "mixed", "Mixed", "A whole population was sequenced rather than one clone.")
+ANCESTOR = Flag("", "ancestor", "Ancestor",
+                "The experiment's designated ancestor: excluded from every view and analysis, "
+                "its mutations subtracted from every other sample.")
+
+
+def tags_of(sample, *, is_ancestor=False):
+    """Everything the Samples page's Tags column says about `sample`."""
+    return (([ANCESTOR] if is_ancestor else []) + ([MIXED] if sample.is_mixed else [])
+            + flags_of(sample))
+
+
 def flags_of(sample):
     """The flags set on `sample`, in the order above."""
     return [flag for flag in FLAGS if getattr(sample, flag.field, False)]

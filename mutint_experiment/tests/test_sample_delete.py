@@ -192,11 +192,11 @@ class SampleAncestorButtonTestCase(SampleEditTestCase):
         self.assertContains(response, 'id="sb-ancestor"')
         self.assertContains(response, 'href="/experiment/%d/ancestor/"' % self.experiment.id)
         self.assertNotContains(response, "/experiment/%d/ancestor/apply/" % self.experiment.id)
-        self.assertNotContains(response, 'class="label label-danger sb-ancestor-badge"')
+        self.assertNotContains(response, 'sample-flag-ancestor"')
 
         self.experiment.set_ancestor(self.other, self.user)
         html = self.client.get(url).content.decode()
         row = html[html.index('<tr data-sample-id="%d"' % self.other.pk):]
-        self.assertIn("sb-ancestor-badge", row[:row.index("</tr>")])
+        self.assertIn("sample-flag-ancestor", row[:row.index("</tr>")])
         row = html[html.index('<tr data-sample-id="%d"' % self.sample.pk):]
-        self.assertNotIn("sb-ancestor-badge", row[:row.index("</tr>")])
+        self.assertNotIn("sample-flag-ancestor", row[:row.index("</tr>")])

@@ -1,0 +1,50 @@
+{% load humanize %}{% load l10n %}
+{% comment %} A circle per sample, a row per population, grouped by treatment where there are any.
+   `circles` comes from mutint_stats/sample_circles.py; the page loads css/overview.css. What the
+   tooltip says is in the page as each link's own words, for a screen reader. {% endcomment %}
+<div class="sample-circles" id="sample-circles" style="--row-width: {{ circles.row_width }}px; --name-width: {{ circles.name_width }}px">
+    {% for group in circles.groups %}
+    <div class="sample-circles-group">
+        {% if circles.has_treatments %}<div class="sample-circles-treatment circle-palette-{{ group.palette }}">{{ group.treatment|default:"No treatment" }}</div>{% endif %}
+        <div class="sample-circles-rows">
+            {% for row in group.rows %}
+            <div class="sample-circles-row">
+                <div class="sample-circles-population" title="Population {{ row.population }}">{{ row.population }}</div>
+                <div class="sample-circles-times">
+                    {% for time in row.times %}
+                    <div class="sample-circles-time">
+                        <div class="sample-circles-cells">{% for sample in time.samples %}<a class="sample-circle circle-palette-{{ sample.palette }}{% if not sample.mutations %} sample-circle-empty{% endif %}"
+                            href="/mutations/breseq?experiment_id={{ experiment_id }}&amp;sample_id={{ sample.id }}"><i style="width: {{ sample.size|unlocalize }}px; height: {{ sample.size|unlocalize }}px"></i><span class="sample-circle-words"><b>{{ sample.label }}</b> <span>{{ sample.mutations|intcomma }} mutation{{ sample.mutations|pluralize }}</span> <span>Population {{ sample.population }}{% if sample.time_point %}, time point {{ sample.time_point }}{% endif %}</span>{% if sample.treatment %} <span>{{ sample.treatment }}</span>{% endif %}{% if sample.tags %} <span>{{ sample.tags|join:", " }}</span>{% endif %}</span></a>{% endfor %}</div>
+                        <div class="sample-circles-label">{{ time.label }}</div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+    <div class="sample-circles-tip" aria-hidden="true" hidden></div>
+</div>
+<p class="sample-circles-key">{% if circles.groups %}Each circle is a sample, larger with more mutations{% if circles.most %} (the largest has {{ circles.most|intcomma }}){% endif %} and colored by {% if circles.has_treatments %}treatment{% else %}population{% endif %}. The numbers under them are time points.{% else %}No samples yet.{% endif %}</p>
+<script>
+(function () {
+    "use strict";
+    var root = document.getElementById("sample-circles");
+    var tip = root.querySelector(".sample-circles-tip");
+    function show(event) {
+        var circle = event.target.closest(".sample-circle");
+        if (!circle) { tip.hidden = true; return; }
+        tip.innerHTML = circle.querySelector(".sample-circle-words").innerHTML;
+        tip.hidden = false;
+        var box = circle.getBoundingClientRect(), all = root.getBoundingClientRect();
+        var left = (box.left + box.right) / 2 - all.left - tip.offsetWidth / 2;
+        tip.style.left = Math.max(0, Math.min(root.clientWidth - tip.offsetWidth, left)) + "px";
+        tip.style.top = (box.bottom - all.top + 4) + "px";
+    }
+    root.addEventListener("mouseover", show);
+    root.addEventListener("focusin", show);
+    root.addEventListener("mouseleave", function () { tip.hidden = true; });
+    root.addEventListener("focusout", function () { tip.hidden = true; });
+}());
+</script>
