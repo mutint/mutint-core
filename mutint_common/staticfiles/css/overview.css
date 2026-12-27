@@ -20,6 +20,15 @@ a.overview-tile:hover, a.overview-tile:focus { text-decoration: none; background
 .overview-tile-experiment { border-color: var(--mutint-experiment); }
 .overview-tile-experiment .overview-number, .overview-tile-experiment .overview-word { color: var(--mutint-experiment); }
 
+/* A fact about the experiment: its name on grey at the left, what it is at the right. */
+.titled-box { display: flex; border: 1px solid #ddd; border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+.titled-box-title { flex: 0 0 130px; padding: 10px 14px; background: #f5f5f5; border-right: 1px solid #ddd; font-weight: bold; }
+.titled-box-body { flex: 1 1 auto; min-width: 0; padding: 10px 14px; overflow-wrap: anywhere; }
+.titled-box-body > p:last-child { margin-bottom: 0; }
+.citation + .citation { margin-top: 10px; }
+.citation-title { font-weight: bold; }
+@media (max-width: 600px) { .titled-box { display: block; } .titled-box-title { border-right: 0; border-bottom: 1px solid #ddd; } }
+
 .overview-box { border: 1px solid #ddd; border-radius: 6px; padding: 12px 16px; }
 .overview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; margin: 0 0 12px; }
 .overview-controls .btn-group { margin-left: 4px; }

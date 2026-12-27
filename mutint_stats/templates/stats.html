@@ -154,19 +154,25 @@
         </div>
     {% endif %}
 
-    {% comment %} The experiment's own words (the `notes` column, labelled Description on
-       the edit page) and its publications. Each part shows only when it has something in
-       it, and the panel shows only when one part does: "Publication: None" said nothing. {% endcomment %}
-    {% if experiment.organism %}<p id="experiment-organism">Organism: {{ experiment.organism|italicize }}{% if taxon_url %} (<a href="{{ taxon_url }}" target="_blank" rel="noopener">NCBI taxon {{ experiment.tax_id }}</a>{% if experiment.tax_rank %}, {{ experiment.tax_rank }}{% endif %}){% endif %}</p>{% endif %}
-    {% if notes or pub_qryset %}
-    <div class="panel panel-default" id="experiment-description">
-        <div class="panel-heading">Description</div>
-        <div class="panel-body">
-            {% if notes %}{{ notes|linebreaks }}{% endif %}
-            {% for pub in pub_qryset %}
-                <p>Publication: <a href="{{ pub.url }}">{{ pub.title }}</a></p>
-            {% endfor %}
-        </div>
+    {% comment %} The experiment's own words (the `notes` column, labelled Description on the
+       edit page), its organism and its publications: a box each, and none for what is
+       blank. {% endcomment %}
+    {% if notes %}
+    <div class="titled-box" id="experiment-description">
+        <div class="titled-box-title">Description</div>
+        <div class="titled-box-body">{{ notes|linebreaks }}</div>
+    </div>
+    {% endif %}
+    {% if experiment.organism %}
+    <div class="titled-box" id="experiment-organism">
+        <div class="titled-box-title">Organism</div>
+        <div class="titled-box-body">{{ experiment.organism|italicize }}{% if taxon_url %} (<a href="{{ taxon_url }}" target="_blank" rel="noopener">NCBI taxon {{ experiment.tax_id }}</a>{% if experiment.tax_rank %}, {{ experiment.tax_rank }}{% endif %}){% endif %}</div>
+    </div>
+    {% endif %}
+    {% if pub_qryset %}
+    <div class="titled-box" id="experiment-publications">
+        <div class="titled-box-title">Publication{{ pub_qryset|length|pluralize }}</div>
+        <div class="titled-box-body">{% for pub in pub_qryset %}{% include "bibliome/citation.html" %}{% endfor %}</div>
     </div>
     {% endif %}
     {% include "number_tiles.html" with compact=True %}

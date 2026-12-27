@@ -156,7 +156,8 @@ def _manifest_and_files(experiment):
             "strain": population.strain or "",
         } for population in populations],
         "samples": entries,
-        "publications": [{"url": publication.url, "title": publication.title}
+        "publications": [{"url": publication.url, "title": publication.title,
+                          "details": publication.details}
                          for publication in Publication.objects
                          .filter(experiment=experiment).order_by("pk")],
     }, files
@@ -476,6 +477,7 @@ def apply_manifest(experiment, manifest, imported, user=None):
     found would be neither. The ancestor is set last, by file, and cleared when the manifest
     says there is none -- and left alone when it says nothing, which an older manifest may.
     """
+    from mutint_bibliome import citation
     from mutint_bibliome.models import Publication
 
     described = manifest["experiment"]
@@ -532,7 +534,10 @@ def apply_manifest(experiment, manifest, imported, user=None):
             if publication.get("url") or publication.get("title"):
                 Publication.objects.create(
                     experiment=experiment, url=publication.get("url") or "",
-                    title=publication.get("title") or "")
+                    title=publication.get("title") or "",
+                    details=citation.checked(publication.get("details")))
+        # An archive written before the details were kept has only the DOIs.
+        citation.request_details(experiment, user)
 
     if "ancestor" in described:
         ancestor = imported.get(described["ancestor"]) if described["ancestor"] else None

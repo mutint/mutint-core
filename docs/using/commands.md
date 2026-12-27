@@ -72,6 +72,17 @@ The Overview groups experiments by organism. An import names it when the referen
 is; otherwise type its name or its NCBI tax ID on **Edit experiment**. `--fill` never replaces a
 name, and sends NCBI Taxonomy only the name or the ID.
 
+### Publications
+
+```bash
+./mutint publications         # each experiment's papers
+./mutint publications --fill  # look up the ones whose details are missing
+```
+
+Type a paper's DOI on **Edit experiment**, and its title, authors and journal are looked up at
+doi.org in the background. Only the DOI is sent. Use `--fill` once after updating from a version
+that kept only the DOI, or when doi.org could not be reached.
+
 ## Background work and housekeeping
 
 ```bash

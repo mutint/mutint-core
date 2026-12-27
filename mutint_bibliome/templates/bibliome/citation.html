@@ -1,0 +1,11 @@
+{% comment %} One paper, title first; `pub` is a Publication. Where doi.org has not described it,
+   the link alone. {% endcomment %}
+<div class="citation">
+    {% if pub.details.title %}
+    <div class="citation-title">{{ pub.title_html }}</div>
+    {% if pub.author_line %}<div>{{ pub.author_line }}</div>{% endif %}
+    <div>{% if pub.details.journal %}<i>{{ pub.details.journal }}</i> {% endif %}{{ pub.issue_line }} &middot; <a href="{{ pub.url }}" target="_blank" rel="noopener">doi:{{ pub.doi }}</a></div>
+    {% else %}
+    <a href="{{ pub.url }}" target="_blank" rel="noopener">{{ pub.title }}</a>
+    {% endif %}
+</div>

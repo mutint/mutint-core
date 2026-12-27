@@ -72,7 +72,7 @@
                 </td>
                 <td>
                     {% for pub in publications %}
-                        <a href="{{ pub.url }}">{{ pub.title }}</a>
+                        {% include "bibliome/short.html" %}{% if not forloop.last %}<br>{% endif %}
                     {% endfor %}
 
                 </td>

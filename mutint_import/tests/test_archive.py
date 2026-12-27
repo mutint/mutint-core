@@ -127,7 +127,8 @@ class ArchiveTestCase(TestCase):
                            "species": "Escherichia coli", "strain": "REL606"},
                           {"name": "Ara-2", "description": "", "species": "", "strain": ""}],
                          manifest["populations"])
-        self.assertEqual([{"url": "https://doi.org/10.1000/xyz", "title": "A paper"}],
+        self.assertEqual([{"url": "https://doi.org/10.1000/xyz", "title": "A paper",
+                           "details": {}}],
                          manifest["publications"])
 
         by_source = {entry["source_name"]: entry for entry in manifest["samples"]}

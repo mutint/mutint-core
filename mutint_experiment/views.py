@@ -645,7 +645,7 @@ def experiment_update(request, pk):
     experiment.notes = (request.POST.get("notes") or "").strip()
     experiment.project = project
     experiment.save(update_fields=["name", "notes", "project"])
-    set_dois(experiment, request.POST.get("doi") or "")
+    set_dois(experiment, request.POST.get("doi") or "", user=request.user)
     named = (request.POST.get("organism") or "").strip()
     if "organism" in request.POST and named != experiment.organism:
         from mutint_import.organism import name_organism

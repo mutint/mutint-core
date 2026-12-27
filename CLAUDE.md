@@ -2154,10 +2154,10 @@ is no Project column, since every row is this project. The Publication column is
 experiment in the project has a publication. **Samples** counts every sample, the ancestor
 included, as the Samples page lists them, and **Created** is the experiment's date.
 
-**The experiment Overview leads with the same Description panel**, holding the experiment's
-`notes` column (the edit page labels it Description; the column keeps its name) and one
-*Publication:* line per publication. Each part shows only when it has content, and the panel
-shows only when one of them does.
+**The experiment Overview leads with a box each for Description, Organism and Publication**
+(`.titled-box`: the name on grey at the left, the content at the right), and none for what is
+blank. Description is the experiment's `notes` column (the edit page labels it Description; the
+column keeps its name).
 
 **Changing a sample's identity never writes a number.** A coordinate is
 `(population, time_point, label)`, and **half of it is on the sample and half is not**: the
@@ -4431,7 +4431,12 @@ All apps use the `mutint_*` namespace. Key apps:
 - **`mutint_bibliome/`** — `Publication` rows per experiment: the one record of the papers an
   experiment is described in, listed on the Overview through `context_registry` and as links on
   the project and experiment lists. The experiment form's DOI box writes them
-  (`mutint_bibliome.publication.set_dois`); `Experiment.doi`, a space-separated string that
+  (`mutint_bibliome.publication.set_dois`), and a job asks doi.org for each new one's title,
+  authors and journal (`citation.py`), kept as fields in `Publication.details`. The DOI is all
+  that is sent. A title keeps the publisher's italics, and where there are none the
+  experiment's organism is set in them. The Overview writes the citation title first, the lists as *Tenaillon et al.
+  2016*, and either shows the DOI where there are no details; `./mutint publications --fill`
+  asks again. `Experiment.doi`, a space-separated string that
   never agreed with this table, is gone and its DOIs were migrated into rows. (The `/bibliome/`
   page was a hard-coded ALEdb bibliography and is gone.)
 - **`mutint_dashboard/`** — The Overview at `/overview`, its stored counts, and Manage > Storage.

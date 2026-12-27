@@ -76,7 +76,7 @@
                     {% if show_publications %}
                     <td>
                         {% for pub in experiment.publication_set.all %}
-                            <a href="{{ pub.url }}">{{ pub.title }}</a>
+                            {% include "bibliome/short.html" %}{% if not forloop.last %}<br>{% endif %}
                         {% endfor %}
                     </td>
                     {% endif %}
