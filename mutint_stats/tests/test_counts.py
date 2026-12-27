@@ -3,6 +3,7 @@
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
 
+from mutint_common.glyphs import BAR_CATEGORIES
 from mutint_experiment.models import Experiment, Population
 from mutint_filter.view_filter import ViewFilter
 from mutint_sample.models import Mutation, MutationCall, Sample
@@ -199,6 +200,14 @@ class CountFunnelTestCase(SimpleTestCase):
         self.assertEqual(40, funnel["n"])
         self.assertEqual([("mob", 25, 62.5), ("synonymous", 10, 25), ("nonsense", 5, 12.5)],
                          [(row["key"], row["n"], row["width"]) for row in funnel["rows"]])
+
+    def test_a_bar_names_its_category_in_the_plural(self):
+        funnel = count_funnel({key: 1 for key, *_ in BAR_CATEGORIES})
+        names = {row["key"]: row["name"] for row in funnel["rows"]}
+        self.assertEqual("Nonsense base substitutions", names["nonsense"])
+        self.assertEqual("Insertions or amplifications (> 50 bp)", names["large_insertion"])
+        for name in names.values():
+            self.assertRegex(name, r"s( \(|$)")
 
     def test_nothing_counted_is_no_bars(self):
         self.assertEqual({"n": 0, "rows": []}, count_funnel({}))

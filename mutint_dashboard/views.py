@@ -55,9 +55,9 @@ def storage(request):
     return render(request, "dashboard/storage.html", context)
 
 
-def installation_tiles(mutations):
+def installation_tiles(mutations, with_organisms=True):
     count = get_general_count_dict()
-    organisms = organism_count()
+    organisms = with_organisms and organism_count()
     return [
         tile(count["project"], "Project", url="/project/", kind="project", large=True),
         tile(count["experiment"], "Experiment", url="/experiment/", kind="experiment",

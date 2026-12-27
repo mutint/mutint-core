@@ -4894,7 +4894,8 @@ import it follows is already done. A person's entry on the Edit page is never re
 **The ranks are asked of NCBI Taxonomy, by a job, and only the ID or the name is sent.** A
 GenBank lineage does not say which of its names is the phylum. The ID a reference carries
 (`/db_xref="taxon:413997"`) or its assembly's is asked for first and needs no matching; then the
-name; then its first two words, for an unregistered strain. No answer costs only the phylum:
+name; then its first two words, for an unregistered strain. Every rank NCBI gives is kept, domain
+to species (`organism.HIERARCHY`), though the ring draws four (`RANKS`). No answer costs only the phylum:
 `ranks_of` reads genus and species off the name. The Edit page's box takes a tax ID too, and the
 job replaces it with NCBI's name.
 
@@ -4902,7 +4903,8 @@ job replaces it with NCBI's name.
 up at different times can hold one taxon under two names; `one_name_each` settles that on the
 server, and joins a name with no ID to the taxon of that name.
 
-`./mutint organisms` lists them and `--fill` names the blanks and adds missing IDs. The archive
+`./mutint organisms` lists them and `--fill` names the blanks, adds missing IDs, and asks
+again for a lineage with no rank but the four the ring draws. The archive
 carries all four fields,
 and one without them changes nothing on import.
 

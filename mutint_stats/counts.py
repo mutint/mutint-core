@@ -35,7 +35,7 @@ tuples, the pattern the Overview's counts use.
 from collections import Counter
 
 from mutint_common.glyphs import (
-    bar_category, count_categories_payload, count_legend, glyph_for, size_change,
+    bar_category, category_plural, count_categories_payload, count_legend, glyph_for, size_change,
 )
 from mutint_filter.util import filtered_mutation_call_queryset, gene_is_filtered
 from mutint_sample.models import Mutation
@@ -177,7 +177,8 @@ def count_funnel(counts):
     category, the most common first, as wide as its share of the total. Categories with none
     are left out.
     """
-    rows = [dict(entry, n=counts[entry["key"]])
+    rows = [dict(entry, n=counts[entry["key"]],
+                 name=category_plural(entry["key"], entry["name"]))
             for entry in count_categories_payload()["bar_categories"] if counts.get(entry["key"])]
     rows.sort(key=lambda row: -row["n"])
     total = sum(row["n"] for row in rows)

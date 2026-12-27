@@ -139,29 +139,9 @@ def get_asset_version():
     return _asset_version
 
 
-def get_git_hash():
-    """mutint-core's own revision in full, as a string; empty outside a repository.
-
-    Two things it used to do are worth not doing again. It ran git in the *process working
-    directory*, which under an assembled project is wherever the server was started and not
-    this repository at all; it now asks about a directory it derives from `__file__`. And it
-    returned `check_output`'s bytes, so `{{ git_hash }}` rendered `b'56be47ad...'`, prefix
-    and quotes included, on every page that shows it.
-    """
-    revision = get_revision(MUTINT_CORE_DIR)
-    return revision['full'] if revision else ''
-
-
-# Bound unconditionally, and by a call that cannot raise. This was a module-level `try` that
-# assigned only on success, so a checkout without .git left the name undefined and every
-# request died in get_user_context() with a NameError -- losing the whole site rather than
-# one line of it.
-common_context = {"git_hash": get_git_hash()}
-
-
 def get_user_context(user):
-    context = common_context.copy()
-    return context
+    """The context a page starts from: a fresh dict for the view to fill in."""
+    return {}
 
 
 # Gene annotation parsing — used across mutint_sample, mutint_filter, mutint_converge, mutint_stats

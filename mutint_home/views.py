@@ -5,6 +5,7 @@ from mutint_common.util import get_user_context
 from django.template import TemplateDoesNotExist, loader
 from mutint_common.logger import user_extra
 from mutint_common.rebuild_registry import ensure_fresh
+from mutint_dashboard.composition import pictured_organisms, taxon_ranks
 from mutint_dashboard.models import InstallationCounts
 from mutint_dashboard.util import counts
 from mutint_dashboard.views import get_general_count_dict, installation_tiles, type_rows
@@ -60,8 +61,11 @@ def home(request):
                     "call_total": calls.get('total', 0),
                     "unique_total": unique.get('total', 0),
                     "type_rows": type_rows(calls, unique)})
-    # The Overview's own row of numbers, for `number_tiles.html`.
-    context["tiles"] = installation_tiles(unique.get('total', 0))
+    # The Overview's own row of numbers, for `number_tiles.html`, less the organisms: a splash
+    # has their numbers and pictures to make a section of.
+    context["tiles"] = installation_tiles(unique.get('total', 0), with_organisms=False)
+    context["taxon_ranks"] = taxon_ranks()
+    context["pictured_organisms"] = pictured_organisms(request.user)
     context["count_funnel"] = count_funnel(unique.get('category') or {})
     logger.info("home", extra=user_extra(request))
     context.update({"unique_publication_count": get_unique_publication_count()})

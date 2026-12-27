@@ -5,10 +5,10 @@
    A table with no script, so a page that loads no JavaScript can show it. {% endcomment %}
 <link rel="stylesheet" href="{% static 'css/counts.css' %}?v={{ asset_version }}">
 {% if count_funnel.n %}
-<table class="count-funnel" aria-label="Total mutations, then each category, most common first">
-    <tr class="count-funnel-total" title="Total mutations: {{ count_funnel.n|intcomma }}">
+<table class="count-funnel" aria-label="Total unique mutations, then each category, most common first">
+    <tr class="count-funnel-total" title="Total unique mutations: {{ count_funnel.n|intcomma }}">
         <td><div class="count-funnel-bar"></div></td>
-        <th scope="row">Total mutations <span class="count-bar-n">({{ count_funnel.n|intcomma }})</span></th>
+        <th scope="row">Total unique mutations <span class="count-bar-n">({{ count_funnel.n|intcomma }})</span></th>
     </tr>
     {% for row in count_funnel.rows %}
     <tr title="{{ row.name }}: {{ row.n|intcomma }}">

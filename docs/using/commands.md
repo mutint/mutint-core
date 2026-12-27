@@ -65,7 +65,7 @@ README stating the expected answer.
 
 ```bash
 ./mutint organisms            # each experiment's organism
-./mutint organisms --fill     # name the blanks from stored data, and look up missing tax IDs
+./mutint organisms --fill     # name the blanks from stored data, and look up missing tax IDs and ranks
 ```
 
 The Overview groups experiments by organism. An import names it when the reference says what it

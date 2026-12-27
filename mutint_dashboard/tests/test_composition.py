@@ -1,9 +1,13 @@
 """What the Overview's ring and map are drawn from: the reader's own experiments."""
 
+from unittest import mock
+
 from django.contrib.auth.models import AnonymousUser, User
 from django.test import TestCase
 
-from mutint_dashboard.composition import composition, organism_count
+from mutint_dashboard import composition as composition_module
+from mutint_dashboard.composition import (composition, organism_count, pictured_organisms,
+                                          taxon_counts, taxon_ranks)
 from mutint_dashboard.util import rebuild_mutation_counts
 from mutint_experiment.models import Experiment, Population, Project
 from mutint_sample.models import Mutation, MutationCall, Sample
@@ -83,6 +87,26 @@ class CompositionTestCase(TestCase):
                                         self.client.get("/overview").context["tiles"]])
         self.hidden.soft_delete(self.owner)
         self.assertEqual(1, organism_count())
+
+    def test_the_pictures_are_of_what_the_reader_can_open_and_the_counts_of_everything(self):
+        for name in ("k12", "b"):
+            self._experiment(name, self.shown.project, 0, organism="Bacillus subtilis " + name)
+        with mock.patch.object(composition_module, "image_for",
+                               lambda organism, lineage: {"path": organism.split()[1]}):
+            stranger = [each["path"] for each in pictured_organisms(AnonymousUser())]
+            owner = [each["path"] for each in pictured_organisms(self.owner)]
+        self.assertEqual(["subtilis", "coli"], stranger)
+        self.assertEqual(["subtilis", "coli", "albertii"], owner)
+        self.assertEqual({"phylum": 1, "class": 0, "order": 0, "family": 0, "genus": 2, "species": 3},
+                         taxon_counts())
+
+        # A lineage with the higher ranks places the others of its genus too.
+        self.shown.lineage = [{"rank": "order", "name": "Enterobacterales"}] + self.shown.lineage
+        self.shown.save()
+        self.assertEqual(1, taxon_counts()["order"])
+
+        self.assertEqual([("phylum", 1), ("order", 1), ("genera", 2), ("species", 3)],
+                         [(row["word"], row["n"]) for row in taxon_ranks()])
 
     def test_no_organism_named_is_no_tile(self):
         Experiment.objects.update(organism="", lineage=[])

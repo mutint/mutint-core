@@ -118,7 +118,7 @@ class Experiment(SoftDeleteMixin):
     notes = models.TextField(**blank_field)
     project = models.ForeignKey(Project, default=None, **blank_field, on_delete=models.DO_NOTHING)
 
-    #: What it is of, as a name, and `[{"rank", "name", "tax_id"}, ...]` from phylum to strain.
+    #: What it is of, as a name, and `[{"rank", "name", "tax_id"}, ...]` from domain to strain.
     #: `tax_id` is the closest taxon NCBI has and `tax_rank` that taxon's rank, since a lab
     #: strain often matches only at its species. Per experiment because the reference is. See
     #: mutint_import/organism.py.

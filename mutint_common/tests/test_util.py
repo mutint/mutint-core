@@ -2,28 +2,14 @@ import os
 import tempfile
 import unittest
 
-from mutint_common.util import get_git_hash, get_revision
+from mutint_common.util import get_revision
 
 __author__ = 'Patrick Phaneuf'
 
 
 class TestUtil(unittest.TestCase):
 
-    def test_get_hash(self):
-        expected_hash_length = 40
-        returned = len(get_git_hash())
-        self.assertEqual(returned, expected_hash_length)
-
-    def test_the_hash_is_a_string(self):
-        """It used to return check_output's bytes, so `{{ git_hash }}` rendered
-        b'56be47ad...' -- prefix and quotes included -- on every page that shows it. The
-        length check above is true of the bytes too, which is why it never noticed."""
-        self.assertIsInstance(get_git_hash(), str)
-
     def test_a_directory_that_is_not_a_repository_has_no_revision(self):
-        """Rather than raising. This used to run at import time under a bare `try` that bound
-        common_context only on success, so a checkout without .git left that name undefined
-        and every request died in get_user_context() with a NameError."""
         self.assertIsNone(get_revision(tempfile.mkdtemp()))
 
     def test_a_repository_reports_a_short_and_a_full_revision(self):

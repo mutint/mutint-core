@@ -176,6 +176,21 @@ def bar_category(glyph, mutation_type=""):
     return _GLYPH_CATEGORIES.get(glyph, "structural")
 
 
+#: The wide categories' names in the plural, which adding an s to the end would not make.
+_PLURALS = {
+    "mob": "Insertion sequences",
+    "indel": "Indels or multibase substitutions (≤ 50 bp)",
+    "large_deletion": "Deletions (> 50 bp)",
+    "large_insertion": "Insertions or amplifications (> 50 bp)",
+    "structural": "Other structural mutations",
+}
+
+
+def category_plural(key, name):
+    """A category's `category_name` where it labels a number of them."""
+    return _PLURALS.get(key) or name + "s"
+
+
 def category_name(words, group):
     """A category's name where no legend heading says it is a base substitution."""
     return words + " base substitution" if group == NARROW else words

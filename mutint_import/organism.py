@@ -3,7 +3,7 @@
 `Experiment.organism` is a name -- "Escherichia coli B str. REL606" -- and stays free text,
 because a lab strain often has no taxon of its own. Beside it are `tax_id`, the closest taxon
 NCBI has, with its rank in `tax_rank`; and `lineage`, `[{"rank", "name", "tax_id"}, ...]` from
-phylum to strain. A person can type the name, or a tax ID, on the Edit page; `fill` supplies
+domain to strain, every rank of `HIERARCHY` NCBI gives. A person can type the name, or a tax ID, on the Edit page; `fill` supplies
 one when nobody has, and never replaces one that is there.
 
 **The name comes from what is already stored**, in this order: the reference's own header (a
@@ -39,6 +39,9 @@ TAXON_PAGE = "https://www.ncbi.nlm.nih.gov/datasets/taxonomy/%d/"
 #: A tax ID typed in place of a name: `413997`, `taxon:413997`, `txid413997`, `tax ID 413997`.
 #: Nine digits, which is past every taxon there is and inside the column.
 _TAX_ID = re.compile(r"(?i)^(?:tax(?:on|[ _]?id)?|txid)?[:\s]*(\d{1,9})$")
+
+#: The ranks a lineage may hold above the strain, from the top. NCBI's `classification` keys.
+HIERARCHY = ("domain", "realm", "kingdom", "phylum", "class", "order", "family", "genus", "species")
 
 #: What the ring draws, from the centre out.
 RANKS = ("phylum", "genus", "species", "strain")
@@ -170,8 +173,8 @@ def look_up(name, tax_id=None):
         taxon = _report(asked)
         ranks = taxon.get("classification") or {}
         lineage = [{"rank": rank, "name": ranks[rank]["name"], "tax_id": ranks[rank].get("id")}
-                   for rank in RANKS[:3] if (ranks.get(rank) or {}).get("name")]
-        if not lineage:
+                   for rank in HIERARCHY if (ranks.get(rank) or {}).get("name")]
+        if not any(entry["rank"] in RANKS for entry in lineage):
             continue
         found = taxon.get("tax_id")
         matched = (taxon.get("current_scientific_name") or {}).get("name") or ""
@@ -204,13 +207,19 @@ def store_lineage(experiment):
     return experiment.lineage
 
 
+def has_hierarchy(lineage):
+    """Whether a lineage has the ranks the ring does not draw. One without was stored before they
+    were kept, and `./mutint organisms --fill` asks for it again."""
+    return any(entry["rank"] not in RANKS for entry in lineage or ())
+
+
 def taxon_url(tax_id):
     return TAXON_PAGE % tax_id if tax_id else ""
 
 
 def ranks_of(organism, lineage):
     """`{rank: (name, tax ID) or (None, None)}`, from the lineage or else from the name itself."""
-    ranks = dict.fromkeys(RANKS, (None, None))
+    ranks = dict.fromkeys(HIERARCHY + ("strain",), (None, None))
     ranks.update({entry["rank"]: (entry["name"], entry.get("tax_id")) for entry in lineage or ()
                   if entry.get("rank") in ranks})
     words = [] if parse_tax_id(organism) else (organism or "").split()
@@ -229,21 +238,23 @@ def one_name_each(ranks):
     `ranks` is a list of `ranks_of`. NCBI renames taxa, so two experiments looked up at
     different times can carry one ID under two names: the later row's is used. A name with no
     ID joins the taxon of that name, which is what places an experiment NCBI was never asked
-    about, and takes its phylum from another of its genus.
+    about, and takes its phylum and the other ranks above genus from another of its genus.
     """
-    ids, names, phyla = {}, {}, {}
+    ids, names, above = {}, {}, {}
+    higher = HIERARCHY[:HIERARCHY.index("genus")]
     for row in ranks:
         for rank, (name, tax_id) in row.items():
             if tax_id:
                 ids[rank, name] = tax_id
                 names[tax_id] = name
-        if row["phylum"][0]:
-            phyla[row["genus"][0]] = row["phylum"]
+        above.setdefault(row["genus"][0], {}).update(
+            {rank: row[rank] for rank in higher if row[rank][0]})
     named = []
     for row in ranks:
         row = dict(row)
-        if row["genus"][0] and not row["phylum"][0]:
-            row["phylum"] = phyla.get(row["genus"][0], (None, None))
+        if row["genus"][0]:
+            row.update({rank: taxon for rank, taxon in above[row["genus"][0]].items()
+                        if not row[rank][0]})
         named.append({rank: names.get(tax_id or ids.get((rank, name)), name)
                       for rank, (name, tax_id) in row.items()})
     return named

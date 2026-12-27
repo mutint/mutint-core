@@ -1,7 +1,8 @@
 """List each experiment's organism, and fill in the ones nobody has named.
 
     ./mutint organisms          # what each experiment has
-    ./mutint organisms --fill   # name the blanks from the stored data, and ask NCBI for tax IDs
+    ./mutint organisms --fill   # name the blanks from the stored data, and ask NCBI for missing
+                                # tax IDs and ranks
 
 `--fill` never replaces a name that is there. Where the stored data gives none, type one on the
 experiment's Edit page.
@@ -37,7 +38,8 @@ class Command(BaseCommand):
             self.stdout.write("%d not specified. Name them on their Edit pages." % unnamed)
 
     def _fill(self, experiment):
-        if experiment.organism and experiment.tax_id and experiment.lineage:
+        if experiment.organism and experiment.tax_id and organism.has_hierarchy(
+                experiment.lineage):
             return
         name, tax_id = organism.find(experiment)
         if not experiment.organism:
