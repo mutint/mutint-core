@@ -16,6 +16,7 @@ from django.test import TestCase, override_settings
 
 from mutint_bibliome.models import Publication
 from mutint_common.import_registry import run_import
+from mutint_experiment import accessions
 from mutint_experiment.models import Experiment, Population, Project
 from mutint_experiment.permissions import set_primary_owner
 from mutint_import import archive, gd_import, vcf, vcf_import
@@ -387,6 +388,64 @@ class ArchiveTestCase(TestCase):
         self.assertTrue(all("outside the archive" in (r["error"] or "")
                             for r in summary["files"]))
         self.assertFalse(os.path.exists(os.path.join(os.path.dirname(drop), "escape.txt")))
+
+
+@override_settings(MUTINT_ACCESSIONS={"project": "TSTP", "experiment": "TSTX", "sample": "TSTS"})
+class ArchiveAccessionTestCase(ArchiveTestCase):
+    """The same experiment on a site that issues accession numbers, and every test above again."""
+
+    def _numbers(self, experiment):
+        return {sample.label: sample.accession for sample in
+                Sample.objects.filter(population__experiment=experiment)}
+
+    def setUp(self):
+        super().setUp()
+        accessions.ensure(self.experiment)
+        self.numbers = self._numbers(self.experiment)
+
+    def _load(self, target, payload, **options):
+        return run_import(target, self._unzip(payload), self.user, options=options)
+
+    def test_the_manifest_carries_them_only_where_they_are_shown(self):
+        with zipfile.ZipFile(io.BytesIO(self._archive())) as zipped:
+            name = next(n for n in zipped.namelist() if n.endswith(archive.MANIFEST))
+            manifest = json.loads(zipped.read(name))
+        self.assertEqual(manifest["experiment"]["accession"], "TSTX000001")
+        self.assertEqual({entry["accession"] for entry in manifest["samples"]},
+                         set(self.numbers.values()))
+        with override_settings(MUTINT_ACCESSIONS={}):
+            with zipfile.ZipFile(io.BytesIO(self._archive())) as zipped:
+                self.assertNotIn(b"accession", zipped.read(name))
+
+    def test_a_copy_gets_numbers_of_its_own(self):
+        copy = self._experiment("Copy")
+        self._load(copy, self._archive())
+        copy.refresh_from_db()
+        self.assertEqual(copy.accession, "TSTX000002")
+        self.assertEqual(set(self._numbers(copy).values()),
+                         {"TSTS000004", "TSTS000005", "TSTS000006"})
+
+    def test_importing_again_in_place_keeps_them(self):
+        self._load(self.experiment, self._archive())
+        self.experiment.refresh_from_db()
+        self.assertEqual(self.experiment.accession, "TSTX000001")
+        self.assertEqual(self._numbers(self.experiment), self.numbers)
+
+    def test_restoring_gives_the_old_ones_back(self):
+        payload = self._archive()
+        self.experiment.delete()
+        restored = Experiment.objects.create(name="Back", project=self.project)
+        summary = self._load(restored, payload, restore_accessions=True)
+        self.assertEqual([f["error"] for f in summary["files"] if f["error"]], [])
+        restored.refresh_from_db()
+        self.assertEqual(restored.accession, "TSTX000001")
+        self.assertEqual(self._numbers(restored), self.numbers)
+
+    def test_restoring_beside_the_original_imports_nothing(self):
+        copy = Experiment.objects.create(name="Copy", project=self.project)
+        summary = self._load(copy, self._archive(), restore_accessions=True)
+        self.assertTrue(all("belongs to another" in f["error"] for f in summary["files"]))
+        self.assertEqual(self._numbers(copy), {})
 
 
 class ArchiveDetectionTestCase(TestCase):

@@ -58,10 +58,11 @@ What happens, in order:
    description and recorded details, the publications and the ancestor all replace whatever
    the target had.
 
-Two things deliberately do not travel. A **lock** is a decision about one installation's
+Three things deliberately do not travel. A **lock** is a decision about one installation's
 copy of the data, so the target is left unlocked for its owner to lock. And nothing about
 the **project**: the archive lands in an experiment you created, inside a project you
-already own, with whatever sharing that project has.
+already own, with whatever sharing that project has. **Accession numbers** are written in the archive but not
+applied: what you import is a copy, and gets numbers of its own on a site that issues them.
 
 ## Older and newer MutInts
 

@@ -441,6 +441,11 @@ def run_import(experiment, staged_root, user, import_type=None, options=None):
         file_results.append(entry)
         import_progress.report(entry)
 
+    # Last, and whatever the files held: an archive may have given its samples their old numbers,
+    # and a sample with no mutations is still a sample.
+    from mutint_experiment import accessions
+    accessions.ensure(experiment)
+
     result = {
         "experiment_id": experiment.id,
         "experiment": experiment.name,

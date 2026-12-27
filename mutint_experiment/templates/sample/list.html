@@ -10,6 +10,7 @@
 {% endblock %}
 {% block header %}{% include "experiment_header.html" with page="Samples" %}{% endblock %}
 {% block content %}
+    {% accessions_shown as numbered %}
     <style>
         /* A box the uploaded spreadsheet changed and nobody has saved yet. */
         #mutint-content .sb-changed { background-color: #fcf8e3; }
@@ -149,6 +150,7 @@
                    coordinate. The source name is on the sample's own page alone. {% endcomment %}
                 {% comment %} What names a sample elsewhere is its Label, or else the next three
                    together, so those three headings share one color and Label has another. {% endcomment %}
+                {% if numbered %}<th class="sb-sort" width="1" tabindex="0" title="This sample's permanent number">Accession</th>{% endif %}
                 <th class="sb-sort{% if not any_treatment %} sb-unused{% endif %}" tabindex="0" title="The condition this sample was grown under: pick one already in use, or type a new one">Treatment</th>
                 <th class="sb-sort sb-by-label{% if not any_label %} sb-unused{% endif %}" tabindex="0" title="What the sample is called throughout the site, in place of its population, time point and sample; clear it to show those">Label</th>
                 <th class="sb-population-col sb-sort sb-by-place" tabindex="0" title="With the time point and sample, what the sample is called when it has no label">Population</th>
@@ -184,6 +186,7 @@
                        by id. See the style block for which shows. `data-sort` is what the
                        column sorts by. The save script sends no source_name, which parse_rows
                        reads as "leave it". {% endcomment %}
+                    {% if numbered %}<td class="mutint-accession-cell" data-sort="{{ sample.accession|default_if_none:"" }}">{{ sample.accession|default_if_none:"" }}</td>{% endif %}
                     <td data-sort="{{ sample.treatment }}"{% if not any_treatment %} class="sb-unused"{% endif %}><span class="sb-view">{{ sample.treatment }}</span>
                         <input autocomplete="off" type="text" class="form-control input-sm sb-treatment sb-edit" maxlength="100"
                                id="sb-treatment-{{ sample.id }}" list="sb-treatments"

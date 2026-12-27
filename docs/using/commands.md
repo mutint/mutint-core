@@ -61,6 +61,18 @@ keep the two apart.
 data it exists to demonstrate is genuinely computed rather than fixtured. Each dataset ships a
 README stating the expected answer.
 
+### Accession numbers
+
+```bash
+./mutint accessions --list               # every number issued, as CSV
+./mutint accessions --assign --dry-run   # how many things have none
+./mutint accessions --assign             # number them, oldest first
+./mutint import <archive> --experiment-id 4 --restore-accessions   # give an archive its old numbers back
+```
+
+For a site with `MUTINT_ACCESSIONS` set (see Configuration). `--restore-accessions` is for
+rebuilding a site from its archives. It imports nothing if any of the numbers is taken.
+
 ### Organisms
 
 ```bash

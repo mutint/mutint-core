@@ -1,6 +1,7 @@
 from django.shortcuts import get_object_or_404, render
 from mutint_experiment.models import live
 from django.shortcuts import redirect
+from . import accessions
 from .models import Project, Experiment
 from .utils import get_user_projects, get_all_user_exps
 from .permissions import (
@@ -112,6 +113,15 @@ def experiment_detail(request, pk):
 
 
 
+
+
+def accession_redirect(request, accession):
+    """`/EVOX000123` to the page of what it names. One that is unknown, private or deleted is the
+    same 404, so asking says nothing about which."""
+    obj = accessions.find(accession, request.user)
+    if obj is None:
+        raise Http404("No such page.")
+    return redirect(accessions.address(obj))
 
 
 # --- create / delete ---------------------------------------------------------------------
@@ -228,6 +238,7 @@ def project_create(request):
         status="in progress",
         description=(request.POST.get("description") or "").strip())
     set_primary_owner(project, request.user)
+    accessions.ensure(project)
 
     payload = {"project_id": project.id, "project": project.name, "experiment_id": None}
 
@@ -317,7 +328,9 @@ def _create_experiment_with_reference(request, project, name, source):
 
 def _create_experiment(project, name, user):
     """Experiments are identified by primary key, so a duplicate name is allowed."""
-    return Experiment.objects.create(name=name, project=project)
+    experiment = Experiment.objects.create(name=name, project=project)
+    accessions.ensure(experiment)
+    return experiment
 
 
 #: The dashboard's installation-wide totals, which a soft delete changes and nothing else

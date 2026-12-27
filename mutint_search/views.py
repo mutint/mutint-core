@@ -2,7 +2,7 @@ import time
 
 from django.http import HttpResponse
 from django.template import loader
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from mutint_sample.merged_calls import counted_calls
 from mutint_sample.models import MutationCall
 from django.db.models import Q
@@ -17,7 +17,7 @@ from mutint_common.util import get_user_context
 
 from mutint_common.logger import user_extra, join_extras
 import logging
-from mutint_experiment import paths
+from mutint_experiment import accessions, paths
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +39,7 @@ def search(request):
         context = get_user_context(request.user)
         user_projects = get_user_projects(request.user)
         context.update({"mut_types": MUT_TYPES,
+                        "accessions_enabled": accessions.enabled(),
                         "strains": load_strains,
                         "ref_seqs": load_ref_sequences,
                         "projects": user_projects})
@@ -46,6 +47,11 @@ def search(request):
 
         if not request.GET:
             return render(request, 'search/search.html', context)
+
+        # An accession number names one thing, so typing it goes there.
+        named = accessions.find(request.GET.get("gene"), request.user)
+        if named is not None:
+            return redirect(accessions.address(named))
 
         start_time = time.time()
         last_search = _get_last_search(request)

@@ -66,6 +66,8 @@ class Project(SoftDeleteMixin):
     PROJECT_STATUS = (('new', 'New'), ('in progress', 'In progress'), ('completed', 'Completed'))
     status = models.CharField(max_length=25, default='new', blank=True, choices=PROJECT_STATUS)
     description = models.CharField(max_length=300)
+    #: Its permanent public number, or null: see `mutint_experiment.accessions`.
+    accession = models.CharField(max_length=20, unique=True, editable=False, **blank_field)
 
     def owner(self):
         return self.user.get_full_name()
@@ -177,6 +179,8 @@ class Experiment(SoftDeleteMixin):
     #: The callers whose results do not count here, and who said so: `{"not_counted": [...],
     #: "set_by", "set_at"}`. Null means they all count. See mutint_experiment/caller_policy.py.
     caller_policy = models.JSONField(**blank_field)
+    #: Its permanent public number, or null: see `mutint_experiment.accessions`.
+    accession = models.CharField(max_length=20, unique=True, editable=False, **blank_field)
 
     class Meta:
         verbose_name_plural = "experiments"
@@ -269,6 +273,8 @@ class Experiment(SoftDeleteMixin):
             "experiment_id": self.id,
             "project_name": self.project.name if self.project else "",
             "project_id": self.project_id,
+            "experiment_accession": self.accession,
+            "project_accession": self.project.accession if self.project else None,
             # Fifth, and here for the same reason as the other four: every experiment-scoped
             # page renders the shell, and a locked experiment should say so on all of them
             # rather than only on the one page that happens to check.
@@ -277,6 +283,28 @@ class Experiment(SoftDeleteMixin):
             # to say so without asking the database again.
             "experiment_ancestor_id": self.ancestor_id,
         }
+
+
+class IssuedAccession(models.Model):
+    """One accession number, issued or reserved. Kept when its object is gone, which is what
+    stops the number being used again. See `mutint_experiment.accessions`."""
+
+    RESERVED, LIVE, RETIRED = "reserved", "live", "retired"
+
+    accession = models.CharField(max_length=20, unique=True)
+    kind = models.CharField(max_length=10)
+    number = models.PositiveBigIntegerField()
+    state = models.CharField(max_length=10, default=LIVE, choices=[
+        (RESERVED, "reserved"), (LIVE, "live"), (RETIRED, "retired")])
+    note = models.TextField(blank=True, default="")
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["kind", "number"],
+                                               name="one_accession_per_number")]
+
+    def __str__(self):
+        return self.accession
 
 
 class Population(models.Model):

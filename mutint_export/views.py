@@ -1,6 +1,7 @@
 from django.http import HttpResponse
 from zipstream import ZipStream, ZIP_DEFLATED
 from django.shortcuts import get_object_or_404
+from mutint_experiment import accessions
 from mutint_experiment.utils import get_all_user_exps
 from mutint_experiment.permissions import can_view_project
 from mutint_experiment.models import Project, live
@@ -117,9 +118,11 @@ def export_experiment_index(request):
             if len(exp_list) > 0:
                 response = csv_response("experiment_index.csv")
                 writer = csv.writer(response)
-                writer.writerow(['ale_id', 'experiment_name', 'project_id', 'project_name', 'is_public', 'date'])
+                writer.writerow(['ale_id', 'experiment_name', 'project_id', 'project_name', 'is_public', 'date']
+                                + (['accession'] if accessions.enabled() else []))
                 for e in sorted(exp_list, key=lambda x: x.id):
-                    writer.writerow([e.id, e.name, e.project_id, e.project.name, e.project.is_public, e.date_str()])
+                    writer.writerow([e.id, e.name, e.project_id, e.project.name, e.project.is_public, e.date_str()]
+                                    + ([e.accession or ''] if accessions.enabled() else []))
                 return response
         return HttpResponse("Invalid export request.", status=400)
     except Exception:

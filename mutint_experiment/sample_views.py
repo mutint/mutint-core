@@ -24,6 +24,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
 from mutint_common.util import get_user_context
+from mutint_experiment import accessions
 from mutint_experiment.models import Experiment
 from mutint_experiment.permissions import (
     can_edit_experiment, can_view_project, experiment_lock_refusal,
@@ -85,6 +86,7 @@ def _row_context(sample):
         "sample": sample,
         "id": sample.pk,
         "source_name": sample.source_name,
+        "accession": sample.accession,
         "coordinate": coordinate_str(coordinate),
         "label": sample.label,
         "population": coordinate[0],
@@ -287,6 +289,7 @@ def experiment_samples_metadata(request, pk):
             "description": sample.description or "",
             "flags": {field: bool(getattr(sample, field)) for field in FLAG_FIELDS},
             "data": _data_name(sample),
+            "accession": sample.accession if accessions.enabled() else None,
         })
     # The mark in front is what makes Excel read the arrows and accents as UTF-8; the
     # page's own Upload CSV strips it in `metadata.parse`.

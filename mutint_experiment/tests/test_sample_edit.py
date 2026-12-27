@@ -16,7 +16,7 @@ import re
 from unittest import mock
 
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from mutint_experiment.models import (
     Experiment, Population, Project,
@@ -722,6 +722,7 @@ class TimePointLabelingTestCase(SampleEditTestCase):
                 self.assertNotIn(">TimePoint<", html)
                 self.assertNotIn(">TimePoint</", html)
 
+    @override_settings(MUTINT_ACCESSIONS={})   # a site that numbers things draws more
     def test_both_pages_label_the_three_names(self):
         """`source_name` is Source Name, `name` is Sample ID and `description` is Label on
         the sample's own page. The table calls `name` Sample, and has no source name in it at

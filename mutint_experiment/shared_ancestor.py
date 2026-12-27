@@ -42,6 +42,7 @@ from django.views.decorators.http import require_POST
 
 from mutint_common.logger import user_extra
 from mutint_common.util import get_user_context
+from mutint_experiment import accessions
 from mutint_experiment.models import Experiment, Population
 from mutint_experiment.permissions import (
     ExperimentLocked, can_edit_experiment, can_view_project, experiment_lock_refusal,
@@ -217,6 +218,7 @@ def experiment_ancestor_shared_apply(request, pk):
                 experiment, request.user, KIND_COPY, additions=additions,
                 note="Created ancestor %s from %d shared mutation(s)." % (name, len(sources)))
             experiment.set_ancestor(sample, request.user)
+            accessions.ensure(experiment)
     except _Refusal as refusal:
         return JsonResponse({"error": refusal.message}, status=refusal.status)
     except ExperimentLocked as locked:

@@ -99,6 +99,11 @@ def get_base_settings(base_dir, mutint_core_dir=None):
         # case; the templates are for what the keys cannot express.
         'MUTINT_BRANDING': {},
 
+        # Permanent public numbers for projects, experiments and samples, shown beside their
+        # names: `{'project': 'ABCP', 'experiment': 'ABCX', 'sample': 'ABCS'}`, each a prefix.
+        # Empty issues none and shows none. See mutint_experiment/accessions.py.
+        'MUTINT_ACCESSIONS': {},
+
         # Managed store that mutint-core owns and operates: uploaded .gd, BAM/BAI, and the
         # per-experiment reference. Every path under here is derived from a database
         # primary key,
@@ -370,7 +375,8 @@ def get_base_settings(base_dir, mutint_core_dir=None):
                     # `|italicize` everywhere, plugins included: breseq is set in italics
                     # wherever a page names it, and a filter every template had to load
                     # would be one more thing a new template forgets.
-                    'builtins': ['mutint_common.templatetags.typography'],
+                    'builtins': ['mutint_common.templatetags.typography',
+                                 'mutint_common.templatetags.accession'],
                     'debug': debug,
                 },
             },

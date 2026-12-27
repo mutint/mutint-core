@@ -51,7 +51,7 @@ from mutint_sample.models import (
 
 from genomediff import GenomeDiff
 from genomediff.records import MetadataDict, TYPE_SPECIFIC_FIELDS
-from mutint_experiment import paths
+from mutint_experiment import accessions, paths
 
 logger = logging.getLogger("mutint_import.gd_import")
 
@@ -112,6 +112,7 @@ def import_gd_files(uploaded_files, project_name, experiment_name, owner_name,
     experiment = context["experiment"]
     if total_mutations:
         run_post_processing(experiment)
+    accessions.ensure(experiment)
 
     return {
         "experiment_id": experiment.id,

@@ -450,8 +450,8 @@ def write(entries):
     Each entry is a dict: `sample`, `population`, `time_point` (a number or None),
     `is_clonal`, `treatment`, `description`, `flags` (`{Sample field: bool}`) and `data` (a
     string, or a list joined with `;`), and `caller`, `call_set` and `primary` for a sample
-    with a row per call set. Population and time point are written together or
-    not at all, as `parse` requires -- a sample with no time point is an unplaced one,
+    with a row per call set, and `accession` where the site has them. Population and time point
+    are written together or not at all, as `parse` requires -- a sample with no time point is an unplaced one,
     whatever population it was filed under. The archive writes its `metadata.csv` with this,
     and the Edit samples page its spreadsheet.
 
@@ -466,10 +466,13 @@ def write(entries):
     entries = list(entries)
     # Only for samples with several callers' results, so any other file reads as it always has.
     sets = CALL_SET_COLUMNS if any(entry.get("call_set") for entry in entries) else ()
+    # Written to be read, and ignored by `parse`: a spreadsheet cannot renumber a sample.
+    numbered = any(entry.get("accession") for entry in entries)
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow((SAMPLE_HEADER, "population", "time_point", "sample_type",
-                     TREATMENT_COLUMN, LABEL_HEADER) + tuple(flags) + sets + ("data",))
+                     TREATMENT_COLUMN, LABEL_HEADER) + tuple(flags) + sets + ("data",)
+                    + (("accession",) if numbered else ()))
     for entry in entries:
         placed = entry.get("time_point") is not None
         data = entry.get("data") or ""
@@ -486,7 +489,7 @@ def write(entries):
             + ["yes" if entry_flags.get(field) else "no" for field in flags.values()]
             + ([entry.get("caller") or "", entry.get("call_set") or "",
                 "yes" if entry.get("primary", True) else "no"] if sets else [])
-            + [data])
+            + [data] + ([entry.get("accession") or ""] if numbered else []))
     return out.getvalue()
 
 

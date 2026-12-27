@@ -146,7 +146,7 @@
                 var value = bar[order.group];
                 var group = repeated && value !== null && value !== undefined ? String(value) : null;
                 var out = { label: bar.label, n: bar.n, segments: bar.segments, color: colorOf(bar),
-                            population: bar.population, time_point: bar.time_point, treatment: bar.treatment,
+                            accession: bar.accession, population: bar.population, time_point: bar.time_point, treatment: bar.treatment,
                             groupStart: group !== null && previous !== null && group !== previous };
                 previous = group;
                 return out;
@@ -197,6 +197,8 @@
             var header = bySample ? ["Sample", "Population", "Time point", "Treatment", "N"]
                                   : ["Population", "Treatment", "N"];
             categories.forEach(function (c) { header.push(c.name, c.name + " (inactivating)"); });
+            var numbered = bars().some(function (bar) { return bar.accession; });
+            if (numbered) { header.push("accession"); }
             var lines = [header.map(csvCell).join(",")];
             bars().forEach(function (bar) {
                 var row = bySample ? [bar.label, bar.population, bar.time_point, bar.treatment, bar.n]
@@ -205,6 +207,7 @@
                     var seg = bar.segments[c.key] || { all: 0, inactivating: 0 };
                     row.push(seg.all, seg.inactivating);
                 });
+                if (numbered) { row.push(bar.accession || ""); }
                 lines.push(row.map(csvCell).join(","));
             });
             window.mutintCountBars.download("\ufeff" + lines.join("\n") + "\n",

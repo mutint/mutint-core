@@ -31,7 +31,16 @@ class ExperimentConfig(AppConfig):
         # `remove_time_point`, `delete_sample`, the experiment purge -- and the one added
         # next is exactly the one that would forget. See
         # `mutint_experiment.ancestor.note_sample_deleted`.
-        from django.db.models.signals import pre_delete
+        from django.db.models.signals import post_delete, pre_delete
         from mutint_experiment.ancestor import note_sample_deleted
         pre_delete.connect(note_sample_deleted, sender="mutint_sample.Sample",
                            dispatch_uid="mutint_experiment.ancestor")
+
+        # A deleted object's accession number stays taken. A signal, for the same reason.
+        from django.core.checks import register
+        from mutint_experiment import accessions
+        for sender in ("mutint_experiment.Project", "mutint_experiment.Experiment",
+                       "mutint_sample.Sample"):
+            post_delete.connect(accessions.retire, sender=sender,
+                                dispatch_uid="mutint_experiment.accessions." + sender)
+        register(accessions.check_setting)

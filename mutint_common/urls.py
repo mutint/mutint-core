@@ -16,6 +16,7 @@ def get_core_urlpatterns():
     from django.apps import apps as django_apps
 
     from mutint_dashboard.views import storage
+    from mutint_experiment.views import accession_redirect
 
     _auth_cfg = next(
         (cfg for cfg in django_apps.get_app_configs() if getattr(cfg, 'auth_app', False)),
@@ -62,4 +63,9 @@ def get_core_urlpatterns():
     ]
 
     urlpatterns += get_plugin_urlpatterns()
+    # `/EVOX000123`, the address an accession number is quoted by. After everything else, and
+    # there whether or not the site issues them: off, it is the 404 it would have been.
+    urlpatterns += [
+        re_path(r'^(?P<accession>[A-Za-z]{2,8}[0-9]{6,})/?$', accession_redirect, name='accession'),
+    ]
     return urlpatterns

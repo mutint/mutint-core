@@ -37,6 +37,7 @@ from mutint_common.glyphs import (
 )
 from mutint_filter.util import filtered_mutation_call_queryset, gene_is_filtered
 from mutint_sample.models import Mutation
+from mutint_experiment import accessions
 from mutint_sample.mutation_matrix import PALETTE_SIZE, palette_indexes
 from mutint_sample.util import calls_for_samples, get_ordered_sample_queryset
 
@@ -100,6 +101,8 @@ def experiment_counts(experiment, view_filter=None):
     for sample, palette in zip(samples, palettes):
         bar = _empty_bar(sample.label, sample, palette, treatment_palette, sample.time_point)
         bar["sample"] = sample.name or ""
+        if accessions.shown(sample):
+            bar["accession"] = sample.accession
         mutations = by_sample_ids.get(sample.id, set())
         for mutation_id in sorted(mutations):
             _add(bar, kinds[mutation_id])

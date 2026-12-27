@@ -25,7 +25,8 @@
                 style: 'multi',
                 selector: 'td:first-child'
             },
-            order: [[1, 'asc']],
+            // By name: the Accession column, where there is one, comes before it.
+            order: [[{% accessions_shown as numbered %}{{ numbered|yesno:'2,1' }}, 'asc']],
             buttons: [
                 {
                     extend: 'collection',

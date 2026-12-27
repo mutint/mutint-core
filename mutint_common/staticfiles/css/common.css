@@ -196,6 +196,12 @@ a.mutint-experiment-name:hover, a.mutint-experiment-name:focus {
 
 /* The `»` between the header's three parts: a path's separator, lighter than the names. */
 .page-header .mutint-header-sep { color: #9aa1a8; font-weight: normal; }
+/* A permanent number by a name: `{% accession %}`. In a page's header it sits under the name,
+   whose own baseline stays the line's. */
+.mutint-accession { color: #6b737b; font-size: 12px; font-weight: normal; white-space: nowrap; margin-left: 3px; }
+.mutint-accession-cell { white-space: nowrap; }
+.mutint-numbered { display: inline-flex; flex-direction: column; align-items: flex-start; }
+.mutint-numbered .mutint-accession { margin-left: 1px; line-height: 1.3; letter-spacing: 0; }
 
 /* The button bar under the header -- Overview and the experiment's pages -- is the sidebar's
    green block laid flat. */

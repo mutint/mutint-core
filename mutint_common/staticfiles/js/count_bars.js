@@ -172,10 +172,12 @@
                 svg.appendChild(el("line", { x1: 12, x2: plotX + PLOT_W, y1: plotY + i * ROW, y2: plotY + i * ROW,
                                              stroke: "#c8ccd0", "stroke-width": 1 }));
             }
-            svg.appendChild(el("text", { x: plotX - 10, y: fmt(cy), "font-size": FONT, "text-anchor": "end",
-                                         "font-style": bar.italic ? "italic" : "normal", dy: "0.35em",
-                                         fill: bar.color || "#000", "font-weight": bar.color ? "bold" : "normal" },
-                               bar.label));
+            var name = el("text", { x: plotX - 10, y: fmt(cy), "font-size": FONT, "text-anchor": "end",
+                                    "font-style": bar.italic ? "italic" : "normal", dy: "0.35em",
+                                    fill: bar.color || "#000", "font-weight": bar.color ? "bold" : "normal" },
+                          bar.label);
+            if (bar.accession) { name.appendChild(el("title", {}, bar.label + " " + bar.accession)); }
+            svg.appendChild(name);
             svg.appendChild(el("text", { x: nX, y: fmt(cy), "font-size": FONT, dy: "0.35em", fill: "#000" },
                                String(bar.n)));
 

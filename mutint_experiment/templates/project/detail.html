@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Project {{ project.name }}{% endblock %}
-{% block header %}Project: <span class="mutint-project-name">{{ project.name|italicize_names }}</span>{% endblock %}
+{% block header %}Project: {% accession project.accession as number %}{% if number %}<span class="mutint-numbered">{% endif %}<span class="mutint-project-name">{{ project.name|italicize_names }}</span>{% if number %}{{ number }}</span>{% endif %}{% endblock %}
 {% block scripts_and_style %}
     <script type="text/javascript">
         var project_id = {{ project.id }};
@@ -17,6 +17,7 @@
 {% endblock %}
 
 {% block content %}
+    {% accessions_shown as numbered %}
 
     {% comment %} The experiments table is the page: a project is opened to reach one of
        its experiments, so the table comes first, under one sentence saying the name is
@@ -59,6 +60,7 @@
             <tr>
                 <th width="30"><input type="checkbox" class="mutint-select-all"
                            title="Select every row showing"></th>
+                {% if numbered %}<th width="1">Accession</th>{% endif %}
                 <th>Experiment</th>
                 {% if show_publications %}<th>Publication</th>{% endif %}
                 <th>Samples</th>
@@ -70,6 +72,7 @@
             {% for experiment in experiments %}
                 <tr data-experiment-id="{{ experiment.id }}">
                     <td></td>
+                    {% if numbered %}<td class="mutint-accession-cell">{{ experiment.accession|default_if_none:"" }}</td>{% endif %}
                     <td>
                         <a href="/experiment/{{ experiment.id }}" class="mutint-experiment-name">{{ experiment.name|italicize_names }}</a>
                     </td>

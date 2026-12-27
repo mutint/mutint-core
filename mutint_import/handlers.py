@@ -392,6 +392,13 @@ def handle_archives(experiment, staged_root, paths, user, options=None):
             except archive.ArchiveError as error:
                 refuse_all(str(error))
                 continue
+            restoring = bool((options or {}).get("restore_accessions"))
+            if restoring:
+                refusals = archive.accession_refusals(experiment, manifest)
+                if refusals:
+                    refuse_all("not imported, because its accession numbers cannot be restored: "
+                               + " ".join(refusals))
+                    continue
 
             # The reference, all or nothing, from the stored pair as `copy_reference` does.
             import_progress.begin("reference")
@@ -515,6 +522,8 @@ def handle_archives(experiment, staged_root, paths, user, options=None):
 
             try:
                 archive.apply_manifest(experiment, manifest, imported, user)
+                if restoring:
+                    archive.restore_accessions(experiment, manifest, imported)
             except Exception as exc:
                 logger.exception("archive manifest could not be applied to experiment %s",
                                  experiment.id)

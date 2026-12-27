@@ -32,6 +32,9 @@ supplemental groups, the publications, and the designated ancestor, all overwrit
 target's. A lock is not carried, and nothing about the project is: the drop lands in an
 experiment somebody already created inside a project they already own.
 
+**Accession numbers are carried and not applied.** An archive loaded where it came from is a
+copy, and must not take the original's. `./mutint import --restore-accessions` asks for them.
+
 Written and read side by side, like `vcf_import` and `vcf_export`, so the two halves cannot
 drift apart about what a key means.
 """
@@ -47,7 +50,7 @@ from datetime import datetime, timezone
 from django.db import transaction
 
 from mutint_common import store
-from mutint_experiment import caller_policy, paths
+from mutint_experiment import accessions, caller_policy, paths
 from mutint_experiment.models import Population
 from mutint_import import metadata as sample_metadata
 from mutint_import import reference_store
@@ -140,6 +143,7 @@ def _manifest_and_files(experiment):
             "lineage": experiment.lineage,
             "ancestor": ancestor_file,
             "callers_not_counted": list(caller_policy.not_counted(experiment)),
+            **_accession(experiment),
         },
         "reference": {
             "gff3": "%s/%s" % (REFERENCE_DIR, store.REFERENCE_GFF3),
@@ -163,6 +167,11 @@ def _manifest_and_files(experiment):
     }, files
 
 
+def _accession(obj):
+    """Its accession number as a manifest key, where this site shows them and it has one."""
+    return {"accession": obj.accession} if accessions.shown(obj) else {}
+
+
 def _sample_entry(sample, file):
     entry = {
         "file": file,
@@ -176,6 +185,7 @@ def _sample_entry(sample, file):
         "is_clonal": bool(sample.is_clonal),
         "supplemental_data": {group: sample.record(group)
                               for group in SAMPLE_GROUPS if sample.record(group)},
+        **_accession(sample),
     }
     for field in FLAG_FIELDS:
         entry[field] = bool(getattr(sample, field))
@@ -465,6 +475,34 @@ def _apply_calls(sample, entry):
         call_sets.keep_details(
             sample, lead, {"source_name": sample.source_name, "is_clonal": sample.is_clonal},
             {group: sample.record(group) for group in (Sample.SEQUENCING, Sample.INPUTS)})
+
+
+def accession_refusals(experiment, manifest):
+    """Why the archive's accession numbers cannot be given back to `experiment`: sentences,
+    none when they can. Asked before anything is imported, because a sample left without its
+    old number would be given a new one for good."""
+    numbered = [(accessions.EXPERIMENT, manifest["experiment"].get("accession"), experiment)]
+    numbered += [(accessions.SAMPLE, entry.get("accession"), find_imported(experiment, entry))
+                 for entry in manifest["samples"]]
+    numbered = [one for one in numbered if one[1]]
+    if not numbered:
+        return ["The archive carries no accession numbers."]
+    given = [accession for _, accession, _ in numbered]
+    twice = sorted({accession for accession in given if given.count(accession) > 1})
+    return ["The archive gives %s to more than one thing." % accession for accession in twice] + [
+        reason for reason in (accessions.refusal(kind, accession, obj, revive=True)
+                              for kind, accession, obj in numbered) if reason]
+
+
+@transaction.atomic
+def restore_accessions(experiment, manifest, imported):
+    """Give the experiment and its samples the numbers they had where the archive was written."""
+    if manifest["experiment"].get("accession"):
+        accessions.claim(experiment, manifest["experiment"]["accession"], revive=True)
+    for entry in manifest["samples"]:
+        sample = imported.get(entry["file"])
+        if sample is not None and entry.get("accession"):
+            accessions.claim(sample, entry["accession"], revive=True)
 
 
 @transaction.atomic

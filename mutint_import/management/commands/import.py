@@ -7,6 +7,7 @@ loads commands through `importlib.import_module` on a string, so this is fine; n
 
 from django.core.management import BaseCommand, CommandError
 
+from mutint_experiment import accessions
 from mutint_import.experiments import import_paths, require_paths, resolve_experiment
 from mutint_import.metadata import MetadataError
 from mutint_sample.call_sets import CallSetError
@@ -52,7 +53,14 @@ class Command(BaseCommand):
                             help='Make hand edits again on the new results instead of '
                                  'losing them with the old.')
 
+        parser.add_argument('--restore-accessions', action='store_true',
+                            help='Give an experiment archive\'s experiment and samples the '
+                                 'accession numbers they had where it was written, instead of '
+                                 'new ones. Refused where any of them is taken.')
+
     def handle(self, *args, **options):
+        if options.get('restore_accessions') and not accessions.enabled():
+            raise CommandError('This site issues no accession numbers.')
         try:
             # Before the experiment is resolved, which may create it.
             require_paths(options['path(s)'])
@@ -68,6 +76,7 @@ class Command(BaseCommand):
         try:
             import_paths(options['path(s)'], experiment, user, options={
                 name: options.get(name)
-                for name in ('caller', 'call_set', 'primary', 'keep_edits')})
+                for name in ('caller', 'call_set', 'primary', 'keep_edits',
+                             'restore_accessions')})
         except (MetadataError, CallSetError) as error:
             raise CommandError(str(error))

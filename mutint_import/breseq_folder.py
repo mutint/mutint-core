@@ -34,6 +34,7 @@ import shutil
 from django.db import transaction
 
 from mutint_common import import_progress, store
+from mutint_experiment import accessions
 from mutint_import.retry import with_retry
 from mutint_import import tasks
 from mutint_jobs import jobs
@@ -257,6 +258,7 @@ def _import_samples(context, root, report_loose_gd, user=None):
         # dashboard's installation-wide totals included, after the last row is already filled.
         import_progress.stage("Recomputing derived data…")
         run_post_processing(experiment)
+    accessions.ensure(experiment)
 
     return {
         "experiment_id": experiment.id,

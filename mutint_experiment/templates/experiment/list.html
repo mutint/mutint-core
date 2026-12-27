@@ -17,6 +17,7 @@
 {% block title %}Experiment List{% endblock %}
 {% block header %}Experiment List{% endblock %}
 {% block content %}
+    {% accessions_shown as numbered %}
     {% comment %} The row sits above the table's own control row (length menu, Showing,
        pager, Export, search -- DataTables' own, in its wrapper) and renders only for a
        signed-in reader, who is the only one it holds a button for. {% endcomment %}
@@ -47,6 +48,7 @@
         <tr>
             <th width="30"><input type="checkbox" class="mutint-select-all"
                        title="Select every row showing"></th>
+            {% if numbered %}<th width="1">Accession</th>{% endif %}
             <th>Experiment Name</th>
             <th>Project</th>
             <th>Publication</th>
@@ -58,6 +60,7 @@
         {% for experiment in experiments %}
             <tr data-experiment-id="{{ experiment.id }}">
                 <td></td>
+                {% if numbered %}<td class="mutint-accession-cell">{{ experiment.accession|default_if_none:"" }}</td>{% endif %}
                 <td>
                     <a href="/experiment/{{ experiment.id }}" class="mutint-experiment-name">{{ experiment.name|italicize_names }}</a>
                 </td>

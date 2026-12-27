@@ -5,5 +5,6 @@
    to three separators. `page` is the suffix (a view's `template_header`, or a literal);
    `name` overrides `experiment_name` for a template that carries the experiment as an object;
    `project_id` and `project_name` come from `Experiment.experiment_context()` on every
-   experiment-scoped page, and a page without them passes its own. {% endcomment %}
-<b><a href="/project/{{ project_id }}" class="mutint-project-name">{{ project_name|italicize_names }}</a> <span class="mutint-header-sep">&raquo;</span> <span class="mutint-experiment-name">{% if name %}{{ name|italicize_names }}{% else %}{{ experiment_name|italicize_names }}{% endif %}</span></b>{% if page %} <span class="mutint-header-sep">&raquo;</span> {{ page|italicize }}{% endif %}
+   experiment-scoped page, and a page without them passes its own; so do
+   `project_accession` and `experiment_accession`, each drawn under its name. {% endcomment %}
+{% accession project_accession as project_number %}{% accession experiment_accession as experiment_number %}<b>{% if project_number %}<span class="mutint-numbered">{% endif %}<a href="/project/{{ project_id }}" class="mutint-project-name">{{ project_name|italicize_names }}</a>{% if project_number %}{{ project_number }}</span>{% endif %} <span class="mutint-header-sep">&raquo;</span> {% if experiment_number %}<span class="mutint-numbered">{% endif %}<span class="mutint-experiment-name">{% if name %}{{ name|italicize_names }}{% else %}{{ experiment_name|italicize_names }}{% endif %}</span>{% if experiment_number %}{{ experiment_number }}</span>{% endif %}</b>{% if page %} <span class="mutint-header-sep">&raquo;</span> {{ page|italicize }}{% endif %}

@@ -1,5 +1,6 @@
 from django.contrib import admin, messages
 from django import forms
+from mutint_experiment import accessions
 from mutint_experiment.models import (
     Experiment, UserGroup, UserGroupMembership, Project, ProjectAccess,
 )
@@ -21,6 +22,10 @@ class ExperimentAdmin(admin.ModelAdmin):
     list_display = ('id', 'name', 'project', 'date')
     search_fields = ('name', 'project')
 
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        accessions.ensure(obj)
+
 
 @admin.register(Project)
 class ProjectAdmin(admin.ModelAdmin):
@@ -41,6 +46,7 @@ class ProjectAdmin(admin.ModelAdmin):
         super().save_model(request, obj, form, change)
         if obj.user_id is not None:
             set_primary_owner(obj, obj.user, granted_by=request.user)
+        accessions.ensure(obj)
 
 
 class MembershipInline(admin.TabularInline):

@@ -33,7 +33,7 @@ from django.urls import reverse
 
 from mutint_common.util import get_gene_list
 from mutint_sample.breseq_report import GENE_LIST_FIELDS, _frequency, describe_mutation
-from mutint_experiment import caller_policy
+from mutint_experiment import accessions, caller_policy
 from mutint_sample import agreement
 from mutint_sample import callers as caller_names
 from mutint_sample.flags import flags_of
@@ -81,6 +81,8 @@ class SampleColumn:
     #: The sample's treatment label, or "". Named in the header's tooltip and the Samples
     #: menu; it colors nothing, the palette being the population's.
     treatment: str = ""
+    #: Its permanent number, for the header's tooltip; "" where the site shows none.
+    accession: str = ""
     #: What the Populations, Time and Sample types tabs hide a column by. On the header as
     #: `data-*` attributes; the script decides, the server only describes.
     #: Which palette color the column wears when the reader colors by treatment: the
@@ -407,6 +409,7 @@ def build_matrix(mutation_calls, sample_dict, *, experiment=None, labels="plain"
                             flags=tuple(flags_of(sample)),
                             url=sample_page_url(sample, experiment), palette=palette[index],
                             treatment=sample.treatment or "",
+                            accession=accessions.shown(sample),
                             treatment_palette=treatment_order.get(sample.treatment),
                             population_id=sample.population_id,
                             population=sample.population_name or "",

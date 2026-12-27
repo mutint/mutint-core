@@ -4962,6 +4962,40 @@ again for a lineage with no rank but the four the ring draws. The archive
 carries all four fields,
 and one without them changes nothing on import.
 
+### Accession numbers are permanent, and off by default
+
+`MUTINT_ACCESSIONS = {'project': 'EVOP', 'experiment': 'EVOX', 'sample': 'EVOS'}` gives every
+project, experiment and sample a number like `EVOX000123`, shown beside its name. Empty, the
+default, issues none and leaves every page, export and API payload without a trace of them; a
+system check refuses anything between. The prefixes are written nowhere in the code.
+`mutint_experiment/accessions.py` is the whole mechanism:
+
+- **`IssuedAccession` is the ledger**, one row per number, and it outlives the object: deleting
+  one for good marks its row `retired` (`post_delete`, so cascades count). The next number is one
+  past the highest of its kind, taken under an advisory lock. Not a database sequence, which
+  knows nothing of a number claimed or reserved.
+- **The number is text on the object**, so showing it costs no query. It is not the primary key,
+  which rebuilding a site from archives changes.
+- **`ensure(experiment)` numbers it, its project and its samples, where lacking.** It is called
+  where objects are made: the create endpoints, the built ancestor, the admin, and the end of
+  `run_import` and of the breseq-folder and `.gd` importers. **A new way of making one must call
+  it.** Not a `post_save` handler, which would number an experiment before the archive it is
+  being restored from could.
+- **`ensure` and `assign_all` are the only issuers.** `claim` gives an object a particular number
+  and `reserve` keeps some back; both are for commands and scripts, since a claimed `EVOX999999`
+  sends every later number past it.
+- **An archive carries the numbers and an import ignores them**, because an archive loaded where
+  it came from is a copy. `./mutint import --restore-accessions` claims them, all or nothing, and
+  is checked before anything is imported.
+
+The project, experiment and Samples tables have an Accession column first, asked for with
+`{% accessions_shown as numbered %}`; `{% accession obj.accession %}` draws one by a name, or
+nothing. Both are template builtins. An experiment page's header has each number under its name,
+from `experiment_context()`'s `experiment_accession` and `project_accession`. Tight
+spots -- Compare's column headings, the Counts rows, a tree's tips -- carry it in the tooltip.
+`/EVOX000123` and the Search box lead to the object, and an unknown, private or deleted one is
+the same 404. `./mutint accessions` lists the ledger and numbers what has none.
+
 ### An experiment travels as an archive
 
 `mutint_import/archive.py` writes an experiment as one zip and reads it back: `mutint.json`

@@ -10,7 +10,7 @@ import os
 import re
 import unittest
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 import mutint_common
 
@@ -292,6 +292,7 @@ class ExperimentSidebarLabelTestCase(TestCase):
         self.assertIn('class="mutint-sidebar-experiment mutint-sidebar-page"', menu[order[2]:order[3]])
         self.assertNotIn("&nbsp;&nbsp;&nbsp;", menu[order[3]:order[3] + 200])
 
+    @override_settings(MUTINT_ACCESSIONS={})   # a site that numbers things draws more
     def test_the_header_is_one_include_wearing_the_two_colors(self):
         """Every experiment page's header is `experiment_header.html`: the project linked in
         its class, the experiment in its own, then the page's word, joined by `»`. It was

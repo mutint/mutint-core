@@ -213,6 +213,22 @@ refuses every web write from everyone, superusers included. It answers "is this 
 open", which is a different question from "who are you". Rebuilds are deliberately exempt, so
 derived data still keeps up, and management commands still write — the lock guards the web.
 
+## Accession numbers
+
+```python
+MUTINT_ACCESSIONS = {'project': 'ABCP', 'experiment': 'ABCX', 'sample': 'ABCS'}
+```
+
+Gives every project, experiment and sample a permanent number, such as `ABCX000123`, for a paper
+to quote. It is shown beside the name, and `https://your.site/ABCX000123` leads to the page. Off
+unless set. Each prefix is 2 to 8 capital letters, and the three must differ.
+
+A number never changes and is never used twice, even after what it named is deleted. **Choose the
+prefixes once**: changing one affects only the numbers issued afterwards.
+
+Turning it on numbers new things. To number what is already there, run
+`./mutint accessions --assign` once (`--dry-run` first).
+
 ## Branding
 
 mutint-core is unbranded: `/` is the project list, the sidebar carries no name, no institution
