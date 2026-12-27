@@ -162,9 +162,10 @@ class MutationCountsTestCase(TestCase):
         listed = [entry["n"] for box in bar["legend"] for entry in box["entries"]]
         self.assertEqual(made, sum(listed), "the legend is the bar as text")
         funnel = self.client.get("/overview").context["count_funnel"]
+        self.assertEqual(made, funnel["n"])
         self.assertEqual({entry["key"]: entry["n"] for box in bar["legend"]
                           for entry in box["entries"] if entry["n"]},
-                         {row["key"]: row["n"] for row in funnel})
+                         {row["key"]: row["n"] for row in funnel["rows"]})
 
     def test_the_ancestor_and_deleted_experiments_are_left_out(self):
         ancestral, evolved = self._mutation(position=1), self._mutation(position=2)
@@ -189,7 +190,7 @@ class MutationCountsTestCase(TestCase):
             data={"total": 1, "type": {"SNP": 1}, "functional_change": {}})
         import_module("mutint_dashboard.migrations.0002_recount_mutations").recount(apps, None)
 
-        self.assertEqual(1, sum(row["n"] for row in self.client.get("/overview").context["count_funnel"]))
+        self.assertEqual(1, self.client.get("/overview").context["count_funnel"]["n"])
 
     def test_the_page_with_nothing_in_it(self):
         self.assertContains(self.client.get("/overview"), "No mutations yet")

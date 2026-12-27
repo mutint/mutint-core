@@ -47,4 +47,6 @@ label.counts-control { font-weight: normal; margin: 0; }
 .count-funnel td { width: 100%; min-width: 120px; padding: 2px 14px 2px 0; }
 .count-funnel th { font-weight: normal; }
 .count-funnel-bar { box-sizing: border-box; height: 26px; min-width: 3px; margin: 0 auto; border: 1px solid #222; }
+.count-funnel-total .count-funnel-bar { background: #000; }
+.count-funnel .count-funnel-total th { font-weight: bold; }
 @media (min-width: 768px) { .count-funnel th { white-space: nowrap; } .count-funnel td { min-width: 220px; } }

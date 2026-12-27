@@ -194,10 +194,11 @@ class CountsPageTestCase(CountsFixture):
 
 
 class CountFunnelTestCase(SimpleTestCase):
-    def test_most_common_first_and_scaled_to_it(self):
-        rows = count_funnel({"nonsense": 5, "mob": 20, "synonymous": 10, "structural": 0})
-        self.assertEqual([("mob", 20, 100), ("synonymous", 10, 50), ("nonsense", 5, 25)],
-                         [(row["key"], row["n"], row["width"]) for row in rows])
+    def test_most_common_first_and_scaled_to_the_total(self):
+        funnel = count_funnel({"nonsense": 5, "mob": 25, "synonymous": 10, "structural": 0})
+        self.assertEqual(40, funnel["n"])
+        self.assertEqual([("mob", 25, 62.5), ("synonymous", 10, 25), ("nonsense", 5, 12.5)],
+                         [(row["key"], row["n"], row["width"]) for row in funnel["rows"]])
 
     def test_nothing_counted_is_no_bars(self):
-        self.assertEqual([], count_funnel({}))
+        self.assertEqual({"n": 0, "rows": []}, count_funnel({}))

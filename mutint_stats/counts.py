@@ -173,10 +173,12 @@ def count_bar(counts):
 
 
 def count_funnel(counts):
-    """What `count_funnel.html` draws from `{category: n}`: a centered bar per category, the
-    most common first, as wide as its share of the largest. Categories with none are left out.
+    """What `count_funnel.html` draws from `{category: n}`: the total, and a centered bar per
+    category, the most common first, as wide as its share of the total. Categories with none
+    are left out.
     """
     rows = [dict(entry, n=counts[entry["key"]])
             for entry in count_categories_payload()["bar_categories"] if counts.get(entry["key"])]
     rows.sort(key=lambda row: -row["n"])
-    return [dict(row, width=100.0 * row["n"] / rows[0]["n"]) for row in rows]
+    total = sum(row["n"] for row in rows)
+    return {"n": total, "rows": [dict(row, width=100.0 * row["n"] / total) for row in rows]}

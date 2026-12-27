@@ -1330,7 +1330,8 @@ Treatments and Organisms are absent when there are none. Organisms counts specie
 whole installation, so two strains are one: it is a number, and names no experiment.
 
 **The funnel is `count_funnel.html`, shared with ALEdb's front page**, from
-`mutint_stats.counts.count_funnel`: a centered bar per category, the most common first. **An
+`mutint_stats.counts.count_funnel`: the total in black, then a centered
+bar per category as wide as its share of the total, the most common first. **An
 experiment's Overview draws one stacked bar instead**, `count_bar.html`. `mutint_stats.counts.count_bar` takes `{category: n}` and the categories
 are the Counts page's, so a color means one thing everywhere. Its legend is
 the segments' tooltip, one entry at a time, and stays in the page for a screen reader. N is distinct mutations with a
