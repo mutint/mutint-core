@@ -1,8 +1,15 @@
 """The Counts page: an experiment's mutations by kind, per sample or per population."""
 
+import json
+import os
+import shutil
+import subprocess
+import unittest
+
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
 
+import mutint_common
 from mutint_common.glyphs import BAR_CATEGORIES
 from mutint_experiment.models import Experiment, Population
 from mutint_filter.view_filter import ViewFilter
@@ -211,3 +218,23 @@ class CountFunnelTestCase(SimpleTestCase):
 
     def test_nothing_counted_is_no_bars(self):
         self.assertEqual({"n": 0, "rows": []}, count_funnel({}))
+
+
+@unittest.skipUnless(shutil.which("node"), "node is not installed")
+class TiedBarsTestCase(SimpleTestCase):
+    SCRIPT = os.path.join(os.path.dirname(os.path.abspath(mutint_common.__file__)),
+                          "staticfiles", "js", "counts.js")
+
+    def test_samples_that_tie_go_by_name(self):
+        """And nothing else moves: other bars keep the order the server gave."""
+        given = [("2", 5, "B"), ("1", 5, "2-1"), ("1", 5, "10-1"), ("1", 5, "1-1-b"),
+                 ("1", 5, "1-1"), ("1", 9, "A")]
+        rows = [{"i": i, "bar": {"population": population, "time_point": time, "sample": name}}
+                for i, (population, time, name) in enumerate(given)]
+        program = """
+            const m = require(process.argv[1]);
+            const rows = JSON.parse(require("fs").readFileSync(0, "utf8"));
+            console.log(JSON.stringify(rows.sort(m.compareTied).map(r => r.bar.sample)));"""
+        answer = subprocess.run(["node", "-e", program, self.SCRIPT], check=True, text=True,
+                                capture_output=True, input=json.dumps(rows))
+        self.assertEqual(["B", "1-1", "1-1-b", "2-1", "10-1", "A"], json.loads(answer.stdout))

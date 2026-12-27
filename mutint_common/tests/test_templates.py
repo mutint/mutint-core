@@ -170,6 +170,14 @@ class BootstrapLoadedOnceTestCase(unittest.TestCase):
         """
         self.assertIn(self.BOOTSTRAP_BUNDLE, self._base_html())
 
+    def test_no_page_loads_a_second_copy(self):
+        """Every page extends base.html, so one that loads such a bundle itself has two: a menu
+        on it opens and shuts at one click."""
+        second = re.compile(re.escape(self.BOOTSTRAP_BUNDLE) + r'[^"]*\.js')
+        base = os.path.join("mutint_common", "templates", "base.html")
+        self.assertEqual([], [path for path in _templates() if not path.endswith(base)
+                              and second.search(open(path).read())])
+
 
 class ButtonsAreNotFloatedTestCase(unittest.TestCase):
     """`.btn { float: right }` applied to every button in the app.

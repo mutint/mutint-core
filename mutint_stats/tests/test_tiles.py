@@ -41,9 +41,7 @@ class TilesTestCase(TestCase):
     def tiles(self, url):
         response = self.client.get(url, follow=True)
         self.assertEqual(200, response.status_code)
-        tiles = [(tile["word"], tile["number"]) for tile in response.context["tiles"]]
-        self.assertEqual(response.context["count_bar"]["n"], dict(tiles)["Mutation"])
-        return tiles
+        return [(tile["word"], tile["number"]) for tile in response.context["tiles"]]
 
     def test_an_experiment_leaves_its_ancestor_out(self):
         self.assertEqual(

@@ -56,10 +56,15 @@ def get_all_calls_filtered(experiment_id, *, filter_type=None, view_filter=None,
     subtracted, so the ancestor sample's own calls come along too; `build_matrix` drops those
     for want of a column. Never hand it to anything that derives: the sets, the counts and
     the trees subtract, whatever the reader is looking at.
+
+    A call's `evidence` and `supplemental_data` are left in the database: no table of many
+    samples reads them, and reading one here costs a query.
     """
     queryset = (get_counted_call_queryset(experiment_id, view_filter) if include_ancestral
                 else get_evolved_call_queryset(experiment_id, view_filter))
-    return filter_mutation_calls(queryset, filter_type=filter_type, view_filter=view_filter)
+    return filter_mutation_calls(queryset.defer("evidence", "supplemental_data"),
+                                 filter_type=filter_type, view_filter=view_filter,
+                                 across_samples=True)
 
 
 def calls_for_samples(sample_id_list, experiment_id, view_filter=None):

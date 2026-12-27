@@ -16,7 +16,6 @@ Several plugins exist today, and they are the worked examples this guide keeps p
 |---|---|
 | `mutint-compare` | the cross-sample mutation table at `/compare/`, with its Show menu of convergent and fixed mutations |
 | `mutint-phylogeny` | a maximum-parsimony tree over an experiment's samples |
-| `mutint-needle` | the needle plot, as a panel on the Overview |
 | `mutint-breseq` | breseq runs on uploaded reads |
 | `mutint-api` | the public read API at `/api/` |
 

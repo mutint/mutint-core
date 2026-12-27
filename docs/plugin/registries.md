@@ -34,8 +34,8 @@ holds core's five import types. A plugin is just another caller.
 The first hands the experiment views extra *context*, which some template must already be
 written to render — so it can enrich a page core draws, and cannot add a section to one. The
 second hands over a **template as well**, which is what lets a component put content of its own
-on `/stats` with no edit to core. `mutint-needle`, the needle plot, is a component that
-registers a panel and nothing else at all: no URL, no nav entry, no model.
+on `/stats` with no edit to core. A component may
+register a panel and nothing else at all: no URL, no nav entry, no model.
 
 `organism_image_registry` gives core a picture and leaves the drawing to it. `register_organism_images`
 takes two callables, one answering for a single organism and one listing every picture you have,

@@ -1,4 +1,4 @@
-"""The experiment Overview's bar: what the experiment holds, counted by the request."""
+"""The experiment Overview's Mutation number: what the experiment holds, counted by the request."""
 
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -31,23 +31,22 @@ class SummaryTestCase(TestCase):
         return MutationCall.objects.create(sample=sample, mutation=mutation, present=True,
                                            frequency=frequency)
 
-    def bar(self):
+    def mutations(self):
         response = self.client.get("/stats/", {"experiment_id": self.experiment.id})
-        segments = response.context["count_bar"]["data"]["bars"][0]["segments"]
-        return {key: segment["all"] for key, segment in segments.items()}
+        return {tile["word"]: tile["number"] for tile in response.context["tiles"]}["Mutation"]
 
     def test_a_mutation_in_two_samples_counts_once(self):
-        self.assertEqual({"nonsynonymous": 1}, self.bar())
+        self.assertEqual(1, self.mutations())
 
     def test_it_is_not_filtered(self):
         """The page summarizes what the experiment holds; a frequency cutoff is for reading
         rows."""
         self._observe(self.samples[0], self._mutation("MOB"), frequency="0.0100")
         self.client.post("/filter/set", {"experiment_id": self.experiment.id, "min_freq": "50"})
-        self.assertEqual({"nonsynonymous": 1, "mob": 1}, self.bar())
+        self.assertEqual(2, self.mutations())
 
     def test_it_follows_an_edit(self):
         """Nothing is stored, so there is nothing to go stale."""
         history.apply_edits(self.experiment, None, KIND_DELETE,
                             removals=list(self.snp.mutationcall_set.all()))
-        self.assertEqual({}, self.bar())
+        self.assertEqual(0, self.mutations())

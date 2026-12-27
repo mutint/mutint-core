@@ -3,14 +3,12 @@ from django.http import HttpResponse, Http404, HttpResponseForbidden
 from django.template import loader
 from django.utils.safestring import mark_safe
 from django.conf import settings
-from mutint_sample.util import get_evolved_call_queryset, get_ordered_sample_queryset
+from mutint_sample.util import get_ordered_sample_queryset
 from mutint_experiment import caller_policy
-from mutint_sample import agreement
 from mutint_sample.views import common
 from mutint_stats.util import get_sample_info_list
 from mutint_common.util import get_user_context
 from mutint_import.organism import taxon_url
-from mutint_stats.counts import category_counts, count_bar
 from mutint_stats.tiles import experiment_tiles
 import logging
 from mutint_common.context_registry import get_experiment_context
@@ -55,12 +53,8 @@ def stats(request):
 
         template = loader.get_template(STATS_TEMPLATE)
 
-        bar = count_bar(category_counts(get_evolved_call_queryset(experiment.id)))
-
         # Whatever the installed components put on this page under what it owns itself.
-        # The needle plot was the first, and lived in this app until it became one: it is
-        # `mutint-needle` now, and a deployment without that component simply has no such
-        # section. See mutint_common/panel_registry.py.
+        # See mutint_common/panel_registry.py.
         panels = render_overview_panels(experiment, request)
         context.update({"experiment_name": exp_name,
                         "population": population,
@@ -72,15 +66,9 @@ def stats(request):
                         # Unfiltered: this page summarizes what the experiment holds, as the
                         # installation's Overview does, and is not a set of rows to read.
                         "taxon_url": taxon_url(experiment.tax_id),
-                        "count_bar": bar,
-                        # Where several callers were run: how far they agree. Every sample's,
-                        # whatever the page is narrowed to, as the tiles are.
-                        "agreement": agreement.summary(experiment, list(
-                            get_ordered_sample_queryset(experiment.id)
-                            .values_list("pk", flat=True))),
                         "callers_not_counted": caller_policy.sentence(
                             caller_policy.not_counted(experiment)),
-                        "tiles": experiment_tiles(experiment, bar["n"]),
+                        "tiles": experiment_tiles(experiment),
                         "sample_info_list": sample_info_list,
                         "panels": panels,
                         "notes": experiment.notes,

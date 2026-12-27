@@ -308,11 +308,13 @@ def browse_url_for(sample_dict):
     Only the breseq-folder importer stores a BAM, so a bare .gd sample has none and gets no
     link -- linking would send the reader to a page explaining the absence.
     """
+    page = reverse("browse_mutation")
+
     def url(call):
         sample = sample_dict.get(call.sample_id)
         if sample is None or not sample.bam_stored:
             return None
-        return "%s?mutation_call_id=%d" % (reverse("browse_mutation"), call.id)
+        return "%s?mutation_call_id=%d" % (page, call.id)
     return url
 
 
@@ -370,7 +372,7 @@ def build_matrix(mutation_calls, sample_dict, *, experiment=None, labels="plain"
     (`present is True`); a call in a sample that is not a column is ignored, and a call that
     says "looked for and absent" leaves its cell blank. Rows come out ordered by reference
     then position, the order breseq's own report uses, and that is the order they are shown
-    in: the table does not sort.
+    in: the table does not sort. Two at one position are in the order they were stored.
 
     `browse_url(call)` and `refseq_url(mutation)` -> `(url, title)` may be replaced; the
     defaults are `browse_url_for` and `refseq_url_for`. Each row's `type_url` is derived from
@@ -425,7 +427,7 @@ def build_matrix(mutation_calls, sample_dict, *, experiment=None, labels="plain"
             by_mutation[call.mutation_id] = row
         row["samples"][column_of[call.sample_id]] = _sample_cell(call, browse_url)
 
-    rows = sorted(by_mutation.values(), key=lambda r: (r["seq_id_text"], r["position_sort"]))
+    rows = sorted(by_mutation.values(), key=lambda r: (r["seq_id_text"], r["position_sort"], r["id"]))
     for row in rows:
         row["type_url"] = _type_url(row["samples"])
     if sets:

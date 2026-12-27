@@ -122,18 +122,13 @@ class ImportCommandTestCase(_BreseqTreeTestCase):
     def test_derived_data_is_available_after_the_import(self):
         """This asserted that `StaticData` had a row. Nothing is stored now, so what the
         import has to leave behind is an *answer* -- one computed from the rows the upload
-        just wrote.
-
-        It used to ask the needle plot for that answer, which core can no longer do: the plot
-        is the mutint-needle component and is not installed here. The Overview's counts are the
-        same question asked of something core owns."""
+        just wrote."""
         from mutint_sample.util import get_evolved_call_queryset
-        from mutint_stats.counts import category_counts
 
         self.upload()
         experiment = Experiment.objects.get()
 
-        self.assertTrue(category_counts(get_evolved_call_queryset(experiment.id)))
+        self.assertTrue(get_evolved_call_queryset(experiment.id).exists())
 
     def test_importing_twice_adds_to_the_same_experiment(self):
         """`--experiment-id` is the web's form and the one to prefer, because the name-based

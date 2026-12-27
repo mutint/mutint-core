@@ -193,9 +193,8 @@ Or step by step, still through the entry script:
 
 - The data models, the import pipeline, the mutation views and tables, export, filtering,
   stats, the genome browser and the mutation editor — every core `mutint_*` app.
-  **Fixation and convergence are not among them**: both are plugin repos, as compare, the
-  needle plot and phylogeny are, and an assembled project gets them by listing them in
-  `.gitmodules`. A component you do not install contributes nothing rather than an empty page.
+  **Fixation and convergence are not among them**: both are part of the compare plugin, and
+  an assembled project gets a plugin by listing it in `.gitmodules`. A component you do not install contributes nothing rather than an empty page.
 - `./mutint start` first-run setup, and the provisioned `env/` behind it
 - Auth slot — `mutint_accounts` is the only implementation shipped; swap in your own
   by changing `INSTALLED_APPS` in your `config/settings.py` and setting `auth_app = True` on

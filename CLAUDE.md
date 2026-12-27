@@ -267,7 +267,8 @@ they are here.** `BAR_CATEGORIES`, `bar_category`, `count_categories_payload` an
 by treatment on either page holds on both. The view embeds that preference beside its own
 `counts.*` keys. `counts.order` is population then timepoint (the server's order), timepoint
 then population, or -- only when some sample carries a treatment -- either led by the
-treatment. Each is a stable sort on the server's order, so ties keep population order.
+treatment. Each is a stable sort on the server's order, so ties keep population order, and
+samples of one population at one timepoint go by name, compared in the browser (`compareTied`).
 Lumped by population the script rebuilds the menu without the timepoint orders, folding each
 into the one it equals, and keeps the reader's by-sample choice for the switch back. It
 rebuilds rather than hides because Safari ignores `hidden` on an `<option>`.
@@ -1101,11 +1102,13 @@ its calls are ignored.
 `Experiment.caller_policy`), ticked on the Callers page. What is stored is the ones that do *not*
 count, so a caller imported later does. `"manual"` stands for every call no set claims. It is
 applied inside `counting_calls`, **before** the leading call is chosen, so with breseq left out a
-mutation shows GATK's frequency; and it is read per experiment, so a page spanning several
-follows each one's own. Three things ignore it: the ancestor's subtraction (and the page an
-ancestor is built on), Curate, and files, which hold what is stored. A sample with no counted
-caller's results is unknown rather than free of mutations (`samples_with_results`). A reader can
-hide more for themselves, as `ViewFilter.hide_callers`, and cannot bring one back.
+mutation shows GATK's frequency; and it is read per experiment, so a page spanning several follows
+each one's own. The query has one condition per *caller* left out anywhere, listing the experiments
+that leave it out: one per experiment costs seconds on a large installation. Three things ignore it:
+the ancestor's subtraction (and the page an ancestor is built on), Curate, and files, which hold
+what is stored. A sample with no counted caller's results is unknown rather than free of mutations
+(`samples_with_results`). A reader can hide more for themselves, as `ViewFilter.hide_callers`, and
+cannot bring one back.
 
 **Where callers disagree is defined once**, in `mutint_sample/agreement.py`: one that was run
 there could have reported the mutation and did not, or frequencies differ by more than 0.1.
@@ -1125,8 +1128,8 @@ readers that show what is stored.
 
 The matrix sends what every caller said of a cell as `c` (`agreement.said`), only where there
 are several callers, so a one-caller payload has none of it. Every control this adds -- the
-Callers tab, column and marks, Curate's Disagreements tab, the Overview's agreement table --
-is absent from an experiment with one caller.
+Callers tab, column and marks, Curate's Disagreements tab -- is absent from an experiment with
+one caller.
 
 **Which caller a file is from** (`callers.from_headers`, `incoming.choose`): the `metadata.csv` row, then what the
 person importing typed, then `#=CALLER` or `##caller=`, which may be any name, then `#=PROGRAM`,
@@ -1338,19 +1341,18 @@ and the funnel are totals over the whole installation for every reader. The ring
 experiments, so `mutint_dashboard/composition.py` builds them from `get_all_user_exps` alone.
 
 **The tiles are `number_tiles.html`, shared with an experiment's Overview**, from `mutint_stats/tiles.py`. All of them leave out the designated ancestor and
-count a time point once per population, and Mutations is the N of the bar or funnel on the same page.
+count a time point once per population, and Mutations is the N of the funnel where the page has one.
 Treatments and Organisms are absent when there are none. Organisms counts species over the
 whole installation, so two strains are one: it is a number, and names no experiment.
 
 **The funnel is `count_funnel.html`, shared with ALEdb's front page**, from
 `mutint_stats.counts.count_funnel`: the total in black, then a centered
-bar per category as wide as its share of the total, the most common first. **An
-experiment's Overview draws one stacked bar instead**, `count_bar.html`. `mutint_stats.counts.count_bar` takes `{category: n}` and the categories
-are the Counts page's, so a color means one thing everywhere. Its legend is
-the segments' tooltip, one entry at a time, and stays in the page for a screen reader. N is distinct mutations with a
+bar per category as wide as its share of the total, the most common first. The categories
+are the Counts page's, so a color means one thing everywhere. **An experiment's Overview has
+the number alone**; its breakdown is the Counts page. N is distinct mutations with a
 present call in a live experiment, the ancestor's subtracted. The funnel's counts are stored, by
-`rebuild_mutation_counts`; an experiment's are counted per request, with no reader's filter. The
-project page has neither tiles nor bar: it is the list of its experiments.
+`rebuild_mutation_counts`; an experiment's number is counted per request, with no reader's
+filter. The project page has no tiles: it is the list of its experiments.
 
 **The ring and the map are `js/overview_plots.js`, from one list.** In the ring the color is
 the genus: seven validated slots go to the genera with the most experiments, in fixed order, and
@@ -2534,6 +2536,16 @@ column removed years earlier), tag menus nobody wanted on a reading page, and --
 `ReferenceError` that blanked the table because that page defined one variable fewer than the
 others.
 
+**A listing of many samples builds each mutation once** (`filter_mutation_calls(across_samples=
+True)`, which `get_all_calls_filtered` and Search pass): a join builds one per call, four for
+every mutation on a large experiment, and decodes its JSON each time. `get_all_calls_filtered`
+also leaves a call's `evidence` and `supplemental_data` in the database. A listing of one sample
+joins, since there each mutation has one call.
+
+**Pages are compressed on the way out** (`mutint_common/compression.py`), which takes a Compare
+page to about a tenth. Only finished text and JSON: a stored file is streamed, by byte range where
+a genome browser asks, and is never touched.
+
 **It looks like the per-sample table because it is built from the same code.** The descriptive
 columns are `breseq_report.describe_mutation` -- the per-sample table's row minus the sample --
 styled by `breseq_table.css` through the same `breseq-*` classes on `<th>` and `<td>`, so a
@@ -3025,7 +3037,7 @@ reads the label.
 and `get_ordered_sample_dict` take `treatment=` (keyword-only, like `include_ancestor`),
 `common.get_treatment` reads `?treatment=` with `get_population`'s rule, and
 `common.get_treatment_names` lists the values in use among the visible samples, so `/stats`,
-the per-sample Mutations page and its picker links, the needle panel's links and
+the per-sample Mutations page and its picker links, and
 mutint-phylogeny's session selection all narrow by it. **Compare's is a tab instead**, the
 Treatments tab, decided in the browser like Samples and offered only when some sample carries
 a treatment (a picker of one entry is a control that does nothing); its sets are decided over
@@ -3528,8 +3540,8 @@ content** on a core page rather than contribute a link, a heading, a handler
 or a name. An app registers from `AppConfig.ready()`:
 
 ```python
-register_overview_panel(self, name='needle_plot', title='Mutation Needle Plot',
-                        template='needle/panel.html', context=needle_panel_context)
+register_overview_panel(self, name='example', title='Example',
+                        template='example/panel.html', context=example_panel_context)
 ```
 
 `/stats` draws the heading and the rule; the panel's template is the **body only**, so two
@@ -3539,9 +3551,8 @@ components cannot disagree about what a section there looks like.
 way to be seen is `register_plugin_urlpatterns` plus `register_nav_item`, which is what
 mutint-compare is. `context_registry` gets *context* onto an experiment view and stops there:
 some template must already be written to render it, which is exactly the compile-time
-knowledge of a plugin core is built not to have. The needle plot is the **mutint-needle**
-component through this seam, and standalone mutint-core has no needle plot at all -- see that
-repo's `CLAUDE.md` for the plot's own design.
+knowledge of a plugin core is built not to have. Core's own Storage panel comes through it, and
+`mutint-example` is the plugin to copy one from.
 
 Four things about the mechanism:
 
@@ -3549,8 +3560,7 @@ Four things about the mechanism:
   a template ships inside the app and a deployment overrides any component's panel by writing
   a file at the same path.
 - **The callable takes `(experiment, request)`**. The request as well, because a panel may
-  legitimately depend on the query string -- the needle plot's sequence picker is a `?contig=`
-  away.
+  legitimately depend on the query string.
 - **Each panel renders on its own**, rather than every panel's context being merged into one
   dict for `{% include %}` to sort out: two panels using the name `data` would otherwise
   silently read each other's. It is also what makes the isolation below expressible at all.
@@ -3564,8 +3574,8 @@ Four things about the mechanism:
 Ordering is INSTALLED_APPS order with no parameter, as with `nav_registry` and
 `about_registry` -- a panel's position is cosmetic.
 
-**Core's own tests may only assert on the panels they register**: assembled, mutint-needle's
-panel is in the list too. Same rule as the About and nav tests.
+**Core's own tests may only assert on the panels they register**: assembled, a plugin's
+panel may be in the list too. Same rule as the About and nav tests.
 
 ### The mutations are drawn from the database, not from a file
 
@@ -3574,7 +3584,7 @@ calls the reads were opened to look at, not only the reference, the gene track a
 
 igv takes features as an inline array, so this needs **no route, no store whitelist slot and
 no `EXTENSION_CONTENT_TYPES` entry**. The module is pure, in the shape `locus.py` and
-`functional_change.py` are, and reads `values_list` tuples the way `get_needle_plot_data` does.
+`functional_change.py` are, and reads `values_list` tuples rather than model instances.
 
 One track is offered: **Mutations** (`annotation`, colored by `functional_change_bucket`).
 A second, **Mutations by sample** (`seg`, one row per sample in `get_ordered_sample_queryset`
@@ -4445,8 +4455,7 @@ All apps use the `mutint_*` namespace. Key apps:
 - **`mutint_stats/`** — The `/stats` page: the Overview's mutation counts, the sample table,
   and whatever the installed components register as panels. **It has no models**: its counts
   are computed by the request that renders them, reading the three or four columns the answer
-  needs as `values_list` tuples instead of materialising every MutationCall. The needle plot is
-  the **mutint-needle** component and reaches the page through `panel_registry`.
+  needs as `values_list` tuples instead of materialising every MutationCall.
 - **`mutint_search/`** — Cross-experiment search.
 - **`mutint_bibliome/`** — `Publication` rows per experiment: the one record of the papers an
   experiment is described in, listed on the Overview through `context_registry` and as links on

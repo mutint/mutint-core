@@ -7,8 +7,7 @@ instead of `&population=1`, and the page would still be a page.
 
 So this asserts the wiring rather than the words: whatever `constants.py` says is what a
 template rendered with a request gets. Dropping `request_vocabulary` from the context
-processors fails here. Two templates link with it -- the per-sample Mutations page's picker and
-mutint-needle's panel -- and Compare, whose pickers were the first user, now decides
+processors fails here. The per-sample Mutations page's picker links with it. Compare, whose pickers were the first user, now decides
 everything in the browser and has none: `test_the_matrix_page_has_no_server_pickers` holds it
 to that, since a picker posting to a view that ignores it would be a control that does
 nothing.

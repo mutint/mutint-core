@@ -39,6 +39,19 @@ def all_not_counted():
             .values_list("pk", "caller_policy") if (policy or {}).get("not_counted")}
 
 
+def experiments_leaving_out():
+    """`{caller: [experiment id, ...]}`: `all_not_counted` the other way round.
+
+    For a query, which then needs one condition per caller left out somewhere rather than one
+    per experiment that leaves one out.
+    """
+    found = {}
+    for experiment_id, names in all_not_counted().items():
+        for name in names:
+            found.setdefault(name, []).append(experiment_id)
+    return found
+
+
 def set_not_counted(experiment, names, user=None):
     """Store which callers do not count; none of them clears the setting. No rebuild.
 

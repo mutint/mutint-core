@@ -119,8 +119,7 @@ def mutation_features(experiment_id, contig=None):
     One feature per mutation rather than per call: this track answers "what was called
     anywhere in this experiment", and `frequency_features` is the per-sample view.
 
-    Read as `values_list` tuples rather than model instances, the `get_needle_plot_data`
-    pattern, and for the same reason: a `Mutation` carries two JSONFields and a gene column of
+    Read as `values_list` tuples rather than model instances: a `Mutation` carries two JSONFields and a gene column of
     up to 19,000 characters, and this needs eight columns.
 
     **Reached through the calls, not through `Mutation.experiment`**, so this track

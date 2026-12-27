@@ -1,7 +1,7 @@
 """Where the callers run on a sample disagree about a mutation in it.
 
-One definition, for the marks in a table's cells, the Disagreements tab and the Overview. They
-disagree when
+One definition, for the marks in a table's cells and the Disagreements tab. They disagree
+when
 
 - one that was run there **could have reported the mutation and did not**
   (`callers.Caller.can_report`: GATK's silence about an IS element insertion says nothing), or
@@ -16,7 +16,6 @@ added the mutation by hand.
 """
 
 import json
-from collections import Counter
 from dataclasses import dataclass
 
 from mutint_experiment import paths
@@ -234,7 +233,6 @@ class Row:
     mutation_type: str
     words: tuple
     verdict: Verdict
-    able: tuple = ()
 
 
 def rows(experiment, sample_ids):
@@ -269,29 +267,5 @@ def rows(experiment, sample_ids):
     for (sample_id, mutation_id), said in words.items():
         able = able_to_report(run[sample_id], *what[mutation_id])
         found.append(Row(sample_id, mutation_id, what[mutation_id][0], tuple(said),
-                         compare(run[sample_id], said, able), tuple(able)))
+                         compare(run[sample_id], said, able)))
     return found
-
-
-def summary(experiment, sample_ids):
-    """The Overview's table: `{samples, disagree, rows: [{found, n, only}]}`, or None with
-    nothing to compare.
-
-    `n` counts a mutation once in each sample. `only` is how many of one caller's no
-    other caller run there could have reported, which is no disagreement.
-    """
-    given = rows(experiment, sample_ids)
-    if not given:
-        return None
-    n, only = Counter(), Counter()
-    for row in given:
-        if row.verdict.found:
-            n[row.verdict.found] += 1
-            only[row.verdict.found] += (len(row.verdict.found) == 1
-                                        and not set(row.able) - set(row.verdict.found))
-    return {"samples": len({row.sample_id for row in given}),
-            "disagree": sum(1 for row in given if row.verdict.disagree),
-            "rows": [{"found": " and ".join(callers.label(key) for key in found),
-                      "single": len(found) == 1, "n": count, "only": only[found]}
-                     for found, count in sorted(n.items(),
-                                                key=lambda item: (-len(item[0]), -item[1]))]}

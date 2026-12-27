@@ -2,7 +2,7 @@
 
 A filter is one reader's view of one experiment, and a shared table cannot be keyed by reader,
 so these pin that no filter reaches here, and that every live mutation is in exactly one
-category of the bar.
+category of the funnel.
 """
 
 from django.test import TestCase
@@ -121,7 +121,7 @@ class MutationCountsTestCase(TestCase):
         self.assertTrue(is_stale("mutation_counts"),
                         "a mutation change must still mark what counts mutations")
 
-    # ---- the bar ---------------------------------------------------------------------
+    # ---- the funnel ---------------------------------------------------------------------
     def _everything(self):
         """One of each shape the categories tell apart, with a type nobody knows."""
         shapes = [("SNP", "nonsense"), ("SNP", "synonymous|nonsynonymous"), ("SNP", None),
@@ -156,16 +156,12 @@ class MutationCountsTestCase(TestCase):
         rebuild_mutation_counts()
         self.client.force_login(user)
 
-        bar = self.client.get("/stats/?experiment_id=%d" % self.experiment.id,
-                              follow=True).context["count_bar"]
-        self.assertEqual(made, bar["n"])
-        listed = [entry["n"] for box in bar["legend"] for entry in box["entries"]]
-        self.assertEqual(made, sum(listed), "the legend is the bar as text")
+        tiles = self.client.get("/stats/?experiment_id=%d" % self.experiment.id,
+                                follow=True).context["tiles"]
+        self.assertIn((made, "Mutation"), [(tile["number"], tile["word"]) for tile in tiles])
         funnel = self.client.get("/overview").context["count_funnel"]
         self.assertEqual(made, funnel["n"])
-        self.assertEqual({entry["key"]: entry["n"] for box in bar["legend"]
-                          for entry in box["entries"] if entry["n"]},
-                         {row["key"]: row["n"] for row in funnel["rows"]})
+        self.assertEqual(made, sum(row["n"] for row in funnel["rows"]))
 
     def test_the_ancestor_and_deleted_experiments_are_left_out(self):
         ancestral, evolved = self._mutation(position=1), self._mutation(position=2)

@@ -11,8 +11,10 @@ from collections import OrderedDict
 
 from django.contrib.auth.models import AnonymousUser, User
 from django.contrib.sessions.middleware import SessionMiddleware
+from django.db import connection
 from django.template import loader
 from django.test import RequestFactory, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from mutint_import import breseq_folder
 from mutint_import.tests import breseq_fixture
@@ -108,6 +110,37 @@ class WhatTheBrowserDecidesByTestCase(_Fixture):
         # Search renders the tag alone, and gets none of Compare's layers.
         for role in ("populations", "treatments", "sample-types", "time", "view-filter"):
             self.assertNotIn('data-role="%s"' % role, html)
+
+
+class LoadingTestCase(_Fixture):
+    def test_the_calls_of_one_mutation_share_it(self):
+        """Built once each: on a large experiment that is most of what Compare costs."""
+        at_100 = [call for call in self.calls if call.mutation.start_position == 100]
+        self.assertEqual(2, len(at_100))
+        self.assertIs(at_100[0].mutation, at_100[1].mutation)
+
+    def test_the_order_of_the_calls_is_not_the_order_of_the_rows(self):
+        """Two mutations at one position included."""
+        for mutation in Mutation.objects.all():
+            mutation.start_position = 100
+            mutation.save()
+        self.calls = get_all_calls_filtered(self.experiment.id)
+        given = [row["id"] for row in self.matrix().rows]
+        self.calls.reverse()
+        self.assertEqual(sorted(given), given)
+        self.assertEqual(given, [row["id"] for row in self.matrix().rows])
+
+    def test_no_row_or_cell_asks_the_database(self):
+        def queries():
+            with CaptureQueriesContext(connection) as asked:
+                self.matrix()
+            return len(asked)
+
+        self.matrix()       # the experiment remembers its reference after this
+        whole = queries()
+        # One mutation fewer, and still a call in each sample: an empty one is looked up.
+        self.calls = [call for call in self.calls if call.mutation.start_position == 100]
+        self.assertEqual(whole, queries())
 
 
 class CurateColumnTestCase(_Fixture):

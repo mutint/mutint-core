@@ -2,7 +2,7 @@
 
 Some of what is user-facing in MutInt is not computed at read time. The Overview's installation-wide totals
 and phylogeny's trees are the same idea: **a table that is a function of the mutations,
-recomputed when they change**. (The needle plot, the Overview's counts, and the convergent and
+recomputed when they change**. (The Overview's counts, and the convergent and
 fixed sets on Compare all used to be, and are computed by the request now.) The Django cache framework is not used for any of it — `CACHES` is LocMemCache and
 would be per-process.
 
@@ -107,7 +107,7 @@ run_rebuilds(experiment_id)      # "so recompute it"   -- expensive
 Marking is cheap enough to do from any request, including one that invalidates data across
 every experiment at once — deleting a project is exactly that, since the Overview's totals
 count the whole installation. Note what that caller does anyway: it passes `only=` naming the
-two aggregates, because removing one experiment cannot make another's needle plot wrong, and
+two aggregates, because removing one experiment cannot make another's trees wrong, and
 `request_rebuild()` with no experiment and no `only=` would mark every derived thing there is. Running happens in one of three
 places: eagerly at the end of an import, lazily by the page that reads the data, or in bulk
 from `./mutint rebuild`.

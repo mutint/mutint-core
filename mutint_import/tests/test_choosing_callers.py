@@ -101,6 +101,16 @@ class CountingTestCase(_Case):
         mine, theirs = self.sample().pk, self.sample(other).pk
         self.assertEqual({(mine, 100), (mine, 120), (theirs, 100), (theirs, 140)}, found)
 
+    def test_the_query_does_not_grow_with_the_experiments_that_leave_a_caller_out(self):
+        def size():
+            return str(counted_calls(MutationCall.objects.all()).query).count("EXISTS")
+
+        set_not_counted(self.experiment, ["gatk", "manual"])
+        before = size()
+        for name in ("two", "three"):
+            set_not_counted(self.new_experiment(name), ["gatk", "manual"])
+        self.assertEqual(before, size())
+
     def test_a_sample_with_no_counted_results_is_unknown(self):
         self.drop({"Ara-1_900gen_c1.gd": GATK})
         late = Sample.objects.get(time_point=900)
@@ -250,7 +260,7 @@ class PagesTestCase(_Case):
         query = {"experiment_id": other.pk}
         for path in ("/curate/", "/mutations/breseq", "/stats"):
             page = self.client.get(path, query, follow=True).content.decode()
-            for word in ("disagreements", "caller-cell\"", "Compare callers", "Caller agreement"):
+            for word in ("disagreements", "caller-cell\"", "Compare callers"):
                 self.assertNotIn(word, page, path)
 
     def test_the_sample_page_says_who_found_what(self):
@@ -278,12 +288,6 @@ class PagesTestCase(_Case):
         self.client.logout()
         self.assertEqual(403, self.client.get("/mutations/compare_callers", {
             "sample_id": self.sample().pk, "first": "breseq", "second": "gatk"}).status_code)
-
-    def test_the_overview_says_how_far_they_agree(self):
-        page = self.get("/stats/")
-        self.assertEqual(3, page.context["agreement"]["disagree"])
-        self.assertEqual({"breseq and GATK": 1, "breseq": 1, "GATK": 1},
-                         {row["found"]: row["n"] for row in page.context["agreement"]["rows"]})
 
     def test_the_browser_says_who_did_not(self):
         mutation = MutationCall.objects.get(mutation__start_position=120).mutation_id

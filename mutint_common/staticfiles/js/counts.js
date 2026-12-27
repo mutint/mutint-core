@@ -24,6 +24,17 @@
         return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
     }
 
+    /* Two bars no key separates. Samples of one population at one timepoint go by name,
+       digits by value: the server pads names to a width, which puts "2-1" before "1-1-b". */
+    function compareTied(a, b) {
+        if (a.bar.sample !== undefined && a.bar.population === b.bar.population
+                && a.bar.time_point === b.bar.time_point) {
+            var c = String(a.bar.sample).localeCompare(String(b.bar.sample), "en", { numeric: true });
+            if (c) { return c; }
+        }
+        return a.i - b.i;
+    }
+
     function start() {
         var root = document.getElementById("counts-page");
         if (!root || !window.mutintCountBars) { return; }
@@ -91,7 +102,8 @@
         /* The rows in the chosen order, each with its label color and whether it starts a
            group. The server sends the Overview's order -- population, then timepoint -- so
            every other order is a stable sort on it by the keys it names: a treatment (none
-           last), then a timepoint (none last), with the server's order breaking ties. That
+           last), then a timepoint (none last), with the server's order breaking ties, and the
+           sample's name last of all. That
            is what makes "timepoint, then population" keep populations in their own order
            within a timepoint. A population's bar has no timepoint, so lumped by population
            the timepoint key ties everywhere and only the treatment orders move anything. */
@@ -116,7 +128,7 @@
                     var c = compareKey(a.bar[order.keys[k]], b.bar[order.keys[k]]);
                     if (c) { return c; }
                 }
-                return a.i - b.i;
+                return compareTied(a, b);
             });
             /* Rules between groups only where some group has several rows: with one row
                each -- a population lumped by population, or one sample per population -- a
@@ -219,7 +231,10 @@
         draw();
     }
 
-    if (document.readyState === "loading") {
+    // Under node there is no page, only the test of the order.
+    if (typeof document === "undefined") {
+        module.exports = { compareTied: compareTied };
+    } else if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", start);
     } else {
         start();

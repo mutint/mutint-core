@@ -29,6 +29,9 @@ deliberately: two call sites used to pass an experiment id positionally into the
 this repo has a scar from a `request` landing in a `sample_type` parameter and silently dropping
 every population sample from two pages.
 
+For a page that lists many samples, add `across_samples=True`. Each mutation is then built once and
+shared by all its calls, so treat `call.mutation` as read-only.
+
 If you want counts rather than rows, use `filtered_mutation_call_queryset`, which returns
 `(queryset, ignored_genes)` — the frequency cutoff applied in SQL, plus the genes you still have
 to test per row, because "every gene this mutation touches is on the ignore list" is a set-subset

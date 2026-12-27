@@ -92,20 +92,24 @@ def filtered_mutation_call_queryset(mutation_call_queryset, *, view_filter=None)
     return mutation_call_queryset.exclude(exclusion), view_filter.genes_set
 
 
-def filter_mutation_calls(mutation_call_queryset, *, filter_type=None, view_filter=None):
+def filter_mutation_calls(mutation_call_queryset, *, filter_type=None, view_filter=None,
+                          across_samples=False):
     """The reader's filter applied, as a list of rows ready to render.
 
     :param filter_type: 'AMP' to *exclude* amplifications, 'NOT_AMP' to keep only them. The
         values read backwards and always have; `get_table_body` is the caller that passes one.
     :param view_filter: the reader's filter, or None for unfiltered.
+    :param across_samples: for a listing of many samples, where one mutation has many calls.
+        Each related object is then built once and shared by its calls, which on a large
+        experiment is most of the time a listing takes. For one sample a join is cheaper.
     :return: mutation calls, sorted and loaded with their related objects
     """
     queryset, ignored_genes = filtered_mutation_call_queryset(
         mutation_call_queryset, view_filter=view_filter)
 
-    queryset = queryset.select_related(
-        paths.to_experiment(paths.FROM_CALL), 'mutation'
-    ).order_by(*sample_order("sample__"))
+    related = (paths.to_experiment(paths.FROM_CALL), 'mutation')
+    queryset = (queryset.prefetch_related(*related) if across_samples
+                else queryset.select_related(*related)).order_by(*sample_order("sample__"))
     if not filter_type and not ignored_genes:
         return list(queryset)
 

@@ -281,6 +281,8 @@ def get_base_settings(base_dir, mutint_core_dir=None):
         },
 
         'MIDDLEWARE': [
+            # First, so that it compresses what every other one has finished with.
+            'mutint_common.compression.CompressPagesMiddleware',
             'django.middleware.common.CommonMiddleware',
             # Django's, plus an opt-out a view can set. SESSION_SAVE_EVERY_REQUEST
             # writes a session row on every request, and the Import data page's progress poll

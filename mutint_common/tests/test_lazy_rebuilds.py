@@ -10,10 +10,8 @@ short of `./mutint rebuild` that would ever correct them.
 The sharpest case was one page: `/stats` renders `get_experiment_summary`, which refreshed, and
 the needle plot's data, which did not -- two numbers derived from the same mutations,
 disagreeing in the same viewport. **Neither is stored any more**, so that particular
-disagreement is now impossible rather than merely tested for. The assertion that they still
-agree has moved to `mutint_needle`, which is where the plot lives now and the only place both
-halves can be read; what is left here is the half core owns, which is that nothing is
-registered to rebuild the plot.
+disagreement is now impossible rather than merely tested for. What is left here is that nothing is registered to
+rebuild the plot's table.
 
 Each remaining test has the same shape: make the data current, change the mutations *behind*
 the reader's back, mark stale the way a filter edit does, and read through the public entry
@@ -45,9 +43,7 @@ class LazyRebuildTestCase(EditorTestCase):
 
         There is no stored copy to be stale now. What core can still assert is that nobody is
         registered to keep one -- `get_rebuilders` skips an unknown name silently, so a
-        rebuilder coming back for a table that no longer exists would be quiet. That the
-        plot itself reflects a change immediately is asserted in `mutint_needle`, which is the
-        only place the plot can be read from.
+        rebuilder coming back for a table that no longer exists would be quiet.
         """
         from mutint_common.rebuild_registry import get_rebuilder
 

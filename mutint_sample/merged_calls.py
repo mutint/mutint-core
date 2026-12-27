@@ -67,12 +67,12 @@ def counting_calls(queryset, view_filter=None):
     For asking which mutations or samples there are, where it makes no difference which caller
     leads; `counted_calls` for one row each.
     """
-    from mutint_experiment.caller_policy import all_not_counted
+    from mutint_experiment.caller_policy import experiments_leaving_out
 
     queryset = primary_calls(queryset)
-    for experiment_id, names in all_not_counted().items():
+    for name, experiment_ids in experiments_leaving_out().items():
         queryset = queryset.exclude(
-            _by(names), **{paths.to_experiment_id(paths.FROM_CALL): experiment_id})
+            _by([name]), **{paths.to_experiment_id(paths.FROM_CALL) + "__in": experiment_ids})
     return without_callers(queryset, getattr(view_filter, "hide_callers", ()))
 
 
@@ -167,13 +167,13 @@ def samples_with_results(sample_ids):
     A sample with neither is unknown rather than free of mutations: its caller's results were
     deleted, never imported, or are left out.
     """
-    from mutint_experiment.caller_policy import all_not_counted
+    from mutint_experiment.caller_policy import experiments_leaving_out
 
     sample_ids = list(sample_ids)
     run = CallSet.objects.filter(sample_id__in=sample_ids)
-    for experiment_id, names in all_not_counted().items():
-        run = run.exclude(caller__in=names,
-                          **{"sample__" + paths.to_experiment_id(): experiment_id})
+    for name, experiment_ids in experiments_leaving_out().items():
+        run = run.exclude(caller=name,
+                          **{"sample__" + paths.to_experiment_id() + "__in": experiment_ids})
     return (set(run.values_list("sample_id", flat=True))
             | set(counting_calls(MutationCall.objects.filter(sample_id__in=sample_ids)).order_by()
                   .values_list("sample_id", flat=True).distinct()))

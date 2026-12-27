@@ -225,7 +225,7 @@ main Overview's site-wide totals. Both are described in
 ## What is not here
 
 - **No table per plugin by default.** Four of the six shipped plugins define no models at all
-  — compare, converge, fixation and the needle plot are computed by the request that renders
+  — compare, converge and fixation are computed by the request that renders
   them, and were faster for it. `mutint_phylogeny` stores one table, and what it stores is a
   cache it deletes rather than derived data it repairs.
 - **No `TimePoint`, `Isolate` or `TechnicalReplicate`.** A sample's `time_point` is a float

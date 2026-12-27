@@ -19,8 +19,6 @@
     <link rel="stylesheet" type="text/css"
           href="{% static "vendor/datatables-bundle-bs336/datatables.min.css" %}"/>
 
-    <script type="text/javascript"
-            src="{% static "vendor/datatables-bundle-bs336/datatables.min.js" %}"></script>
     <script type="text/javascript">
         $(document).ready(function () {
             $('#runs').DataTable({
@@ -178,21 +176,8 @@
     </div>
     {% endif %}
     {% include "number_tiles.html" with compact=True %}
-    {% include "count_bar.html" %}
 
     {% if callers_not_counted %}<p id="callers-not-counted">{{ callers_not_counted }}</p>{% endif %}
-    {% if agreement %}
-    <h2>Caller agreement</h2>
-    <table class="table table-condensed" id="caller-agreement" style="width: auto;">
-        <thead><tr><th>Found by</th><th>Mutations</th></tr></thead>
-        <tbody>{% for row in agreement.rows %}
-            <tr><td>{% if row.single %}Only {% endif %}{{ row.found }}</td>
-                <td>{{ row.n|intcomma }}{% if row.only %} <span style="color: #666;">({{ row.only|intcomma }} of a kind no other caller reports)</span>{% endif %}</td></tr>
-        {% endfor %}</tbody>
-    </table>
-    <p>Counted once in each of the {{ agreement.samples }} sample{{ agreement.samples|pluralize }} that several callers were run on.
-        {% if agreement.disagree %}{% if can_edit %}<a href="/curate/disagreements?experiment_id={{ experiment_id }}">{{ agreement.disagree|intcomma }} disagreement{{ agreement.disagree|pluralize }}</a>{% else %}{{ agreement.disagree|intcomma }} disagreement{{ agreement.disagree|pluralize }}{% endif %} not settled.{% endif %}</p>
-    {% endif %}
 
     <h2>Sample sequencing stats</h2>
     <div class="row">
@@ -252,9 +237,7 @@
     {% comment %} Whatever the installed components contribute to this page. The heading and
        the rule are drawn here rather than by each panel, so two components cannot disagree
        about what a section on this page looks like -- a panel's template is its body only.
-       See mutint_common/panel_registry.py. The needle plot was the first panel and used to be
-       written out at exactly this point, in this app; it is the mutint-needle component now,
-       and a deployment without it has no such section rather than an empty one. {% endcomment %}
+       See mutint_common/panel_registry.py. {% endcomment %}
     {% for panel in panels %}
         {% if not forloop.first %}<hr>{% endif %}
         <h2>{{ panel.title }}</h2>

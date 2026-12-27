@@ -9,6 +9,7 @@ from django.db.models import Count
 from mutint_experiment import paths
 from mutint_experiment.ancestor import exclude_ancestor_samples
 from mutint_sample.models import Sample
+from mutint_sample.util import get_evolved_call_queryset
 
 
 def tile(number, word, *, url="", kind="", large=False):
@@ -21,8 +22,14 @@ def _plain_tile(number, word):
     return tile(number, word, large=True)
 
 
-def experiment_tiles(experiment, mutations):
-    """An experiment's numbers. `mutations` is the N of the bar under them, so the two agree."""
+def _evolved_mutations(experiment):
+    """How many distinct mutations its samples carry."""
+    return (get_evolved_call_queryset(experiment.id)
+            .order_by().values("mutation_id").distinct().count())
+
+
+def experiment_tiles(experiment):
+    """An experiment's numbers."""
     # One row per place a sample can sit, which is all four numbers from one query.
     places = list(
         exclude_ancestor_samples(
@@ -38,5 +45,5 @@ def experiment_tiles(experiment, mutations):
         _plain_tile(len({(population, time_point) for population, time_point, _, _ in places
                               if time_point is not None}), "Time point"),
         _plain_tile(sum(total for _, _, _, total in places), "Sample"),
-        _plain_tile(mutations, "Mutation"),
+        _plain_tile(_evolved_mutations(experiment), "Mutation"),
     ]

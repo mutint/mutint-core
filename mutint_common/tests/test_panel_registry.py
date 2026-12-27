@@ -1,15 +1,13 @@
 """The seam that lets a component put its own content on the experiment Overview.
 
-Core registers one panel of its own -- Storage, from `mutint_experiment` -- and the needle
-plot, which was the last thing written into `/stats` directly, is the mutint-needle component
-now. Every test here still registers its own and unregisters it afterwards, which is the only
+Core registers one panel of its own -- Storage, from `mutint_experiment`. Every test here registers its own and unregisters it afterwards, which is the only
 way core *can* test the mechanism: asserting on what is absent from a shared registry is a
 statement about the install set rather than about core, and would fail the moment a component
 that registers a panel is installed beside it.
 
 **Every assertion here is about this test's own panels, never about the whole list.** These
 were written comparing the rendered list outright, which passed standalone and failed four
-ways under `./mutint test` the first time it ran, because mutint-needle's panel is in it. The
+ways under `./mutint test` the first time it ran, because a plugin's panel was in it. The
 rule is the same one the About-page and nav tests learned: a shared registry's contents are a
 fact about the deployment, and the only thing core can assert is what core put there.
 """
@@ -85,7 +83,7 @@ class RenderedPanelTestCase(TestCase):
     def _mine(self, panels, *names):
         """Only the panels this test registered, in order.
 
-        Whatever else is installed registers panels too -- mutint-needle is one -- and they
+        Whatever else is installed may register panels too, and they
         are in the same list. Asserting on the list itself is asserting on the install set.
         """
         return [p for p in panels if p["name"] in names]
@@ -98,8 +96,7 @@ class RenderedPanelTestCase(TestCase):
         return request
 
     def test_the_context_callable_gets_the_experiment_and_the_request(self):
-        """Both, because a panel may legitimately depend on the query string -- the needle
-        plot's sequence picker is a `?contig=` away."""
+        """Both, because a panel may legitimately depend on the query string."""
         seen = {}
 
         def context(experiment, request):

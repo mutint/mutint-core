@@ -150,16 +150,15 @@ warning rather than breaking a page that is mostly other components' content.
 ```python
 from mutint_common.panel_registry import register_overview_panel
 
-register_overview_panel(self, name='needle_plot',
-                        title='Mutation Needle Plot',
-                        template='needle/panel.html',
-                        context=needle_panel_context)
+register_overview_panel(self, name='example',
+                        title='Example',
+                        template='example/panel.html',
+                        context=example_panel_context)
 ```
 
 `/stats` draws a heading and your rendered template under the counts and the sample table it
 owns itself. Your `context` callable takes `(experiment, request)` and returns a dict — the
-request as well as the experiment, because a panel may legitimately depend on the query string:
-the needle plot's sequence picker is a `?contig=` away.
+request as well as the experiment, because a panel may legitimately depend on the query string.
 
 **Your template is the body only.** The heading and the rule above it are drawn by the page, so
 two components cannot disagree about what a section there looks like.
@@ -170,10 +169,8 @@ dropped with a logged warning and the rest of the page renders — the same post
 entry whose route will not reverse.
 
 This is the seam to reach for when what you have is *one panel and not a page*.
-[`mutint-needle`](https://github.com/mutint/mutint-needle) — the mutation needle plot — is a component
-that registers a panel and an About section and nothing else whatever: no URL, no nav entry, no
-model, no migration. Before this registry existed it had to live in mutint-core, for no better
-reason than that `/stats` is where it is drawn.
+[`mutint-example`](https://github.com/mutint/mutint-example) registers one beside its page. A
+component may also register a panel and nothing else: no URL, no nav entry, no model.
 
 ## Data you keep in the store
 

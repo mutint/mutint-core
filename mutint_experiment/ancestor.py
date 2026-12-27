@@ -3,7 +3,7 @@
 An ALE starts from an ancestor, and that ancestor already differs from the reference genome.
 Those differences are the starting line rather than evolution: convergence should not count
 them as convergent, fixation should not report them fixed in every flask because they were
-there before the first one, and the needle plot should not plot them.
+there before the first one, and no plot should draw them.
 
 **One designation, one exclusion.** `Experiment.ancestor` names one sample. Everything
 below derives from that column; there is nothing else to configure and nothing to keep in

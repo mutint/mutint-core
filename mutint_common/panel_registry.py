@@ -8,8 +8,7 @@ page rather than contribute a link, a heading, a handler or a name.
 **Why this exists.** Every earlier way for a plugin to be seen was a page of its own --
 `register_plugin_urlpatterns` plus `register_nav_item`, which is what mutint-compare,
 mutint-fixation and mutint-converge are. Something that is one panel and not a page had no seam
-at all, so it had to live in core: the needle plot sat in `mutint_stats` beside the Overview's
-counts for no better reason than that `/stats` is where it is drawn. `context_registry` gets
+at all, so it had to live in core. `context_registry` gets
 context onto an experiment view and stops there -- the template still has to name the block
 that renders it, which is exactly the compile-time knowledge of a plugin core is built not to
 have.
@@ -56,10 +55,10 @@ def register_overview_panel(app_config, name, title, template, context=None):
     title       the heading the page draws above the panel. The panel's template is the body
                 only: the page owns the heading level and the rule above it, so panels from
                 different components cannot disagree about what a section looks like.
-    template    template name for the body, e.g. 'needle/panel.html'.
+    template    template name for the body, e.g. 'example/panel.html'.
     context     optional callable(experiment, request) -> dict, merged into the template's
                 context. Both arguments, because a panel may legitimately depend on the query
-                string -- the needle plot's sequence picker is a `?contig=` away.
+                string.
 
     Returns the name it registered under, as `plugin_registry.register_post_experiment_hook`
     does, so a caller has something to unregister in a test.

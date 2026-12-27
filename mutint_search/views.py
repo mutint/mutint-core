@@ -89,7 +89,7 @@ def _get_mutation_calls(search_include_param_list, search_exclude_param_list):
     # Unfiltered, and deliberately. Search spans experiments and a reader's filter belongs to
     # one, so there is no single value to apply; the page's own frequency boxes are its filter.
     # It used to apply each experiment's shared row, which is what its summary line said.
-    mutation_calls = filter_mutation_calls(call_qryset)
+    mutation_calls = filter_mutation_calls(call_qryset, across_samples=True)
     return mutation_calls
 
 
