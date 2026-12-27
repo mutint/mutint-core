@@ -135,7 +135,7 @@ BAR_GROUPS = ((NARROW, "Base substitutions"), (WIDE, "Other mutations"))
 #: what draws it. The words are read under their group's heading in a legend; anywhere a
 #: category stands alone it goes by `category_name`.
 BAR_CATEGORIES = (
-    ("mob", "Insertion sequence", WIDE, "#CC79A7"),
+    ("mob", "Mobile element insertion", WIDE, "#CC79A7"),
     ("indel", "Indel or multibase substitution (≤ 50 bp)", WIDE, "#999999"),
     ("large_deletion", "Deletion (> 50 bp)", WIDE, "#000000"),
     ("large_insertion", "Insertion or amplification (> 50 bp)", WIDE, "#56B4E9"),
@@ -178,7 +178,7 @@ def bar_category(glyph, mutation_type=""):
 
 #: The wide categories' names in the plural, which adding an s to the end would not make.
 _PLURALS = {
-    "mob": "Insertion sequences",
+    "mob": "Mobile element insertions",
     "indel": "Indels or multibase substitutions (≤ 50 bp)",
     "large_deletion": "Deletions (> 50 bp)",
     "large_insertion": "Insertions or amplifications (> 50 bp)",

@@ -76,7 +76,7 @@ class BarCategoryTestCase(SimpleTestCase):
         legend = glyphs.count_legend()
         self.assertEqual(["Base substitutions", "Other mutations"], [b["title"] for b in legend])
         self.assertEqual("Intergenic", legend[0]["entries"][0]["words"])
-        self.assertEqual("Insertion sequence", legend[1]["entries"][-1]["words"])
+        self.assertEqual("Mobile element insertion", legend[1]["entries"][-1]["words"])
 
     def test_every_glyph_has_a_category_of_its_own(self):
         # A glyph core adds later must be given a category here, not fall through.

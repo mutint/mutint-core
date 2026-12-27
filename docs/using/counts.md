@@ -18,13 +18,13 @@ A sample or population with nothing left after this still gets a bar, with *N* =
 ## The kinds of mutation
 
 The colours are the ones *Recurrent*'s Count plots use. A bar is a thick part for indels,
-large deletions and insertions, insertion sequences and other structural changes. A thinner
-part continues it for base substitutions: nonsense, nonsynonymous, synonymous, RNA gene or
+large deletions and insertions, mobile element insertions and other structural changes.
+A thinner part continues it for base substitutions: nonsense, nonsynonymous, synonymous, RNA gene or
 pseudogene, and intergenic.
 
 Tick **Hatch predicted inactivating** to hatch the part of each segment made of mutations
-predicted to inactivate a gene: a nonsense SNP, a frameshift, an insertion sequence in its
-first 80%, and so on, as *breseq* decides it.
+predicted to inactivate a gene: a nonsense SNP, a frameshift, a mobile element
+insertion in its first 80%, and so on, as *breseq* decides it.
 
 ## Colour and order
 
