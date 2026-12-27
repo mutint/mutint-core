@@ -58,7 +58,7 @@ def taxon_ranks():
     return [{"word": RANK_WORDS[rank][n != 1], "n": n} for rank, n in taxon_counts().items() if n]
 
 
-def pictured_organisms(user, limit=16):
+def pictured_organisms(user, limit=18):
     """Pictures for a grid, of the species with the most experiments first.
 
     A picture says what an experiment is of, so only the experiments this reader can open count.

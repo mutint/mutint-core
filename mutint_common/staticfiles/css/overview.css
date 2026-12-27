@@ -30,7 +30,7 @@ a.overview-tile:hover, a.overview-tile:focus { text-decoration: none; background
 #experiment-organism { overflow: visible; }
 #experiment-organism .titled-box-title { border-radius: 6px 0 0 6px; }
 .organism-picture { position: relative; flex: 0 0 auto; padding: 6px 14px; cursor: help; }
-.organism-picture img { display: block; height: 56px; max-width: 110px; object-fit: contain; }
+.organism-picture img { display: block; height: 36px; max-width: 70px; object-fit: contain; }
 .organism-picture-credit { display: none; position: absolute; z-index: 5; right: 0; top: 100%; width: 270px; padding: 8px 12px; background: #fff; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, .15); font-size: 12px; cursor: auto; }
 .organism-picture:hover .organism-picture-credit, .organism-picture:focus .organism-picture-credit, .organism-picture:focus-within .organism-picture-credit { display: block; }
 .citation + .citation { margin-top: 10px; }
