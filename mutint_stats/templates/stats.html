@@ -5,6 +5,7 @@
 {% block scripts_and_style %}
     <link rel="stylesheet" href="{% static 'css/overview.css' %}?v={{ asset_version }}">
     <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
+    <script src="{% static "js/mutint_versions.js" %}?v={{ asset_version }}"></script>
     <style>
         /* A shade darker than `.btn-default`, which is white: locking is not one of the
            edit actions beside it, and reads as its own thing without going as loud as the
@@ -143,6 +144,7 @@
         <div class="titled-box-body">{% for study in sequencing.studies %}{% if not forloop.first %}, {% endif %}<a href="{{ study.url }}" target="_blank" rel="noopener">{{ study.number }}</a> ({{ study.samples }} sample{{ study.samples|pluralize }}){% endfor %}{% if sequencing.studies %}. {% endif %}{{ sequencing.with_run }} of {{ sequencing.samples }} sample{{ sequencing.samples|pluralize }} {{ sequencing.with_run|pluralize:"has,have" }} a public run recorded.</div>
     </div>
     {% endif %}
+    {% include "versions/_box.html" %}
     {% include "number_tiles.html" with compact=True %}
     {% include "sample_circles.html" %}
 

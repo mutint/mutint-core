@@ -35,7 +35,11 @@ from mutint_experiment.category_views import (
     study_categories,
 )
 
+from mutint_experiment.version_views import experiment_release, experiment_versions
+
 urlpatterns = [
+    re_path(r'^(?P<pk>[0-9]+)/versions/$', experiment_versions, name="experiment_versions"),
+    re_path(r'^(?P<pk>[0-9]+)/release/$', experiment_release, name="experiment_release"),
     re_path(r'^$', experiments, name="experiments_view"),
     re_path(r'^new/$', experiment_new, name="experiment_new"),
     re_path(r'^create/$', experiment_create, name="experiment_create"),

@@ -229,6 +229,14 @@ prefixes once**: changing one affects only the numbers issued afterwards.
 Turning it on numbers new things. To number what is already there, run
 `./mutint accessions --assign` once (`--dry-run` first).
 
+```python
+MUTINT_ACCESSION_VERSIONS = True
+```
+
+Lets a project admin release versions of those numbers, such as `ABCX000123.2`, each a kept
+copy of the experiment as it then was. Off unless set, and it needs `MUTINT_ACCESSIONS`. See
+[Versions](versions.md).
+
 ## Branding
 
 mutint-core is unbranded: `/` is the project list, the sidebar carries no name, no institution

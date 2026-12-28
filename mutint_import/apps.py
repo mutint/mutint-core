@@ -57,6 +57,15 @@ class ImportConfig(AppConfig):
         register_import_tab("update_annotation", "Update Annotation",
                             import_type="replace_annotation", last=True)
 
+        # The kept archives of released versions: counted, and never offered for clearing,
+        # since keeping them is the whole of what a version is.
+        from mutint_common.storage_registry import register_storage_kind
+        from mutint_import import releases
+        register_storage_kind(
+            self, key='released_versions', label='Released versions',
+            measure=releases.kept_bytes,
+            description="Each released version of the experiment, as it was published.")
+
         # A coverage job's log page links to the sample it built coverage for.
         from mutint_common.job_link_registry import register_job_links
         from mutint_import import tasks

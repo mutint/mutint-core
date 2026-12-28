@@ -86,6 +86,7 @@ nav:
       - Searching: using/searching.md
       - Study categories: using/study-categories.md
       - Public sequencing runs: using/sequencing-runs.md
+      - Versions: using/versions.md
       - Disk space: using/storage.md
   - Extending MutInt:
       - Writing a plugin:

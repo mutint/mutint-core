@@ -138,3 +138,7 @@ a:hover > .overview-map-project, a:focus > .overview-map-project { text-decorati
 .sample-circles-tip[hidden] { display: none; }
 .sample-circles-key { color: #666; }
 @media (max-width: 600px) { .sample-circles-group { display: block; } .sample-circles-treatment { margin-bottom: 6px; } }
+
+/* The Versions box: one row per released version. */
+.mutint-versions { margin-bottom: 8px; }
+.mutint-versions td { padding: 1px 18px 1px 0; vertical-align: top; }

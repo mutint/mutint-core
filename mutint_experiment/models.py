@@ -69,9 +69,19 @@ class Project(SoftDeleteMixin):
     description = models.CharField(max_length=300)
     #: Its permanent public number, or null: see `mutint_experiment.accessions`.
     accession = models.CharField(max_length=20, unique=True, editable=False, **blank_field)
+    #: How many versions of it have been released; 0 is never. Shown after the number, as
+    #: `EVOX000123.2`. See `mutint_import.releases`.
+    version = models.PositiveIntegerField(default=0, editable=False)
 
     def owner(self):
         return self.user.get_full_name()
+
+    @property
+    def accession_shown(self):
+        """Its number as a page shows it: with its version, where one has been released."""
+        from mutint_experiment import accessions
+
+        return accessions.display(self)
 
     def experiments(self):
         return live(Experiment.objects.filter(project=self))
@@ -203,6 +213,9 @@ class Experiment(SoftDeleteMixin):
     caller_policy = models.JSONField(**blank_field)
     #: Its permanent public number, or null: see `mutint_experiment.accessions`.
     accession = models.CharField(max_length=20, unique=True, editable=False, **blank_field)
+    #: How many versions of it have been released; 0 is never. Shown after the number, as
+    #: `EVOX000123.2`. See `mutint_import.releases`.
+    version = models.PositiveIntegerField(default=0, editable=False)
 
     class Meta:
         verbose_name_plural = "experiments"
@@ -269,6 +282,13 @@ class Experiment(SoftDeleteMixin):
             return self.date.strftime("%Y-%m-%d")
         return ''
 
+    @property
+    def accession_shown(self):
+        """Its number as a page shows it: with its version, where one has been released."""
+        from mutint_experiment import accessions
+
+        return accessions.display(self)
+
     def experiment_context(self) -> dict:
         """The four things base.html needs to render the experiment in the sidebar.
 
@@ -295,8 +315,8 @@ class Experiment(SoftDeleteMixin):
             "experiment_id": self.id,
             "project_name": self.project.name if self.project else "",
             "project_id": self.project_id,
-            "experiment_accession": self.accession,
-            "project_accession": self.project.accession if self.project else None,
+            "experiment_accession": self.accession_shown,
+            "project_accession": self.project.accession_shown if self.project else None,
             # Fifth, and here for the same reason as the other four: every experiment-scoped
             # page renders the shell, and a locked experiment should say so on all of them
             # rather than only on the one page that happens to check.
@@ -320,6 +340,12 @@ class IssuedAccession(models.Model):
         (RESERVED, "reserved"), (LIVE, "live"), (RETIRED, "retired")])
     note = models.TextField(blank=True, default="")
     issued_at = models.DateTimeField(auto_now_add=True)
+    #: What a withdrawn number's page says, since the object is not there to ask: what it was
+    #: called, when it went, whether anybody could see it, and the number that took its place.
+    title = models.CharField(max_length=300, blank=True, default="")
+    withdrawn_at = models.DateTimeField(**blank_field)
+    was_public = models.BooleanField(default=False)
+    replaced_by = models.CharField(max_length=20, blank=True, default="")
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["kind", "number"],
@@ -327,6 +353,63 @@ class IssuedAccession(models.Model):
 
     def __str__(self):
         return self.accession
+
+
+class Release(models.Model):
+    """One released version of an experiment: a kept copy of its archive.
+
+    Named by the experiment's accession number and not by a foreign key, so that it outlives
+    the experiment. `mutint_import.releases` is the only writer."""
+
+    accession = models.CharField(max_length=20, db_index=True)
+    version = models.PositiveIntegerField()
+    released_at = models.DateTimeField(auto_now_add=True)
+    released_by = models.ForeignKey(User, on_delete=models.SET_NULL, related_name="+",
+                                    **blank_field)
+    note = models.TextField(blank=True, default="")
+    #: Of what the archive holds, leaving out when it was written and every number in it.
+    digest = models.CharField(max_length=64)
+    name = models.CharField(max_length=300, blank=True, default="")
+    #: The project's number then, for the withdrawn experiment's page.
+    project = models.CharField(max_length=20, blank=True, default="")
+    size = models.BigIntegerField(default=0)
+    #: Which layout of archive the kept file is (`archive.VERSION` when it was written), so
+    #: that what is kept in an old layout can be counted before a reader is ever retired.
+    archive_version = models.PositiveIntegerField(default=1)
+    #: `[{accession, version, name, files, digest}]`, one per sample in it.
+    samples = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["accession", "version"],
+                                               name="one_release_per_version")]
+        ordering = ["accession", "version"]
+
+    def __str__(self):
+        return "%s.%d" % (self.accession, self.version)
+
+
+class ProjectRelease(models.Model):
+    """One version of a project: which of its experiments it held, and at which version.
+
+    A list and not a second copy; its data is those experiments' own releases."""
+
+    accession = models.CharField(max_length=20, db_index=True)
+    version = models.PositiveIntegerField()
+    released_at = models.DateTimeField(auto_now_add=True)
+    released_by = models.ForeignKey(User, on_delete=models.SET_NULL, related_name="+",
+                                    **blank_field)
+    note = models.TextField(blank=True, default="")
+    name = models.CharField(max_length=300, blank=True, default="")
+    #: `[{accession, version, name}]`.
+    experiments = models.JSONField(default=list)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["accession", "version"],
+                                               name="one_project_release_per_version")]
+        ordering = ["accession", "version"]
+
+    def __str__(self):
+        return "%s.%d" % (self.accession, self.version)
 
 
 class Population(models.Model):

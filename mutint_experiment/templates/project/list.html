@@ -71,7 +71,7 @@
             {% for project, publications in project_dic %}
             <tr>
                 <td></td>
-                {% if numbered %}<td class="mutint-accession-cell">{{ project.accession|default_if_none:"" }}</td>{% endif %}
+                {% if numbered %}<td class="mutint-accession-cell">{{ project.accession_shown }}</td>{% endif %}
                 <td>
                     <a href="/project/{{ project.id }}" class="mutint-project-name">{{ project.name|italicize_names }}</a>
                 </td>

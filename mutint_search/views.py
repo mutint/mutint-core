@@ -32,8 +32,13 @@ VIEWS = (("experiments", "By experiment"), ("mutations", "By mutation"), ("sampl
 
 def search(request):
     # An accession number names one thing, so typing it goes there.
-    named = accessions.find(request.GET.get("gene"), request.user)
+    number, version = accessions.split(request.GET.get("gene"))
+    named = accessions.find(number, request.user)
     if named is not None:
+        # A version typed with it goes to that version's page, which is a 404 of its own
+        # where there is no such version.
+        if version is not None and accessions.versions_enabled():
+            return redirect("/%s.%d" % (named.accession, version))
         return redirect(accessions.address(named))
 
     # So does a public sequencing run, experiment, submission, BioSample or study, when a

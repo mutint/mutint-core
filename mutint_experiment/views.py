@@ -2,6 +2,7 @@ from django.shortcuts import get_object_or_404, render
 from mutint_experiment.models import live
 from django.shortcuts import redirect
 from . import accessions, categories
+from .version_views import versions_box
 from .models import Project, Experiment, StudyCategory
 from .utils import get_user_projects, get_all_user_exps
 from .permissions import (
@@ -109,6 +110,7 @@ def project_detail(request, pk):
             "all_categories": StudyCategory.objects.all(),
             "can_edit": can_edit_project(request.user, project),
             "can_admin": can_admin_project(request.user, project),
+            "versions": versions_box(project, request.user),
             # The Publication column is drawn only when some experiment has one: a column
             # that is empty on every row is a column to read past.
             "show_publications": experiments.filter(publication__isnull=False).exists(),
@@ -134,15 +136,6 @@ def experiment_detail(request, pk):
 
 
 
-
-
-def accession_redirect(request, accession):
-    """`/EVOX000123` to the page of what it names. One that is unknown, private or deleted is the
-    same 404, so asking says nothing about which."""
-    obj = accessions.find(accession, request.user)
-    if obj is None:
-        raise Http404("No such page.")
-    return redirect(accessions.address(obj))
 
 
 # --- create / delete ---------------------------------------------------------------------
@@ -527,6 +520,9 @@ def experiment_delete(request, pk):
     if experiment.deleted_at is None:
         experiment.soft_delete(request.user)
         _mark_totals_stale('experiment deleted')
+        # A released experiment leaving is a change to its project's data.
+        from mutint_import import releases
+        releases.note_experiment_withdrawn(experiment, request.user)
     return JsonResponse({"experiment_id": experiment.id,
                          "deleted_at": experiment.deleted_at})
 

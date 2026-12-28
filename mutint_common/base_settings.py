@@ -104,6 +104,12 @@ def get_base_settings(base_dir, mutint_core_dir=None):
         # Empty issues none and shows none. See mutint_experiment/accessions.py.
         'MUTINT_ACCESSIONS': {},
 
+        # Versions of those numbers: `EVOX000123.2`. On, a project admin releases a version of
+        # an experiment, a copy of which is kept for good and can be downloaded as it was. Off,
+        # the default, no page, export or API payload has a trace of versions. Needs
+        # MUTINT_ACCESSIONS. See mutint_import/releases.py.
+        'MUTINT_ACCESSION_VERSIONS': False,
+
         # Managed store that mutint-core owns and operates: uploaded .gd, BAM/BAI, and the
         # per-experiment reference. Every path under here is derived from a database
         # primary key,

@@ -33,7 +33,8 @@ target's. A lock is not carried, and nothing about the project is: the drop land
 experiment somebody already created inside a project they already own.
 
 **Accession numbers are carried and not applied.** An archive loaded where it came from is a
-copy, and must not take the original's. `./mutint import --restore-accessions` asks for them.
+copy, and must not take the original's. `./mutint import --restore-accessions` asks for them,
+and brings back the version each thing was at with them, where the site has versions.
 
 Written and read side by side, like `vcf_import` and `vcf_export`, so the two halves cannot
 drift apart about what a key means.
@@ -70,6 +71,10 @@ logger = logging.getLogger("mutint_import.archive")
 MANIFEST = "mutint.json"
 FORMAT = "mutint-archive"
 #: The newest layout this reads. `_manifest_and_files` writes 2 only where 1 cannot say it.
+#: **It only goes up, and no older layout is ever dropped from the reader**: an exported file
+#: and a released version (`mutint_import.releases`) are both kept as written, for good.
+#: A new layout brings a frozen archive of itself to `tests/fixtures/archives/`, where
+#: `test_archive_formats` imports every one.
 VERSION = 2
 REFERENCE_DIR = "reference"
 SAMPLES_DIR = "samples"
@@ -147,6 +152,10 @@ def _manifest_and_files(experiment):
             "callers_not_counted": list(caller_policy.not_counted(experiment)),
             **_accession(experiment),
         },
+        # The project's number, and its version where the site has them: an import lands in a
+        # project somebody already made, and reads this only to put a version back.
+        **({"project": _accession(experiment.project)}
+           if experiment.project and _accession(experiment.project) else {}),
         "reference": {
             "gff3": "%s/%s" % (REFERENCE_DIR, store.REFERENCE_GFF3),
             "fasta": "%s/%s" % (REFERENCE_DIR, store.REFERENCE_FASTA),
@@ -170,8 +179,12 @@ def _manifest_and_files(experiment):
 
 
 def _accession(obj):
-    """Its accession number as a manifest key, where this site shows them and it has one."""
-    return {"accession": obj.accession} if accessions.shown(obj) else {}
+    """Its accession number as a manifest key, where this site shows them and it has one;
+    and the version it is at, where the site releases versions. An import ignores both."""
+    if not accessions.shown(obj):
+        return {}
+    released = accessions.versions_enabled() and getattr(obj, "version", 0)
+    return {"accession": obj.accession, **({"version": obj.version} if released else {})}
 
 
 def _sample_entry(sample, file):
@@ -323,14 +336,25 @@ def calls_of(entry):
     return entry.get("calls") or [{"file": entry["file"]}]
 
 
-def write_archive(experiment, fileobj):
-    """Write the experiment's archive as a zip to `fileobj`; returns the manifest."""
+def archive_parts(experiment):
+    """`(manifest, {file: text})`: everything an archive holds but the reference's two files.
+
+    Apart from `write_parts` so that a release can read what it is about to keep, and say
+    which version each thing is at, before anything is written."""
     manifest, files = _manifest_and_files(experiment)
     if reference_store.stored_reference(experiment.id) is None:
         raise ArchiveError("%s's reference files could not be read from the store."
                            % (experiment.name,))
-    root = slug(experiment.name)
+    texts = {}
+    for file, (sample, sources) in files.items():
+        write = export_vcf_text if file.endswith(".vcf") else export_gd_text
+        texts[file] = write(sample, sources, ignored=True)
+    return manifest, texts
 
+
+def write_parts(experiment, manifest, texts, fileobj):
+    """Write `archive_parts`' answer as a zip to `fileobj`."""
+    root = slug(experiment.name)
     with zipfile.ZipFile(fileobj, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("%s/%s" % (root, MANIFEST),
                          json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
@@ -338,10 +362,14 @@ def write_archive(experiment, fileobj):
         for filename in (store.REFERENCE_GFF3, store.REFERENCE_FASTA):
             archive.write(store.experiment_reference_path(experiment.id, filename),
                           "%s/%s/%s" % (root, REFERENCE_DIR, filename))
-        for file, (sample, sources) in files.items():
-            write = export_vcf_text if file.endswith(".vcf") else export_gd_text
-            text = write(sample, sources, ignored=True)
+        for file, text in texts.items():
             archive.writestr("%s/%s" % (root, file), text)
+
+
+def write_archive(experiment, fileobj):
+    """Write the experiment's archive as a zip to `fileobj`; returns the manifest."""
+    manifest, texts = archive_parts(experiment)
+    write_parts(experiment, manifest, texts, fileobj)
     return manifest
 
 
@@ -503,12 +531,32 @@ def accession_refusals(experiment, manifest):
 @transaction.atomic
 def restore_accessions(experiment, manifest, imported):
     """Give the experiment and its samples the numbers they had where the archive was written."""
-    if manifest["experiment"].get("accession"):
-        accessions.claim(experiment, manifest["experiment"]["accession"], revive=True)
+    versions = accessions.versions_enabled()
+
+    def restore(obj, described):
+        if not described.get("accession"):
+            return
+        accessions.claim(obj, described["accession"], revive=True)
+        # The version it was at, never lowering one it has here.
+        if versions and isinstance(described.get("version"), int) and described["version"] > obj.version:
+            obj.version = described["version"]
+            obj.save(update_fields=["version"])
+
+    restore(experiment, manifest["experiment"])
     for entry in manifest["samples"]:
         sample = imported.get(entry["file"])
-        if sample is not None and entry.get("accession"):
-            accessions.claim(sample, entry["accession"], revive=True)
+        if sample is not None:
+            restore(sample, entry)
+    # The project's version too, where the experiment has landed in the project it left.
+    # Its number is not claimed here: nothing else about a project is carried either.
+    described, project = manifest.get("project") or {}, experiment.project
+    if versions and project is not None:
+        project.refresh_from_db(fields=["accession", "version"])
+    if (versions and project is not None and project.accession
+            and project.accession == described.get("accession")
+            and isinstance(described.get("version"), int) and described["version"] > project.version):
+        project.version = described["version"]
+        project.save(update_fields=["version"])
 
 
 @transaction.atomic

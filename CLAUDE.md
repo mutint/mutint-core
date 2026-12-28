@@ -95,7 +95,7 @@ things cause it:
    of the command currently running it, so it kills itself and exits 144. If you want to clear
    a genuinely orphaned run, match on the Python process (`pkill -f "django test"`) instead.
 
-**Baseline: 3879 run, 0 failures** standalone; **4893** assembled (both 2026-12-27). Count from one
+**Baseline: 3920 run, 0 failures** standalone; **4936** assembled (both 2026-12-27). Count from one
 run, CI's or your own: adding up parts run in separate processes counts a test class twice where
 one test module imports it from another.
 The suite is green; treat *any* failure as yours. **Re-measure rather than adjusting these by
@@ -5080,6 +5080,62 @@ from `experiment_context()`'s `experiment_accession` and `project_accession`. Ti
 spots -- Compare's column headings, the Counts rows, a tree's tips -- carry it in the tooltip.
 `/EVOX000123` and the Search box lead to the object, and an unknown, private or deleted one is
 the same 404. `./mutint accessions` lists the ledger and numbers what has none.
+
+### A number has versions, where a site releases them
+
+`MUTINT_ACCESSION_VERSIONS = True` (ALEdb; off by default, and it needs `MUTINT_ACCESSIONS`)
+makes `EVOX000123` into `EVOX000123.2`. Off, no page, export or API payload has a trace of it.
+`mutint_import/releases.py` is the only writer, and `docs/using/versions.md` is the guide.
+
+- **A release is a kept copy of the experiment's archive**, exactly as `archive.py` writes
+  one, at `components/mutint_releases/<EVOX>/<version>.zip` in the store. So an old version
+  is downloaded as it was published, and nothing new says what a version holds. No reads.
+- **Only a release makes a version.** A project admin presses **Release version** with a
+  note; imports and edits change the data freely in between, and the pages show the data as
+  it stands. `changed_since` compares a digest of what a release would hold now with the
+  latest one's. It costs an export, so the Versions box asks for it after the page has drawn.
+- **Three kinds, three rules.** An experiment goes up at every release, and one with nothing
+  changed is refused. A sample goes up only when its own file or manifest entry changed. A
+  project goes up whenever something under it is released or a released experiment is
+  withdrawn; its version is a `ProjectRelease`, a list of its experiments and the version
+  each was at, and its download is those kept archives zipped together. **Release project**
+  releases every changed experiment as one project version.
+- **The digest leaves out when the archive was written and every number and version in it**,
+  or two copies of one experiment would differ.
+- **`Release` and `ProjectRelease` name their object by number, not by foreign key**, and the
+  files are under that number, so both outlive it. A withdrawn thing's versions stay on disk
+  and are not served.
+- **The number stored and matched is always the bare one.** `accessions.display(obj)` and the
+  models' `accession_shown` add the version for a page; `accessions.split` reads one off
+  what was typed. `/EVOX000123.2` is that version's page, for all three kinds, under the live
+  project's read permission.
+- **A number whose object is gone has a page**, with versions on: `note_withdrawal`
+  (`pre_delete`, while the project can still be asked whether it was public) keeps the name,
+  the date and that answer on the ledger row, and a superuser adds why and what replaced it
+  on the page itself. It answers 410, and only for a thing that was public; an experiment in
+  the trash counts as withdrawn. With versions off it is the 404 it always was.
+- **The import lock is held** for a release, and the file is removed if its transaction
+  fails. Releasing is `can_admin_project` and refuses a locked experiment.
+- **The first release must come before the first update**: until an experiment has a
+  version, an update replaces data nothing kept. `./mutint releases --all --note "…"`.
+- **Every archive layout ever written must stay readable**, because a kept version is
+  never rewritten and neither is a file somebody exported. `archive.VERSION` only goes up and
+  the reader keeps the older layouts. `mutint_import/tests/fixtures/archives/v<N>.zip` is one
+  archive of each, written by the code of its day and never regenerated;
+  `test_archive_formats` imports them all and fails until a new layout adds its own.
+  `Release.archive_version` (and `./mutint releases --list`) says which layout each kept
+  file is in.
+- **The kept files are the record and the tables an index of them.** Each kept archive's
+  manifest has a `release` section (note, date, who, digest, each sample's version), and each
+  project version is a `<version>.json` beside them. So a rebuilt site gets everything back:
+  `./mutint import --restore-accessions` restores each number **and the version it was at**
+  (the manifest carries `version` for the experiment, its samples and its project), and
+  `./mutint releases --import <folder>` (`releases.adopt`) rebuilds every `Release` and
+  `ProjectRelease` row from the files `--export` copied out, or from the store's own. Adopt
+  raises versions to the newest it finds and never lowers one.
+- **A version with no kept file still counts.** Where only the numbers came back, the box
+  says which version this is and that the earlier files are not kept here, and the next
+  release is the one after it.
 
 ### An experiment travels as an archive
 

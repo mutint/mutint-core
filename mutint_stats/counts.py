@@ -102,7 +102,7 @@ def experiment_counts(experiment, view_filter=None):
         bar = _empty_bar(sample.label, sample, palette, treatment_palette, sample.time_point)
         bar["sample"] = sample.name or ""
         if accessions.shown(sample):
-            bar["accession"] = sample.accession
+            bar["accession"] = accessions.display(sample)
         mutations = by_sample_ids.get(sample.id, set())
         for mutation_id in sorted(mutations):
             _add(bar, kinds[mutation_id])

@@ -1,0 +1,33 @@
+{% comment %} The versions of a project or an experiment, and the button that releases one.
+   `versions` is `version_views.versions_box`'s answer, absent where the site releases none.
+   The page loads sweetalert and js/mutint_versions.js. Whether the data has changed since
+   the newest version is asked after the page has drawn, since answering costs an export.
+   {% endcomment %}
+{% if versions %}
+<div class="titled-box" id="versions-box" data-kind="{{ versions.kind }}" data-pk="{{ versions.pk }}"
+     data-number="{{ versions.number }}">
+    <div class="titled-box-title">Versions</div>
+    <div class="titled-box-body">
+        {% if versions.releases %}
+        <table class="mutint-versions">
+            {% for release in versions.releases %}
+            <tr>
+                <td><a href="/{{ release.accession }}.{{ release.version }}">{{ release.accession }}.{{ release.version }}</a></td>
+                <td>{{ release.released_at|date:"j M Y" }}</td>
+                <td>{{ release.note }}</td>
+                <td><a href="/{{ release.accession }}.{{ release.version }}/download">Download</a></td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+        {% if versions.version %}<p>This is version {{ versions.version }}. The earlier versions' files are not kept on this site.</p>
+        {% else %}<p>No version has been released. Until one is, an update replaces data that nothing has kept.</p>{% endif %}
+        {% endif %}
+        <p id="versions-state" class="text-muted" hidden></p>
+        {% if versions.can_release %}
+        <button type="button" class="btn btn-default btn-sm" id="versions-release">Release {% if versions.kind == "project" %}project{% else %}version{% endif %}</button>
+        <span id="versions-error" style="color: #a00;"></span>
+        {% endif %}
+    </div>
+</div>
+{% endif %}

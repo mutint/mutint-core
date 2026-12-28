@@ -19,7 +19,9 @@ from mutint_experiment.permissions import set_primary_owner
 from mutint_sample.models import Sample
 
 NUMBERS = {"project": "TSTP", "experiment": "TSTX", "sample": "TSTS"}
-ON = override_settings(MUTINT_ACCESSIONS=NUMBERS)
+# Versions off, whatever the site running these has: with them on a deleted thing's number
+# has a page of its own, which `mutint_import.tests.test_releases` covers.
+ON = override_settings(MUTINT_ACCESSIONS=NUMBERS, MUTINT_ACCESSION_VERSIONS=False)
 
 
 def make(user, name="exp", samples=2, project=None):
@@ -48,7 +50,8 @@ class SettingTestCase(TestCase):
                dict(NUMBERS, sample="T"), dict(NUMBERS, sample="TOOLONGXX"), dict(NUMBERS, other="TSTO"),
                dict(NUMBERS, sample=3), "TSTX"]
         for value, errors in [(v, 0) for v in good] + [(v, 1) for v in bad]:
-            with self.subTest(value), override_settings(MUTINT_ACCESSIONS=value):
+            with self.subTest(value), override_settings(MUTINT_ACCESSIONS=value,
+                                                        MUTINT_ACCESSION_VERSIONS=False):
                 self.assertEqual(len(accessions.check_setting()), errors)
 
     @override_settings(MUTINT_ACCESSIONS={})   # a site that numbers things draws more

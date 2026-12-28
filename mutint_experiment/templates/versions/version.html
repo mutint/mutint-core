@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ number }}.{{ version }}{% endblock %}
+{% block header %}{{ number }}.{{ version }}{% endblock %}
+{% block scripts_and_style %}
+    <link rel="stylesheet" href="{% static 'css/overview.css' %}?v={{ asset_version }}">
+{% endblock %}
+{% block content %}
+    {% comment %} One released version of a project, an experiment or a sample: what it was,
+       when and why it was released, and its data as it was then. {% endcomment %}
+    <p id="version-what">Version {{ version }} of the {{ kind }}
+        <a href="{{ address }}">{{ name|italicize_names }}</a>{% if within %}, released in <a href="/{{ within }}">{{ within }}</a>{% endif %}.
+        {% if version != current %}<b>This is not the newest version</b>, which is
+        <a href="/{{ number }}.{{ current }}">{{ number }}.{{ current }}</a>.{% endif %}</p>
+
+    <div class="titled-box">
+        <div class="titled-box-title">Released</div>
+        <div class="titled-box-body">{{ release.released_at|date:"j F Y" }}{% if release.note %}: {{ release.note }}{% endif %}</div>
+    </div>
+    <div class="titled-box">
+        <div class="titled-box-title">Data</div>
+        <div class="titled-box-body">
+            <a class="btn btn-default btn-sm" id="version-download" href="{{ download }}">Download {{ number }}.{{ version }}</a>
+            {% if kind == "experiment" %}The reference and each sample's mutations, as an archive another MutInt can import.
+            {% elif kind == "project" %}Each experiment's archive, as it was at this version.
+            {% else %}This sample's mutations, as they were at this version.{% endif %}
+        </div>
+    </div>
+
+    {% if experiments %}
+    <div class="titled-box" id="version-experiments">
+        <div class="titled-box-title">Experiments</div>
+        <div class="titled-box-body">{% for one in experiments %}<a href="/{{ one.accession }}.{{ one.version }}">{{ one.accession }}.{{ one.version }}</a> {{ one.name|italicize_names }}<br>{% endfor %}</div>
+    </div>
+    {% endif %}
+    {% if samples %}
+    <div class="titled-box" id="version-samples">
+        <div class="titled-box-title">Samples</div>
+        <div class="titled-box-body">{% for one in samples %}<a href="/{{ one.accession }}.{{ one.version }}">{{ one.accession }}.{{ one.version }}</a> {{ one.name }}{% if not forloop.last %}; {% endif %}{% endfor %}</div>
+    </div>
+    {% endif %}
+    {% if versions|length > 1 %}
+    <div class="titled-box" id="version-others">
+        <div class="titled-box-title">All versions</div>
+        <div class="titled-box-body">{% for other in versions %}{% if other == version %}<b>{{ number }}.{{ other }}</b>{% else %}<a href="/{{ number }}.{{ other }}">{{ number }}.{{ other }}</a>{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+    </div>
+    {% endif %}
+{% endblock %}

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Project {{ project.name }}{% endblock %}
-{% block header %}Project: {% accession project.accession as number %}{% if number %}<span class="mutint-numbered">{% endif %}<span class="mutint-project-name">{{ project.name|italicize_names }}</span>{% if number %}{{ number }}</span>{% endif %}{% endblock %}
+{% block header %}Project: {% accession project.accession_shown as number %}{% if number %}<span class="mutint-numbered">{% endif %}<span class="mutint-project-name">{{ project.name|italicize_names }}</span>{% if number %}{{ number }}</span>{% endif %}{% endblock %}
 {% block scripts_and_style %}
     <script type="text/javascript">
         var project_id = {{ project.id }};
@@ -14,6 +14,8 @@
     <script src="//cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2014-11-29/FileSaver.min.js"></script>
     {# For alert#}
     <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
+    <link rel="stylesheet" href="{% static 'css/overview.css' %}?v={{ asset_version }}">
+    <script src="{% static "js/mutint_versions.js" %}?v={{ asset_version }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -35,6 +37,7 @@
         <div class="panel-body">{{ project.description|italicize_names|linebreaks }}</div>
     </div>
     {% endif %}
+    {% include "versions/_box.html" %}
     <div class="row">
         <p class="project-intro">Click on an
             <span class="mutint-experiment-name">experiment's name</span>
@@ -74,7 +77,7 @@
             {% for experiment in experiments %}
                 <tr data-experiment-id="{{ experiment.id }}">
                     <td></td>
-                    {% if numbered %}<td class="mutint-accession-cell">{{ experiment.accession|default_if_none:"" }}</td>{% endif %}
+                    {% if numbered %}<td class="mutint-accession-cell">{{ experiment.accession_shown }}</td>{% endif %}
                     <td>
                         <a href="/experiment/{{ experiment.id }}" class="mutint-experiment-name">{{ experiment.name|italicize_names }}</a>
                     </td>

@@ -79,7 +79,7 @@
         {% for experiment in experiments %}
             <tr data-experiment-id="{{ experiment.id }}">
                 <td></td>
-                {% if numbered %}<td class="mutint-accession-cell">{{ experiment.accession|default_if_none:"" }}</td>{% endif %}
+                {% if numbered %}<td class="mutint-accession-cell">{{ experiment.accession_shown }}</td>{% endif %}
                 <td>
                     <a href="/experiment/{{ experiment.id }}" class="mutint-experiment-name">{{ experiment.name|italicize_names }}</a>
                 </td>

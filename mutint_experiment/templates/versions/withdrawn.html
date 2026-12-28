@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}{{ gone.accession }} withdrawn{% endblock %}
+{% block header %}{{ gone.accession }}{% endblock %}
+{% block scripts_and_style %}
+    <link rel="stylesheet" href="{% static 'css/overview.css' %}?v={{ asset_version }}">
+{% endblock %}
+{% block content %}
+    {% comment %} A number whose project, experiment or sample is gone. The number is never
+       used again, and this is all it leads to. {% endcomment %}
+    <p id="withdrawn-what"><b>{{ gone.accession }} has been withdrawn.</b>
+        It was the {{ gone.kind }}{% if gone.title %} <i>{{ gone.title }}</i>{% endif %}{% if gone.withdrawn_at %}, withdrawn on {{ gone.withdrawn_at|date:"j F Y" }}{% endif %}.</p>
+    {% if gone.note %}<p id="withdrawn-why">{{ gone.note }}</p>{% endif %}
+    {% if gone.replaced_by %}<p id="withdrawn-replaced">Replaced by <a href="/{{ gone.replaced_by }}">{{ gone.replaced_by }}</a>.</p>{% endif %}
+    <p class="text-muted">The number will not be given to anything else.</p>
+    {% if can_say_why %}
+    <form method="post" action="/{{ gone.accession }}/withdrawn/" id="withdrawn-form" style="max-width: 600px; margin-top: 2em;">
+        {% csrf_token %}
+        <div class="form-group">
+            <label for="withdrawn-note">Why it was withdrawn</label>
+            <textarea class="form-control" id="withdrawn-note" name="note" rows="2">{{ gone.note }}</textarea>
+        </div>
+        <div class="form-group">
+            <label for="withdrawn-replaced-by">Replaced by</label>
+            <input class="form-control" id="withdrawn-replaced-by" name="replaced_by" value="{{ gone.replaced_by }}"
+                   autocomplete="off" placeholder="The number that took its place, if one did">
+        </div>
+        <button type="submit" class="btn btn-default">Save</button>
+        <span class="text-muted">Shown to everybody who opens this number.</span>
+    </form>
+    {% endif %}
+{% endblock %}

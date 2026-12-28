@@ -409,7 +409,7 @@ def build_matrix(mutation_calls, sample_dict, *, experiment=None, labels="plain"
                             flags=tuple(flags_of(sample)),
                             url=sample_page_url(sample, experiment), palette=palette[index],
                             treatment=sample.treatment or "",
-                            accession=accessions.shown(sample),
+                            accession=accessions.display(sample),
                             treatment_palette=treatment_order.get(sample.treatment),
                             population_id=sample.population_id,
                             population=sample.population_name or "",

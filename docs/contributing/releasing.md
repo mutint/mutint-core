@@ -161,3 +161,19 @@ migration the new first.
 `./mutint check` passes with a migration graph that cannot be loaded. So does starting a shell.
 Only `migrate` and `test` find it, which is why both appear in the procedure above and why the
 guard against this is a test rather than a system check.
+
+## The archive layout only grows
+
+An experiment's archive (`mutint_import/archive.py`) is kept in two places nothing ever
+rewrites: a file somebody exported, and every released version on a site that has them
+(`mutint_import/releases.py`). So a change to the layout is permanent in the other direction
+too: **every layout the writer has produced must stay readable.**
+
+To change it:
+
+1. Raise `archive.VERSION` and teach the reader the new layout **beside** the old ones.
+2. Write one archive in the new layout and commit it as
+   `mutint_import/tests/fixtures/archives/v<N>.zip`, with what it holds in `HOLDS` in
+   `test_archive_formats.py`. That test fails until you do.
+3. Leave the older `v<N>.zip` files alone. They were written by the code of their day, and
+   regenerating one with today's writer would test nothing.

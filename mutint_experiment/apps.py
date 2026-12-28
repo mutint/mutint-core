@@ -43,4 +43,6 @@ class ExperimentConfig(AppConfig):
                        "mutint_sample.Sample"):
             post_delete.connect(accessions.retire, sender=sender,
                                 dispatch_uid="mutint_experiment.accessions." + sender)
+            pre_delete.connect(accessions.note_withdrawal, sender=sender,
+                               dispatch_uid="mutint_experiment.withdrawal." + sender)
         register(accessions.check_setting)

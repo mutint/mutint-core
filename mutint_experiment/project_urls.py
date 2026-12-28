@@ -18,7 +18,11 @@ from mutint_experiment.views import (
     project_update, projects,
 )
 
+from mutint_experiment.version_views import project_release, project_versions
+
 urlpatterns = [
+    re_path(r'^(?P<pk>[0-9]+)/versions/$', project_versions, name="project_versions"),
+    re_path(r'^(?P<pk>[0-9]+)/release/$', project_release, name="project_release"),
     re_path(r'^$', projects, name="projects_view"),
     re_path(r'^new/$', project_new, name="project_new"),
     re_path(r'^create/$', project_create, name="project_create"),

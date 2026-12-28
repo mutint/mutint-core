@@ -186,7 +186,7 @@
                        by id. See the style block for which shows. `data-sort` is what the
                        column sorts by. The save script sends no source_name, which parse_rows
                        reads as "leave it". {% endcomment %}
-                    {% if numbered %}<td class="mutint-accession-cell" data-sort="{{ sample.accession|default_if_none:"" }}">{{ sample.accession|default_if_none:"" }}</td>{% endif %}
+                    {% if numbered %}<td class="mutint-accession-cell" data-sort="{{ sample.accession|default_if_none:"" }}">{{ sample.accession_shown }}</td>{% endif %}
                     <td data-sort="{{ sample.treatment }}"{% if not any_treatment %} class="sb-unused"{% endif %}><span class="sb-view">{{ sample.treatment }}</span>
                         <input autocomplete="off" type="text" class="form-control input-sm sb-treatment sb-edit" maxlength="100"
                                id="sb-treatment-{{ sample.id }}" list="sb-treatments"

@@ -47,6 +47,13 @@ class SupplementalDataMixin(models.Model):
     class Meta:
         abstract = True
 
+    @property
+    def accession_shown(self):
+        """Its number as a page shows it: with its version, where one has been released."""
+        from mutint_experiment import accessions
+
+        return accessions.display(self)
+
     def record(self, kind, component=None):
         """One group, or `{}` -- so a caller never has to guard on an absent key."""
         component = component or self.COMPONENT
@@ -152,6 +159,9 @@ class Sample(SupplementalDataMixin):
     treatment = models.CharField(max_length=100, db_index=True, **blank_field)
     #: Its permanent public number, or null: see `mutint_experiment.accessions`.
     accession = models.CharField(max_length=20, unique=True, editable=False, **blank_field)
+    #: How many versions of it have been released; 0 is never. Shown after the number, as
+    #: `EVOS000123.2`. See `mutint_import.releases`.
+    version = models.PositiveIntegerField(default=0, editable=False)
     #: What the file or folder this was imported from was called. `source_name`, because
     #: `sample_name` on a model called `Sample` says nothing about which of its several
     #: names it is -- this is the one the import read, not the one the product displays.

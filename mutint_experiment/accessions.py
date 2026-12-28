@@ -13,6 +13,13 @@ none and draws none; a deployment that publishes its data sets it.
 `ensure` is called where objects are made, once an import is over. It is not a `post_save`
 handler: that would number an experiment before the archive it is restored from could.
 
+**A number may have versions**, `EVOX000123.2`, where `MUTINT_ACCESSION_VERSIONS` is on. The
+number is still the bare one everywhere it is stored or matched; `display` adds the version
+for a page, and `split` reads one off what somebody typed. `mutint_import.releases` makes them.
+
+**A number whose object is gone says so.** `note_withdrawal` keeps what the withdrawn page
+needs on the ledger row, since nothing else will be left to ask.
+
 `claim` and `reserve` are for commands and scripts. Whoever can claim can take `EVOX999999`, and
 every later number then follows it.
 """
@@ -53,6 +60,28 @@ def enabled():
 def shown(obj):
     """Its number where the site shows them, else ""."""
     return (obj.accession or "") if enabled() else ""
+
+
+def versions_enabled():
+    """Whether this site releases versions of what it numbers."""
+    return enabled() and bool(getattr(settings, "MUTINT_ACCESSION_VERSIONS", False))
+
+
+def display(obj):
+    """Its number as a page shows it: with the version, where it has been released."""
+    number = shown(obj)
+    if number and versions_enabled() and getattr(obj, "version", 0):
+        return "%s.%d" % (number, obj.version)
+    return number
+
+
+def split(typed):
+    """`(number, version)` from `EVOX000123.2` as typed; the version None when there is none."""
+    typed = (typed or "").strip().upper()
+    number, dot, version = typed.partition(".")
+    if dot and not (version.isdigit() and int(version) > 0):
+        return typed, None
+    return number, (int(version) if dot else None)
 
 
 def text(kind, number):
@@ -227,6 +256,88 @@ def retire(sender, instance, **kwargs):
             state=IssuedAccession.RETIRED)
 
 
+def note_withdrawal(sender, instance, **kwargs):
+    """`pre_delete` of all three models: keep what its withdrawn page will say.
+
+    Before and not after, because afterwards there is no project left to ask whether anybody
+    could see it."""
+    if not instance.accession:
+        return
+    from django.utils import timezone
+
+    kind = kind_of(instance)
+    try:
+        if kind == SAMPLE:
+            experiment = instance.population.experiment
+            project, title = experiment.project, "%s: %s" % (experiment.name, instance.label)
+        elif kind == EXPERIMENT:
+            project, title = instance.project, instance.name
+        else:
+            project, title = instance, instance.name
+    except Exception:    # a half-deleted chain: the number is still withdrawn
+        project, title = None, ""
+    row = IssuedAccession.objects.filter(accession=instance.accession).first()
+    if row is None:
+        return
+    row.title = row.title or (title or "")[:300]
+    row.withdrawn_at = row.withdrawn_at or timezone.now()
+    row.was_public = bool(project is not None and project.is_public)
+    row.save(update_fields=["title", "withdrawn_at", "was_public"])
+
+
+def say_why(accession, note="", replaced_by=""):
+    """Record why a number was withdrawn and what replaced it. Blank leaves each as it is."""
+    updates = {}
+    if note.strip():
+        updates["note"] = note.strip()
+    replaced_by = replaced_by.strip().upper()
+    if replaced_by:
+        if parse(split(replaced_by)[0]) is None:
+            raise AccessionError("%r is not an accession number of this site." % (replaced_by,))
+        updates["replaced_by"] = replaced_by
+    if updates:
+        IssuedAccession.objects.filter(accession=accession).update(**updates)
+
+
+def withdrawn(accession, user):
+    """What to say of a number whose object is gone or in the trash, or None.
+
+    `{accession, kind, title, withdrawn_at, note, replaced_by}`. Only for one that everybody
+    could see when it went, or for a superuser: a private thing's number tells a stranger
+    nothing, withdrawn or not. None where the site releases no versions, where a number that
+    is gone stays the 404 it was."""
+    parsed = parse((accession or "").strip().upper()) if versions_enabled() else None
+    if parsed is None:
+        return None
+    kind, number = parsed
+    row = IssuedAccession.objects.filter(kind=kind, number=number).first()
+    if row is None or row.state == IssuedAccession.RESERVED:
+        return None
+    if row.state == IssuedAccession.RETIRED:
+        title, when, public = row.title, row.withdrawn_at, row.was_public
+    else:
+        # In the trash: still a row, and not yet for good.
+        related = {PROJECT: (), EXPERIMENT: ("project",),
+                   SAMPLE: ("population__experiment__project",)}
+        obj = (_model(kind).objects.select_related(*related[kind])
+               .filter(accession=row.accession).first())
+        if obj is None:
+            return None
+        experiment = obj.population.experiment if kind == SAMPLE else (
+            obj if kind == EXPERIMENT else None)
+        project = obj if kind == PROJECT else experiment.project
+        trashed = [one.deleted_at for one in (project, experiment)
+                   if one is not None and one.deleted_at]
+        if not trashed:
+            return None
+        title = obj.name if kind != SAMPLE else "%s: %s" % (experiment.name, obj.label)
+        when, public = min(trashed), bool(project is not None and project.is_public)
+    if not (public or (user is not None and user.is_superuser)):
+        return None
+    return {"accession": row.accession, "kind": kind, "title": title, "withdrawn_at": when,
+            "note": row.note, "replaced_by": row.replaced_by}
+
+
 # --- finding -------------------------------------------------------------------------------
 
 
@@ -272,8 +383,11 @@ def check_setting(app_configs=None, **kwargs):
     from django.core.checks import Error
 
     given = getattr(settings, "MUTINT_ACCESSIONS", None)
-    if not given:
+    if not given and not getattr(settings, "MUTINT_ACCESSION_VERSIONS", False):
         return []
+    if not given and getattr(settings, "MUTINT_ACCESSION_VERSIONS", False):
+        return [Error("MUTINT_ACCESSION_VERSIONS needs MUTINT_ACCESSIONS: there is nothing to "
+                      "version on a site that issues no numbers.", id="mutint_experiment.E002")]
     good = (isinstance(given, dict) and set(given) == set(KINDS)
             and all(isinstance(prefix, str) and re.fullmatch("[A-Z]{2,8}", prefix)
                     for prefix in given.values())

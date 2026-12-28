@@ -83,6 +83,18 @@ rebuilding a site from its archives. It imports nothing if any of the numbers is
 
 See [Study categories](study-categories.md).
 
+### Versions
+
+```bash
+./mutint releases --list                         # every released version, as CSV
+./mutint releases --all --note "First release"   # release whatever has changed, per project
+./mutint releases --release EVOX000123 --note "Fixed calls"
+./mutint releases --export history/              # every kept version, for moving a site
+./mutint releases --import history/              # bring them back after the experiments
+```
+
+Only on a site with `MUTINT_ACCESSION_VERSIONS` on. See [Versions](versions.md).
+
 ### Public sequencing runs
 
 ```bash
