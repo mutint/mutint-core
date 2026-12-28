@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Study categories{% endblock %}
+{% block header %}Study categories{% endblock %}
+{% block scripts_and_style %}
+    <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
+{% endblock %}
+{% block content %}
+    {% csrf_token %}
+    <p style="max-width: 60em;">What an experiment can be marked as being for. The whole site shares this list. Anyone who can edit an
+        experiment can choose from it, and only site administrators can change it.</p>
+    <div id="sc-error" style="color: #a00; margin-bottom: 1em;"></div>
+    <table class="table table-striped table-bordered" id="study-category-table">
+        <thead><tr><th style="width: 22%;">Name</th><th>Definition</th><th width="1">Experiments</th><th width="1"></th></tr></thead>
+        <tbody>
+        {% for one in categories %}
+            <tr data-key="{{ one.key }}" data-name="{{ one.name }}" data-n="{{ one.n }}">
+                <td><input type="text" class="form-control input-sm sc-name" autocomplete="off" maxlength="80" aria-label="Name" value="{{ one.name }}"></td>
+                <td><input type="text" class="form-control input-sm sc-definition" autocomplete="off" maxlength="200" aria-label="Definition" value="{{ one.definition }}"></td>
+                <td style="text-align: right; vertical-align: middle;">{% if one.n %}<a href="/experiment/?category={{ one.key }}">{{ one.n }}</a>{% else %}0{% endif %}</td>
+                <td style="white-space: nowrap;">
+                    <button type="button" class="btn btn-primary btn-sm sc-save" disabled>Save</button>
+                    <select class="form-control input-sm sc-merge" autocomplete="off" aria-label="Merge into" style="display: inline-block; width: 11em; margin-left: 10px;">
+                        <option value="">Merge into&hellip;</option>
+                        {% for other in categories %}{% if other.key != one.key %}<option value="{{ other.key }}">{{ other.name }}</option>{% endif %}{% endfor %}
+                    </select>
+                    <button type="button" class="btn btn-danger btn-sm sc-delete" style="margin-left: 10px;">Delete</button>
+                </td>
+            </tr>
+        {% endfor %}
+            <tr id="sc-new">
+                <td><input type="text" class="form-control input-sm sc-name" autocomplete="off" maxlength="80" aria-label="New name" placeholder="New category"></td>
+                <td><input type="text" class="form-control input-sm sc-definition" autocomplete="off" maxlength="200" aria-label="New definition" placeholder="One line saying what it covers"></td>
+                <td></td>
+                <td><button type="button" class="btn btn-primary btn-sm" id="sc-add">+ Add</button></td>
+            </tr>
+        </tbody>
+    </table>
+<script type="text/javascript">
+(function () {
+    "use strict";
+    var root = "/experiment/categories/";
+    function post(path, payload) {
+        window.mutintPost(root + path, payload || {}).then(function () { window.location.reload(); })
+            .catch(function (err) { document.getElementById("sc-error").textContent = err.message; });
+    }
+    function values(row) {
+        return { name: row.querySelector(".sc-name").value, definition: row.querySelector(".sc-definition").value };
+    }
+    function experiments(row) {
+        var n = +row.getAttribute("data-n");
+        return n + " experiment" + (n === 1 ? "" : "s");
+    }
+    document.getElementById("sc-add").addEventListener("click", function () {
+        post("create/", values(document.getElementById("sc-new")));
+    });
+    document.querySelectorAll("#study-category-table tr[data-key]").forEach(function (row) {
+        var path = row.getAttribute("data-key") + "/", name = row.getAttribute("data-name");
+        var save = row.querySelector(".sc-save"), into = row.querySelector(".sc-merge");
+        row.querySelectorAll("input").forEach(function (box) {
+            box.addEventListener("input", function () { save.disabled = false; });
+        });
+        save.addEventListener("click", function () { post(path + "update/", values(row)); });
+        into.addEventListener("change", function () {
+            if (!into.value) { return; }
+            window.mutintConfirmTyped("Merge " + name + " into " + into.options[into.selectedIndex].text + "?",
+                experiments(row) + " will move across, and " + name + " will be gone from the list.",
+                "Merge", "MERGE").then(function (yes) {
+                    if (yes) { post(path + "merge/", { into: into.value }); } else { into.value = ""; }
+                });
+        });
+        row.querySelector(".sc-delete").addEventListener("click", function () {
+            var used = row.getAttribute("data-n") !== "0";
+            (used ? window.mutintConfirmTyped("Delete " + name + "?", experiments(row) + " will lose this category.", "Delete", "DELETE")
+                  : window.mutintConfirm("Delete " + name + "?", "No experiment has it.", "Delete")).then(function (yes) {
+                if (yes) { post(path + "delete/"); }
+            });
+        });
+    });
+})();
+</script>
+{% endblock %}

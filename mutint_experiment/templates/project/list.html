@@ -61,6 +61,7 @@
                            title="Select every row showing"></th>
                 {% if numbered %}<th width="1">Accession</th>{% endif %}
                 <th>Name</th>
+                {% if show_categories %}<th>Category</th>{% endif %}
                 <th>Publications</th>
                 <th>Date</th>
                 <th>Stored data</th>
@@ -74,6 +75,7 @@
                 <td>
                     <a href="/project/{{ project.id }}" class="mutint-project-name">{{ project.name|italicize_names }}</a>
                 </td>
+                {% if show_categories %}<td>{% include "category/labels.html" with categories=project.shown_categories only %}</td>{% endif %}
                 <td>
                     {% for pub in publications %}
                         {% include "bibliome/short.html" %}{% if not forloop.last %}<br>{% endif %}

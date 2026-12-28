@@ -1,4 +1,5 @@
 from django.db import models
+from django.db.models.functions import Lower
 from django.db.models import Q
 from django.db.models.functions import Lower
 from django.contrib.auth.models import User
@@ -101,6 +102,25 @@ class Project(SoftDeleteMixin):
         }
 
 
+class StudyCategory(models.Model):
+    """One kind of study, such as mutation accumulation, from the list the whole site shares.
+    See `mutint_experiment.categories`."""
+
+    #: What addresses and archives name it by; never changed.
+    key = models.SlugField(max_length=90, unique=True)
+    name = models.CharField(max_length=80)
+    definition = models.CharField(max_length=200, blank=True, default="")
+    #: Names and keys it was once known by, from a rename or a merge.
+    former = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [models.UniqueConstraint(Lower("name"), name="one_study_category_per_name")]
+
+    def __str__(self):
+        return self.name
+
+
 class Experiment(SoftDeleteMixin):
     # The primary key is Django's implicit `id`, and used to be an explicit
     # `ale_id = AutoField(primary_key=True)`. Two things were wrong with that.
@@ -128,6 +148,8 @@ class Experiment(SoftDeleteMixin):
     tax_id = models.PositiveIntegerField(null=True, blank=True)
     tax_rank = models.CharField(max_length=30, blank=True, default="")
     lineage = models.JSONField(default=list, blank=True)
+    #: What it was for. See `mutint_experiment.categories`.
+    categories = models.ManyToManyField(StudyCategory, blank=True, related_name="experiments")
 
     # --- the lock ---------------------------------------------------------------------
     #

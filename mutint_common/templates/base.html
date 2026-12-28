@@ -287,6 +287,9 @@
                                {% endcomment %}
                             {% if user.is_superuser %}
                                 <li>
+                                    <a href="{% url 'study_categories' %}">Study categories</a>
+                                </li>
+                                <li>
                                     <a href="{% url 'storage' %}">Storage</a>
                                 </li>
                                 <li>

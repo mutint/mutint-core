@@ -83,6 +83,8 @@ nav:
       - Configuration: using/configuration.md
       - Management commands: using/commands.md
       - Updating: using/updating.md
+      - Searching: using/searching.md
+      - Study categories: using/study-categories.md
       - Disk space: using/storage.md
   - Extending MutInt:
       - Writing a plugin:

@@ -193,11 +193,3 @@ def get_ecocyc_gene_list(gene_list, is_ecocyc_gene: bool = False):
         else:
             url_list.append(each)
     return url_list
-
-
-def get_ref_sequences():
-    return sorted(
-        mutint_sample.models.Mutation.objects.exclude(seq_id__isnull=True).exclude(seq_id='')
-        .values_list('seq_id', flat=True).distinct()
-    )
-

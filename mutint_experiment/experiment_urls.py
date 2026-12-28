@@ -30,10 +30,23 @@ from mutint_experiment.views import (
     experiment_treatment_rename, experiment_update, experiments,
 )
 
+from mutint_experiment.category_views import (
+    categories_assign, category_create, category_delete, category_merge, category_update,
+    study_categories,
+)
+
 urlpatterns = [
     re_path(r'^$', experiments, name="experiments_view"),
     re_path(r'^new/$', experiment_new, name="experiment_new"),
     re_path(r'^create/$', experiment_create, name="experiment_create"),
+
+    # The site's study categories, and setting them on several experiments.
+    re_path(r'^categories/$', study_categories, name="study_categories"),
+    re_path(r'^categories/assign/$', categories_assign, name="categories_assign"),
+    re_path(r'^categories/create/$', category_create, name="category_create"),
+    re_path(r'^categories/(?P<key>[-\w]+)/update/$', category_update, name="category_update"),
+    re_path(r'^categories/(?P<key>[-\w]+)/merge/$', category_merge, name="category_merge"),
+    re_path(r'^categories/(?P<key>[-\w]+)/delete/$', category_delete, name="category_delete"),
 
     re_path(r'^(?P<pk>[0-9]+)/$', experiment_detail, name="experiment_detail"),
     re_path(r'^(?P<pk>[0-9]+)/edit/$', experiment_edit, name="experiment_edit"),

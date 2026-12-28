@@ -27,6 +27,8 @@
             <input type="text" class="form-control" id="ne-name" required autofocus>
         </div>
 
+        {% include "category/checkboxes.html" %}
+
         {% if reference_sources %}
             {% comment %} Optional, and a shortcut rather than a new way of establishing a
                reference: the genome is copied from an experiment that already holds it, which
@@ -139,7 +141,8 @@
         }
         var payload = {
             project: document.getElementById("ne-project").value,
-            name: name
+            name: name,
+            categories: window.mutintStudyCategories()
         };
         if (projectSelect && projectSelect.value && experimentSelect.value) {
             payload.reference_from = experimentSelect.value;

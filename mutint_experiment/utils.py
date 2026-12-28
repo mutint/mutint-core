@@ -1,5 +1,5 @@
 from django.contrib.auth.models import User, Group
-from mutint_experiment.models import Project, Experiment, Population, live
+from mutint_experiment.models import Project, Experiment, live
 from django.core.exceptions import ObjectDoesNotExist
 from mutint_experiment.permissions import accessible_projects
 
@@ -22,12 +22,3 @@ def get_all_user_exps(user):
     """
     return live(Experiment.objects.filter(
         project__in=get_user_projects(user))).order_by('name')
-
-
-def get_strains():
-    """return list of sorted strains"""
-    return sorted(
-        Population.objects.exclude(strain__isnull=True).exclude(strain='')
-        .values_list('strain', flat=True).distinct()
-    )
-

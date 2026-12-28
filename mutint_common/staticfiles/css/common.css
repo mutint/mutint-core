@@ -196,6 +196,14 @@ a.mutint-experiment-name:hover, a.mutint-experiment-name:focus {
 
 /* The `»` between the header's three parts: a path's separator, lighter than the names. */
 .page-header .mutint-header-sep { color: #9aa1a8; font-weight: normal; }
+/* A study category as a link to the experiments that have it (category/labels.html). */
+.study-category { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid #b9dcc7; border-radius: 999px; background: #eff8f2; color: #22643f; font-size: 12px; }
+.study-category:hover, .study-category:focus { background: #d9eee1; color: #174a2d; text-decoration: none; }
+.study-category-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; }
+.study-category-boxes label { display: flex; gap: 8px; margin: 0; font-weight: normal; line-height: 1.3; }
+.study-category-boxes input[type="checkbox"] { flex: none; align-self: flex-start; margin: 2px 0 0; top: 0; }
+.study-category-boxes small { color: #666; }
+
 /* A permanent number by a name: `{% accession %}`. In a page's header it sits under the name,
    whose own baseline stays the line's. */
 .mutint-accession { color: #6b737b; font-size: 12px; font-weight: normal; white-space: nowrap; margin-left: 3px; }

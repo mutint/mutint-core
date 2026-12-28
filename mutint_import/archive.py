@@ -51,6 +51,7 @@ from django.db import transaction
 
 from mutint_common import store
 from mutint_experiment import accessions, caller_policy, paths
+from mutint_experiment import categories as study_categories
 from mutint_experiment.models import Population
 from mutint_import import metadata as sample_metadata
 from mutint_import import reference_store
@@ -141,6 +142,7 @@ def _manifest_and_files(experiment):
             "tax_id": experiment.tax_id,
             "tax_rank": experiment.tax_rank,
             "lineage": experiment.lineage,
+            "categories": [{"key": one.key, "name": one.name} for one in experiment.categories.all()],
             "ancestor": ancestor_file,
             "callers_not_counted": list(caller_policy.not_counted(experiment)),
             **_accession(experiment),
@@ -514,6 +516,9 @@ def apply_manifest(experiment, manifest, imported, user=None):
     target's: the archive is a copy of an experiment, and a copy that kept half of what it
     found would be neither. The ancestor is set last, by file, and cleared when the manifest
     says there is none -- and left alone when it says nothing, which an older manifest may.
+
+    Returns the names of any study categories this site does not have. An import never adds to
+    that list, which is the site administrators'.
     """
     from mutint_bibliome import citation
     from mutint_bibliome.models import Publication
@@ -529,6 +534,12 @@ def apply_manifest(experiment, manifest, imported, user=None):
         experiment.tax_rank = str(described.get("tax_rank") or "")[:30]
         experiment.lineage = described.get("lineage") or []
     experiment.save(update_fields=["name", "notes", "organism", "tax_id", "tax_rank", "lineage"])
+
+    unknown = []
+    if "categories" in described:
+        found, unknown = study_categories.matching(
+            (one.get("key"), one.get("name")) for one in described["categories"] or [])
+        experiment.categories.set(found)
 
     for described_population in manifest.get("populations") or []:
         if not described_population.get("name"):
@@ -583,3 +594,4 @@ def apply_manifest(experiment, manifest, imported, user=None):
             experiment.set_ancestor(ancestor, user)
         elif not described["ancestor"]:
             experiment.clear_ancestor()
+    return unknown

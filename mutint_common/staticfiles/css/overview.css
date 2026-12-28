@@ -70,6 +70,14 @@ a:hover > .overview-map-project, a:focus > .overview-map-project { text-decorati
 .overview-wedge:focus, .overview-block:focus rect { outline: none; stroke: #191919; stroke-width: 3; }
 .overview-wedge-chosen { stroke: #191919; }
 .overview-map { margin-top: 24px; }
+/* Experiments per study category: one color, since the names tell the bars apart. */
+.category-bars { margin-top: 32px; max-width: 900px; }
+.category-bars table { width: 100%; }
+.category-bars th { width: 1%; padding: 3px 12px 3px 0; font-weight: normal; text-align: right; white-space: nowrap; }
+/* The padding is the longest bar's number, so every width is a true share of the longest. */
+.category-bars td { padding-right: 4em; white-space: nowrap; }
+.category-bar { display: inline-block; height: 16px; border-radius: 0 4px 4px 0; background: var(--mutint-experiment); vertical-align: middle; }
+.category-bar-n { margin-left: 7px; vertical-align: middle; }
 .overview-funnel { margin-top: 32px; max-width: 1200px; }
 
 /* An experiment's samples as circles (sample_circles.html). A palette class sets the color, the

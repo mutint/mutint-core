@@ -2113,9 +2113,9 @@ does nothing is worse than no control, and a property is safer than a flag each 
 remember to set.
 
 A page filtering by its own rules passes `own_rules=` rather than rendering an empty summary
-that reads as "no filtering here" when the truth is "different filtering here". Search does,
-because it spans experiments; mutint-phylogeny does, because it encodes frequency in three
-states rather than excluding on it.
+that reads as "no filtering here" when the truth is "different filtering here".
+mutint-phylogeny does, because it encodes frequency in three states rather than excluding on
+it. Search spans experiments, has no one filter to describe, and says its own sentence.
 
 **What it does not claim**: criteria a view hardcodes. Widening it means every caller
 declaring what it passed.
@@ -4961,6 +4961,42 @@ server, and joins a name with no ID to the taxon of that name.
 again for a lineage with no rank but the four the ring draws. The archive
 carries all four fields,
 and one without them changes nothing on import.
+
+### Search answers by experiment first
+
+`mutint_search` is three modules: `query.py` reads the address and builds the queryset, `results.py` lays the
+answer out, and `views.py` is the page and the piece an experiment's row opens.
+
+- **`Search.calls` limits every search to the live experiments the reader can open**, itself and always. No
+  field can lift that, and the form's menus are drawn from the same experiments, since a strain or a reference
+  name can be as private as the mutation.
+- **Every field is optional**, so a link carries only what it uses, and any one filter is a search.
+- **By experiment and By mutation read tuples, not rows**, which is why a search matching most of the site still
+  answers. The matrix is built only when its tab is opened, and refuses past `MOST_CELLS`: a gene hit in fifty
+  experiments is hundreds of sample columns, and as the first thing drawn it hid the answer.
+- **By mutation joins experiments on the reference's name and `allele_key`**, because a `Mutation` row belongs to
+  one experiment.
+
+### Study categories are one list the whole site shares
+
+`StudyCategory` says what an experiment was for, and `Experiment.categories` holds any number of
+them. `mutint_experiment/categories.py` is the logic and `category_views.py` the endpoints.
+
+- **Whoever can edit an experiment assigns them; only a superuser changes the list.** Two spellings
+  of one category are two lists of experiments that each look complete, so nothing else creates one:
+  an archive, a form or a spreadsheet naming an unknown category says so and carries on, or refuses.
+- **`key` never changes, and `former` keeps retired keys and names**, from a rename or a merge, so an
+  old archive or link still matches. `matching` and `find` are the only lookups; what a category is
+  called now outranks what another used to be.
+- **The standard sixteen are a data migration**, holding its own copy of the list. It runs once, so
+  one a site deletes stays deleted. Adding to the standard set takes a new migration.
+- **A form that does not send `categories` leaves them alone; an empty one clears them.** The same
+  goes for a manifest with no `categories` key.
+- **Counts and names come from the experiments the reader can open** (`counts(experiments)`), on the
+  lists, the Overview's bars, Search and the API. The exceptions show the bare list, which is no
+  secret: the checkboxes, the Set categories dialog and `/api/categories/`.
+- **The Overview draws bars, not a ring**, because an experiment can be in several.
+- `./mutint categories --apply` is the operator's and ignores locks, as the other commands do.
 
 ### Accession numbers are permanent, and off by default
 

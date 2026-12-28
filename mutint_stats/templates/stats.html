@@ -122,6 +122,12 @@
         {% organism_picture experiment.organism experiment.lineage %}
     </div>
     {% endif %}
+    {% with categories=experiment.categories.all %}{% if categories %}
+    <div class="titled-box" id="experiment-categories">
+        <div class="titled-box-title">Study category</div>
+        <div class="titled-box-body">{% include "category/labels.html" %}</div>
+    </div>
+    {% endif %}{% endwith %}
     {% if pub_qryset %}
     <div class="titled-box" id="experiment-publications">
         <div class="titled-box-title">Publication{{ pub_qryset|length|pluralize }}</div>

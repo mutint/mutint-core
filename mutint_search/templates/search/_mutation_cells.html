@@ -1,0 +1,3 @@
+{% comment %} breseq's own HTML for a mutation, escaped where it is made; see
+   mutint_import.annotate.display. {% endcomment %}
+<td class="breseq-evidence">{{ row.type }}</td><td class="breseq-seq-id">{{ row.seq_id|safe }}</td><td class="breseq-position"{% if row.position_sort %} data-order="{{ row.position_sort }}"{% endif %}>{{ row.position|safe }}</td><td class="breseq-mutation">{{ row.mutation|safe }}</td><td class="breseq-annotation">{{ row.annotation|safe }}</td><td class="breseq-gene">{{ row.gene|safe }}</td><td class="breseq-description">{{ row.description|safe }}</td>

@@ -45,6 +45,7 @@
                href="/experiment/new/?project={{ project.id }}">+ New experiment</a>
             <button type="button" class="btn btn-danger" id="delete-selected">
                 &minus; Delete selected</button>
+            <button type="button" class="btn btn-default" id="set-categories" style="margin-left: 15px;">Set categories</button>
             <a class="btn btn-default" style="margin-left: 2em;"
                href="/project/{{ project.id }}/edit/">Edit project</a>
             {% if can_admin %}
@@ -62,6 +63,7 @@
                            title="Select every row showing"></th>
                 {% if numbered %}<th width="1">Accession</th>{% endif %}
                 <th>Experiment</th>
+                {% if show_categories %}<th>Category</th>{% endif %}
                 {% if show_publications %}<th>Publication</th>{% endif %}
                 <th>Samples</th>
                 <th>Created</th>
@@ -76,6 +78,7 @@
                     <td>
                         <a href="/experiment/{{ experiment.id }}" class="mutint-experiment-name">{{ experiment.name|italicize_names }}</a>
                     </td>
+                    {% if show_categories %}<td>{% include "category/labels.html" with categories=experiment.categories.all only %}</td>{% endif %}
                     {% if show_publications %}
                     <td>
                         {% for pub in experiment.publication_set.all %}
@@ -102,4 +105,5 @@
     });
 })();
 </script>
+{% if can_edit %}{% include "category/set_many.html" %}{% endif %}
 {% endblock %}

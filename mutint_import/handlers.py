@@ -521,7 +521,15 @@ def handle_archives(experiment, staged_root, paths, user, options=None):
                     import_progress.report(entry)
 
             try:
-                archive.apply_manifest(experiment, manifest, imported, user)
+                unknown = archive.apply_manifest(experiment, manifest, imported, user)
+                if unknown:
+                    entry = {"file": archive.MANIFEST, "mutations": None, "kind": KIND_REFERENCE,
+                             "error": None, "warnings": [
+                                 "This site has no study category %s, so the experiment was not "
+                                 "given it. A site administrator can add it." % name
+                                 for name in unknown]}
+                    results.append(entry)
+                    import_progress.report(entry)
                 if restoring:
                     archive.restore_accessions(experiment, manifest, imported)
             except Exception as exc:

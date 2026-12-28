@@ -119,10 +119,11 @@ def export_experiment_index(request):
                 response = csv_response("experiment_index.csv")
                 writer = csv.writer(response)
                 writer.writerow(['ale_id', 'experiment_name', 'project_id', 'project_name', 'is_public', 'date']
-                                + (['accession'] if accessions.enabled() else []))
+                                + (['accession'] if accessions.enabled() else []) + ['categories'])
                 for e in sorted(exp_list, key=lambda x: x.id):
                     writer.writerow([e.id, e.name, e.project_id, e.project.name, e.project.is_public, e.date_str()]
-                                    + ([e.accession or ''] if accessions.enabled() else []))
+                                    + ([e.accession or ''] if accessions.enabled() else [])
+                                    + ['; '.join(one.name for one in e.categories.all())])
                 return response
         return HttpResponse("Invalid export request.", status=400)
     except Exception:

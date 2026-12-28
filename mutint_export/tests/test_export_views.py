@@ -114,6 +114,7 @@ class ExportViewTestCase(TestCase):
         # published header is its own decision and not this fix's.
         self.assertEqual(str(self.experiment.id), rows[1][0])
         self.assertEqual("E", rows[1][1])
+        self.assertEqual(("categories", ""), (rows[0][-1], rows[1][-1]))
 
     def test_an_experiment_id_that_matches_nothing_is_refused_not_raised(self):
         """The failure mode this whole file exists for: selection is by

@@ -36,10 +36,28 @@
         {% endif %}
         <button type="button" class="btn btn-danger" id="delete-selected">
             &minus; Delete selected</button>
+        <button type="button" class="btn btn-default" id="set-categories" style="margin-left: 15px;">Set categories</button>
     </div>
     <div id="del-error" style="color: #a00; margin-top: 0.5em; margin-bottom: 1em;"></div>
     {% endif %}
 
+    {% comment %} Only the categories the reader's own experiments carry, each with its number. {% endcomment %}
+    {% if used_categories %}
+    <div class="btn-row" id="category-filter" style="margin-bottom: 1em;">
+        <div class="btn-group">
+            <button type="button" class="btn btn-default dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                Category: <b>{% if category %}{{ category.name }}{% else %}All{% endif %}</b> <span class="caret"></span></button>
+            <ul class="dropdown-menu mutint-menu">
+                <li{% if not category %} class="active"{% endif %}><a href="/experiment/">All</a></li>
+                {% for one in used_categories %}<li{% if one.pk == category.pk %} class="active"{% endif %}><a href="/experiment/?category={{ one.key }}" title="{{ one.definition }}">{{ one.name }} ({{ one.n }})</a></li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% if category %}<span style="margin-left: 8px;">{{ category.definition }}{% if category.definition %}. {% endif %}<a href="/experiment/">Show all experiments</a></span>{% endif %}
+    </div>
+    {% elif category %}
+    <p>No experiments are marked {{ category.name }}. <a href="/experiment/">Show all experiments</a></p>
+    {% endif %}
     <div id='loadingmessage' style='display:none'>
         <img src='{% static "img/Ajax-loader.gif" %}'>
     </div>
@@ -51,6 +69,7 @@
             {% if numbered %}<th width="1">Accession</th>{% endif %}
             <th>Experiment Name</th>
             <th>Project</th>
+            {% if show_categories %}<th>Category</th>{% endif %}
             <th>Publication</th>
             <th>Date</th>
             <th>Stored data</th>
@@ -67,6 +86,7 @@
                 <td>
                     <a href="/project/{{ experiment.project.id }}" class="mutint-project-name">{{ experiment.project.name|italicize_names }}</a>
                 </td>
+                {% if show_categories %}<td>{% include "category/labels.html" with categories=experiment.categories.all only %}</td>{% endif %}
                 <td>
                     {% for pub in experiment.publication_set.all %}
                         {% include "bibliome/short.html" %}{% if not forloop.last %}<br>{% endif %}
@@ -90,4 +110,5 @@
     });
 })();
 </script>
+{% if user.is_authenticated %}{% include "category/set_many.html" %}{% endif %}
 {% endblock %}

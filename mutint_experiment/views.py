@@ -1,8 +1,8 @@
 from django.shortcuts import get_object_or_404, render
 from mutint_experiment.models import live
 from django.shortcuts import redirect
-from . import accessions
-from .models import Project, Experiment
+from . import accessions, categories
+from .models import Project, Experiment, StudyCategory
 from .utils import get_user_projects, get_all_user_exps
 from .permissions import (
     accessible_projects, can_admin_project, can_edit_experiment, can_edit_project,
@@ -41,7 +41,11 @@ def projects(request):
             sizes.get(experiment_id, 0)
             for experiment_id in project_experiments.values_list("id", flat=True))
 
-    return render(request, template_name, {'project_dic': project_dic.items()})
+    by_project = categories.by_project(live(Experiment.objects.filter(project__in=project_list)))
+    for project in project_dic:
+        project.shown_categories = by_project.get(project.id, [])
+    return render(request, template_name, {'project_dic': project_dic.items(),
+                                           'show_categories': bool(by_project)})
 
 
 def _editable_projects(user):
@@ -69,10 +73,24 @@ def _attach_storage_bytes(experiments):
 
 
 def experiments(request):
-    experiment_list = _attach_storage_bytes(get_all_user_exps(request.user))
+    experiment_list = get_all_user_exps(request.user)
+    used = categories.counts(experiment_list)
+    category = None
+    if request.GET.get("category"):
+        category = categories.find(request.GET["category"])
+        if category is None:
+            raise Http404("No such study category.")
+        experiment_list = experiment_list.filter(categories=category)
+    experiment_list = _attach_storage_bytes(
+        experiment_list.select_related("project")
+        .prefetch_related("categories", "publication_set"))
     template_name = "experiment/list.html"
     return render(request, template_name, {
         'experiments': experiment_list,
+        'category': category,
+        'used_categories': used,
+        'show_categories': bool(used),
+        'all_categories': StudyCategory.objects.all(),
         'editable_projects': _editable_projects(request.user),
     })
 
@@ -85,7 +103,10 @@ def project_detail(request, pk):
             "project": project,
             # Every sample, the ancestor included: the count the Samples page lists.
             "experiments": _attach_storage_bytes(
-                experiments.annotate(sample_count=Count("population__sample"))),
+                experiments.annotate(sample_count=Count("population__sample"))
+                .prefetch_related("categories")),
+            "show_categories": experiments.filter(categories__isnull=False).exists(),
+            "all_categories": StudyCategory.objects.all(),
             "can_edit": can_edit_project(request.user, project),
             "can_admin": can_admin_project(request.user, project),
             # The Publication column is drawn only when some experiment has one: a column
@@ -199,6 +220,7 @@ def experiment_new(request):
         "reference_from": source.id if source else None,
         "reference_from_project": source.project_id if source else None,
     })
+    context["all_categories"] = StudyCategory.objects.all()
     return render(request, "experiment/new.html", context)
 
 
@@ -271,6 +293,11 @@ def experiment_create(request):
     if not can_edit_project(request.user, project):
         return JsonResponse({"error": "You cannot add to this project."}, status=403)
 
+    try:
+        chosen = categories.chosen(request.POST.get("categories"))
+    except categories.CategoryError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+
     source = None
     requested_source = (request.POST.get("reference_from") or "").strip()
     if requested_source:
@@ -288,15 +315,16 @@ def experiment_create(request):
 
     if source is None:
         experiment = _create_experiment(project, name, request.user)
+        experiment.categories.set(chosen or [])
         return JsonResponse({"experiment_id": experiment.id,
                              "experiment": experiment.name,
                              "project_id": project.id,
                              "reference_from": None})
 
-    return _create_experiment_with_reference(request, project, name, source)
+    return _create_experiment_with_reference(request, project, name, source, chosen)
 
 
-def _create_experiment_with_reference(request, project, name, source):
+def _create_experiment_with_reference(request, project, name, source, chosen=None):
     """Create an experiment and establish `source`'s reference on it, or neither.
 
     The lock is taken outside the transaction on purpose: `import_lock.acquire` opens a
@@ -311,6 +339,7 @@ def _create_experiment_with_reference(request, project, name, source):
         with import_lock.hold():
             with transaction.atomic():
                 experiment = _create_experiment(project, name, request.user)
+                experiment.categories.set(chosen or [])
                 annotation.copy_reference(source, experiment,
                                           actor=request.user.get_username())
     except import_lock.ImportInProgress as error:
@@ -564,6 +593,8 @@ def experiment_edit(request, pk):
         "mixed_populations": treatments.mixed_populations(experiment),
         **experiment_storage_context(experiment),
     })
+    context["all_categories"] = StudyCategory.objects.all()
+    context["chosen_categories"] = set(experiment.categories.values_list("key", flat=True))
     return render(request, "experiment/edit.html", context)
 
 
@@ -653,11 +684,18 @@ def experiment_update(request, pk):
             return JsonResponse({"error": "You cannot move it into that project."},
                                 status=403)
 
+    try:
+        chosen = categories.chosen(request.POST.get("categories"))
+    except categories.CategoryError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+
     from mutint_bibliome.publication import set_dois
     experiment.name = name
     experiment.notes = (request.POST.get("notes") or "").strip()
     experiment.project = project
     experiment.save(update_fields=["name", "notes", "project"])
+    if chosen is not None:
+        experiment.categories.set(chosen)
     set_dois(experiment, request.POST.get("doi") or "", user=request.user)
     named = (request.POST.get("organism") or "").strip()
     if "organism" in request.POST and named != experiment.organism:

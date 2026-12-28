@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% load static %}
+{% load static %}{% load l10n %}
 {% block title %}Overview{% endblock %}
 {% block header %}Overview{% endblock %}
 {% block scripts_and_style %}
@@ -31,6 +31,21 @@
         </div>
 
         <div class="overview-map" data-role="map"></div>
+    </div>
+    {% endif %}
+
+    {% if category_bars %}
+    <div class="category-bars">
+        <h3>Experiments by study category</h3>
+        <table>
+            {% for one in category_bars %}
+            <tr>
+                <th scope="row"><a href="/experiment/?category={{ one.key }}" title="{{ one.definition }}">{{ one.name }}</a></th>
+                <td><span class="category-bar" style="width: {{ one.width|unlocalize }}%"></span><span class="category-bar-n">{{ one.n }}</span></td>
+            </tr>
+            {% endfor %}
+        </table>
+        <p class="text-muted">An experiment can have more than one.</p>
     </div>
     {% endif %}
 

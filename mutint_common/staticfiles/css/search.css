@@ -1,0 +1,27 @@
+/* The Search page (search/search.html). */
+.search-line { display: flex; gap: 8px; max-width: 900px; }
+.search-active { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 14px; }
+.search-chip { padding: 3px 4px 3px 11px; border: 1px solid #b7cfe6; border-radius: 999px; background: #eef5fb; }
+.search-chip a { display: inline-block; width: 20px; margin-left: 4px; font-weight: bold; text-align: center; text-decoration: none; }
+#search-filters:not([hidden]) { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 18px; max-width: 1100px; margin-bottom: 18px; padding: 14px 16px; border: 1px solid #ddd; border-radius: 6px; background: #fafafa; }
+#search-filters label, #search-filters legend { width: auto; margin: 0; border: 0; font-size: 13px; font-weight: bold; }
+#search-filters select { margin-top: 4px; font-weight: normal; }
+#search-filters fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+#search-filters fieldset input { min-width: 0; margin-top: 4px; }
+.search-help { max-width: 46em; margin-top: 24px; color: #555; }
+.search-help td { padding: 4px 18px 4px 0; }
+.search-help code { font-size: 14px; }
+#search-summary { margin: 16px 0; font-size: 16px; }
+#search-views { margin-bottom: 14px; }
+.search-results th.search-open, .search-results td.search-open { width: 1px; text-align: center; }
+.search-open .btn { width: 22px; font-family: monospace; }
+.search-scroll { overflow-x: auto; }
+.search-samples a { white-space: nowrap; }
+#search-mutations .breseq-gene { max-width: 24em; white-space: normal; }
+.search-inner { margin: 4px 0; background: #fff; }
+.search-samples { max-width: 34em; }
+.search-where { margin: 4px 0; padding-left: 22px; text-align: left; columns: 3 280px; }
+
+/* Labels here lead with the experiment's name, and one long name would make the header taller
+   than the window. The whole name is the link's title. */
+.mutation-matrix-table .mutation-matrix-vertical { max-height: 190px; overflow: hidden; text-overflow: ellipsis; }

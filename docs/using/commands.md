@@ -73,6 +73,16 @@ README stating the expected answer.
 For a site with `MUTINT_ACCESSIONS` set (see Configuration). `--restore-accessions` is for
 rebuilding a site from its archives. It imports nothing if any of the numbers is taken.
 
+### Study categories
+
+```bash
+./mutint categories --list                   # each one and how many experiments have it
+./mutint categories --export                 # every experiment and its categories, as CSV
+./mutint categories --apply <csv> --dry-run  # what applying an edited CSV would change
+```
+
+See [Study categories](study-categories.md).
+
 ### Organisms
 
 ```bash

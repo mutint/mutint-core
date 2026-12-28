@@ -293,6 +293,27 @@ class ArchiveTestCase(TestCase):
         self._assert_rehydrated(target, summary)
         self.assertEqual(3, Sample.objects.filter(population__experiment=target).count())
 
+    def test_study_categories_travel_and_an_unknown_one_is_named_not_made(self):
+        from mutint_experiment.models import StudyCategory
+
+        self.experiment.categories.set(StudyCategory.objects.filter(
+            key__in=["long-term-evolution", "bioproduction"]))
+        folder = self._unzip(self._archive())
+        StudyCategory.objects.get(key="bioproduction").delete()
+        target = self._experiment("empty")
+        summary = run_import(target, folder, self.user)
+        self._assert_rehydrated(target, summary)
+        self.assertEqual(["long-term-evolution"],
+                         [one.key for one in target.categories.all()])
+        self.assertIn("no study category Bioproduction", json.dumps(summary["files"]))
+        self.assertFalse(StudyCategory.objects.filter(key="bioproduction").exists())
+
+        # One that says nothing about them, as older archives do, leaves them.
+        manifest, _names = self._manifest_from(self._archive())
+        del manifest["experiment"]["categories"]
+        archive.apply_manifest(target, manifest, {}, self.user)
+        self.assertEqual(1, target.categories.count())
+
     def test_the_archives_own_metadata_csv_is_not_the_drops(self):
         folder = self._unzip(self._archive())
         target = self._experiment("empty")

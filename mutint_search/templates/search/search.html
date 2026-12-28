@@ -1,145 +1,128 @@
 {% extends 'base.html' %}
-{% load static %}
-{% load view_filter %}
-{% load mutation_matrix %}
+{% load static %}{% load humanize %}{% load mutation_matrix %}
 {% block title %}Search{% endblock %}
-{% block scripts_and_style%}
-    {% comment %} The results are the mutation matrix -- see mutation_matrix/page.html for why
-       these three assets travel together. DataTables itself comes from base.html; this page
-       used to load a second copy of a different version in the head. {% endcomment %}
-    <link rel="stylesheet" type="text/css" href="{% static 'css/breseq_table.css' %}?v={{ asset_version }}"/>
+{% block scripts_and_style %}
+    <link rel="stylesheet" href="{% static 'css/breseq_table.css' %}?v={{ asset_version }}">
+    <link rel="stylesheet" href="{% static 'css/search.css' %}?v={{ asset_version }}">
     <script src="{% static 'js/breseq_table.js' %}?v={{ asset_version }}"></script>
+    {% if matrix %}
+    {% comment %} See mutation_matrix/page.html for why these travel together. {% endcomment %}
     <script src="{% static 'js/caller_marks.js' %}?v={{ asset_version }}"></script>
     <script src="{% static 'js/mutation_matrix.js' %}?v={{ asset_version }}"></script>
     <script src="{% static 'js/mutation_matrix_svg.js' %}?v={{ asset_version }}"></script>
     <script src="{% static 'js/mutation_matrix_export.js' %}?v={{ asset_version }}"></script>
-    <style type="text/css" title="currentStyle">
-            .input-group-addon {
-                min-width: 150px;
-                text-align: left;
-            }
-        </style>
-
-        <script type="text/javascript">
-            function clear_search() {
-                document.getElementById('gene').value = '';
-                document.getElementById('min_pos').value = '';
-                document.getElementById('max_pos').value = '';
-                document.getElementById('mut_type').value = '';
-                document.getElementById('min_freq').value = '';
-                document.getElementById('max_freq').value = '';
-                document.getElementById('project').value = '';
-                document.getElementById('strain').value = '';
-                document.getElementById('ref_seq').value = '';
-            }
-        </script>
+    {% endif %}
+    <script defer src="{% static 'js/search.js' %}?v={{ asset_version }}"></script>
 {% endblock %}
-
 {% block header %}Search{% endblock %}
 {% block content %}
+<form action="/search/" method="get" id="search-form" role="search">
+    <div class="search-line">
+        <input type="search" class="form-control input-lg" id="gene" name="gene" value="{{ values.gene }}" autocomplete="off" spellcheck="false"{% if not searched %} autofocus{% endif %}
+               aria-label="Genes{% if accessions_enabled %} or an accession number{% endif %}" placeholder="Genes, such as pykF, rpoB{% if accessions_enabled %}, or an accession number{% endif %}">
+        <button type="submit" class="btn btn-primary btn-lg">Search</button>
+    </div>
+    {% if view != "experiments" %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
 
-<div class="row">
-    <form action="/search/" method="get" >
-        <div class="form-group row">
-            <label for="gene" class="col-sm-2 col-form-label text-right">Genetic Target:</label>
-            <div class="col-sm-3">
-              <input type="text" value="{{ last_search.gene }}" name="gene" class="form-control" id="gene"
-                     autofocus placeholder="e.g. rpoB, atp (case sensitive){% if accessions_enabled %}, or an accession number{% endif %}" minlength="3">
-            </div>
-            <label class="col-sm-2 col-form-label text-right">Frequency Cut: </label>
-            <div class="col-sm-5">
-                <div class="row">
-                    <label for="min_freq" class="col-sm-2 col-form-label text-right">min</label>
-                    <div class="col-sm-4">
-                    <input type="number" min="0" max="1" step="0.1" value="{{ last_search.min_freq }}" name="min_freq" class="form-control" id="min_freq" placeholder="0.0 - 1.0">
-                    </div>
-                    <label for="max_freq" class="col-sm-2 col-form-label text-right">max</label>
-                    <div class="col-sm-4">
-                    <input type="number" min="0" max="1" step="0.1" value="{{ last_search.max_freq }}" name="max_freq" class="form-control" id="max_freq" placeholder="0.0 - 1.0">
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="form-group row">
-            <label for="ref_seq" class="col-sm-2 col-form-label text-right">Ref Sequence:</label>
-            <div class="col-sm-3">
-                <select class="form-control" name="ref_seq" id="ref_seq">
-                        <option></option>
-                        {% for ref_seq in ref_seqs %}
-                            <option {% if ref_seq == last_search.ref_seq %}selected{% endif %}>{{ ref_seq}}</option>
-                        {% endfor %}
-                </select>
-            </div>
+    <div class="search-active">
+        <button type="button" class="btn btn-default btn-sm" id="search-more" aria-expanded="false" aria-controls="search-filters">More filters <span class="caret"></span></button>
+        {% for one in active %}<span class="search-chip">{{ one.text }}<a href="/search/?{{ one.query }}{% if view != "experiments" %}&amp;view={{ view }}{% endif %}" aria-label="Remove {{ one.text }}" title="Remove">&times;</a></span>{% endfor %}
+        {% if searched %}<a href="/search/">Clear all</a>{% endif %}
+    </div>
 
-            <label class="col-sm-2 col-form-label text-right">Position:</label>
+    <div id="search-filters" hidden>
+        <label>Project
+            <select class="form-control" name="project"><option value="">Any</option>
+                {% for pk, name in projects %}<option value="{{ pk }}"{% if values.project == pk|stringformat:"d" %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+        {% if study_categories %}<label>Study category
+            <select class="form-control" name="category"><option value="">Any</option>
+                {% for one in study_categories %}<option value="{{ one.key }}"{% if values.category == one.key %} selected{% endif %}>{{ one.name }}</option>{% endfor %}</select></label>{% endif %}
+        <label>Mutation type
+            <select class="form-control" name="mut_type"><option value="">Any</option>
+                {% for key, name in mutation_types %}<option value="{{ key }}"{% if values.mut_type == key %} selected{% endif %}>{{ name }} ({{ key }})</option>{% endfor %}</select></label>
+        <label>Strain
+            <select class="form-control" name="strain"><option value="">Any</option>
+                {% for name in strains %}<option{% if values.strain == name %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+        <label>Reference sequence
+            <select class="form-control" name="ref_seq"><option value="">Any</option>
+                {% for name in ref_seqs %}<option{% if values.ref_seq == name %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+        <fieldset><legend>Position</legend>
+            <input type="text" inputmode="numeric" class="form-control" name="min_pos" value="{{ values.min_pos }}" aria-label="Position from" placeholder="from">
+            <input type="text" inputmode="numeric" class="form-control" name="max_pos" value="{{ values.max_pos }}" aria-label="Position to" placeholder="to"></fieldset>
+        <fieldset><legend>Frequency (0 to 1)</legend>
+            <input type="number" min="0" max="1" step="any" class="form-control" name="min_freq" value="{{ values.min_freq }}" aria-label="Frequency from" placeholder="from">
+            <input type="number" min="0" max="1" step="any" class="form-control" name="max_freq" value="{{ values.max_freq }}" aria-label="Frequency to" placeholder="to"></fieldset>
+    </div>
+</form>
 
-             <div class="col-sm-5">
-                <div class="row">
-                    <label for="min_pos" class="col-sm-2 text-right">Start</label>
-                    <div class="col-sm-4">
-                        <input type="text" class="form-control"  value="{{ last_search.min_pos }}" name="min_pos" id="min_pos" placeholder="1">
-                    </div>
-                    <label for="max_pos" class="col-sm-2 col-form-label text-right">End</label>
-                    <div class="col-sm-4">
-                        <input type="text" class="form-control"  value="{{ last_search.max_pos }}" name="max_pos" id="max_pos" placeholder="100000">
-                    </div>
-                </div>
-            </div>
+{% if message %}<div class="alert alert-danger" id="search-message">{{ message }}</div>{% endif %}
 
-        </div>
+{% if not searched %}
+<div class="search-help">
+    <p>Find mutations across every experiment you can open.</p>
+    <table>
+        <tr><td><a href="/search/?gene=pykF"><code>pykF</code></a></td><td>one gene, in upper or lower case</td></tr>
+        <tr><td><a href="/search/?gene=pykF,+rpoB"><code>pykF, rpoB</code></a></td><td>mutations in either gene</td></tr>
+        <tr><td><a href="/search/?gene=rpo*"><code>rpo*</code></a></td><td>genes that start with rpo</td></tr>
+        <tr><td><a href="/search/?gene=rpo*,+-rpoS"><code>rpo*, -rpoS</code></a></td><td>the same, leaving out rpoS</td></tr>
+    </table>
+</div>
+{% endif %}
 
-        <div class="form-group row">
-            <label for="mut_type" class="col-sm-2 col-form-label text-right">Mutation Type:</label>
-            <div class="col-sm-3">
-                <select class="form-control" name="mut_type" id="mut_type">
-                        <option></option>
-                        {% for mut_type in mut_types %}
-                            <option {% if mut_type == last_search.mut_type %}selected{% endif %}>{{ mut_type}}</option>
-                        {% endfor %}
-                </select>
-            </div>
+{% if found %}
+{% if not found.experiment_count %}
+<p id="search-summary">No mutations match this search.</p>
+{% else %}
+<p id="search-summary">Found in <b>{{ found.sample_count|intcomma }}</b> sample{{ found.sample_count|pluralize }} of <b>{{ found.experiment_count|intcomma }}</b> experiment{{ found.experiment_count|pluralize }}. Mutations in an experiment's ancestor are left out.</p>
+<ul class="nav nav-tabs" id="search-views">
+    {% for key, name in views %}<li{% if key == view %} class="active"{% endif %}><a href="/search/?{{ query }}{% if key != "experiments" %}&amp;view={{ key }}{% endif %}">{{ name }}</a></li>{% endfor %}
+</ul>
 
-            <label for="project" class="col-sm-1 col-form-label text-right">Project:</label>
-            <div class="col-sm-3">
-                <select class="form-control" name="project" id="project">
-                        <option></option>
-                        {% for proj in projects %}
-                            <option value="{{ proj.id }}" {% if proj.id == last_search.project %}selected{% endif %}>{{ proj.name}}</option>
-                        {% endfor %}
-                </select>
-            </div>
-
-            <label for="strain" class="col-sm-1 col-form-label text-right">Strain Tax ID:</label>
-            <div class="col-sm-2">
-              <select class="form-control" id="strain" name="strain">
-                        <option></option>
-                        {% for item in strains %}
-                            <option {% if item == last_search.strain %}selected{% endif %}>{{ item }}</option>
-                        {% endfor %}
-                </select>
-            </div>
-        </div>
-        <div class="form-group row">
-            <div class="col-sm-4">
-                <input type="submit" class="btn btn-primary" value="Search">
-                <input class="btn btn-danger" type="button" value="Clear" onclick="clear_search()">
-                <div></div>
-            </div>
-        </div>
-        <div class="alert-danger">{{ message }}</div>
-    </form>
+{% if view == "experiments" %}
+<div class="search-scroll">
+<table class="table table-striped table-bordered search-results" id="search-experiments">
+    <thead><tr><th class="search-open"></th><th>Experiment</th><th>Project</th><th>Organism</th>{% if show_categories %}<th>Category</th>{% endif %}<th class="text-right">Mutations</th><th class="text-right">Samples with one</th></tr></thead>
+    <tbody>
+    {% for one in experiments %}
+        <tr data-detail="/search/experiment/{{ one.pk }}/?{{ query }}">
+            <td class="search-open"><button type="button" class="btn btn-default btn-xs" aria-expanded="false" aria-label="Show the mutations in {{ one.name }}">+</button></td>
+            <td><a class="mutint-experiment-name" href="/experiment/{{ one.pk }}/">{{ one.name|italicize_names }}</a></td>
+            <td><a class="mutint-project-name" href="/project/{{ one.project_id }}/">{{ one.project.name|italicize_names }}</a></td>
+            <td>{{ one.organism|italicize_organism }}</td>
+            {% if show_categories %}<td>{% include "category/labels.html" with categories=one.categories.all only %}</td>{% endif %}
+            <td class="text-right" data-order="{{ one.found_mutations }}">{{ one.found_mutations|intcomma }}</td>
+            <td class="text-right" data-order="{{ one.found_samples }}">{{ one.found_samples|intcomma }} of {{ one.all_samples|intcomma }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
 </div>
 
-{% if matrix %}
-    <div class="row">
-        Search Returned <b>{{ mutation_count }}</b> Unique Mutations and <b>{{ mutation_call_count }}</b> Total Mutations
-    </div>
-    {% comment %} Search spans experiments, so it has no `experiment_id` and the tag finds
-       no single filter to describe -- it says so rather than describing one experiment's as
-       though it applied to all of them. Each experiment's own filter still applies to its own
-       rows; `filter_mutation_calls` resolves them from the queryset. {% endcomment %}
-    {% view_filter_summary own_rules="Search spans experiments, so no single per-experiment filter applies here -- the frequency and position boxes above are this page's filter. Mutations in any experiment's designated ancestor are excluded, as they are everywhere else." %}
-    <br>
-    {% mutation_matrix matrix empty_message="No mutation matched the search." %}
+{% elif view == "mutations" %}
+<p class="text-muted">{% if mutation_total > most_mutations %}The {{ most_mutations|intcomma }} in the most experiments, of {{ mutation_total|intcomma }} different mutations. Add a filter to see the rest.{% else %}{{ mutation_total|intcomma }} different mutation{{ mutation_total|pluralize }}.{% endif %}
+    A mutation in two experiments counts as the same one only if their reference sequences have the same name.</p>
+<div class="search-scroll">
+<table class="table breseq-table search-results" id="search-mutations">
+    <thead><tr><th class="search-open"></th>{% include "search/_mutation_heads.html" %}<th class="text-right">Experiments</th><th class="text-right">Samples</th></tr></thead>
+    <tbody>
+    {% for row in mutations %}
+        <tr>
+            <td class="search-open"><button type="button" class="btn btn-default btn-xs" aria-expanded="false" aria-label="Show the experiments">+</button>
+                <template><ul class="search-where">{% for one in row.experiments %}<li><a class="mutint-experiment-name" href="/experiment/{{ one.id }}/">{{ one.name|italicize_names }}</a> ({{ one.samples }} sample{{ one.samples|pluralize }})</li>{% endfor %}</ul></template></td>
+            {% include "search/_mutation_cells.html" %}
+            <td class="text-right">{{ row.experiments|length }}</td>
+            <td class="text-right">{{ row.sample_count }}</td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+</div>
+
+{% elif matrix %}
+{% mutation_matrix matrix empty_message="No mutation matched the search." %}
+{% else %}
+<p id="search-too-large">That is too much to draw as one table: {{ found.mutation_count|intcomma }} mutations by {{ found.sample_count|intcomma }} samples. Add a filter, or use one of the other two views.</p>
+{% endif %}
+{% endif %}
 {% endif %}
 {% endblock %}

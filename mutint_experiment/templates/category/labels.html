@@ -1,0 +1,1 @@
+{% for one in categories %}<a class="study-category" href="/experiment/?category={{ one.key }}" title="{{ one.definition }}">{{ one.name }}</a>{% if not forloop.last %} {% endif %}{% endfor %}

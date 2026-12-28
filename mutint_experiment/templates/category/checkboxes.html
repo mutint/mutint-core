@@ -1,0 +1,19 @@
+{% comment %} The site's study categories as checkboxes, for a page whose script sends
+   `window.mutintStudyCategories()`: the ticked keys, comma-separated. {% endcomment %}
+<div class="form-group" id="study-categories">
+    <label>Study category <small>(any that apply)</small></label>
+    <div class="study-category-boxes">
+    {% for one in all_categories %}
+        <label><input type="checkbox" autocomplete="off" value="{{ one.key }}"{% if one.key in chosen_categories %} checked{% endif %}>
+            <span><b>{{ one.name }}</b><br><small>{{ one.definition }}</small></span></label>
+    {% empty %}<span class="text-muted">This site has no study categories.</span>
+    {% endfor %}
+    </div>
+    <small class="help-block">{% if user.is_superuser %}The list is under <a href="{% url 'study_categories' %}">Manage &raquo; Study categories</a>.{% else %}Not in the list? Ask a site administrator to add it.{% endif %}</small>
+</div>
+<script>
+    window.mutintStudyCategories = function () {
+        return Array.prototype.map.call(document.querySelectorAll("#study-categories input:checked"),
+                                        function (box) { return box.value; }).join(",");
+    };
+</script>

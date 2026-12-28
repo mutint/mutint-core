@@ -13,7 +13,9 @@ from mutint_common.util import get_user_context
 from mutint_dashboard.composition import composition, organism_count
 from mutint_dashboard.models import InstallationCounts
 from mutint_dashboard.util import counts
+from mutint_experiment import categories
 from mutint_experiment.models import Experiment, Project, live
+from mutint_experiment.utils import get_all_user_exps
 from mutint_sample.views.common import MUTATION_TYPE_LABELS, MUTATION_TYPE_LIST
 from mutint_stats.counts import count_funnel
 from mutint_stats.tiles import tile
@@ -37,12 +39,22 @@ def overview(request):
     context.update({
         "tiles": installation_tiles(unique.get("total", 0)),
         "composition": composition(request.user),
+        "category_bars": category_bars(request.user),
         "count_funnel": count_funnel(unique.get("category") or {}),
     })
     response = render(request, "dashboard/overview.html", context)
     logger.info("overview performance", extra=join_extras(
         user_extra(request), {"time taken": time.time() - start_time}))
     return response
+
+
+def category_bars(user):
+    """The study categories of the experiments this reader can open, the most used first: each
+    with `n` and the `width` of its bar against the longest."""
+    bars = sorted(categories.counts(get_all_user_exps(user)), key=lambda one: (-one.n, one.name))
+    for one in bars:
+        one.width = round(100 * one.n / bars[0].n, 1)
+    return bars
 
 
 def storage(request):

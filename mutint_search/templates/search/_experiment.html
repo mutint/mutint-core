@@ -1,0 +1,11 @@
+{% load humanize %}
+{% if total > rows|length %}<p class="text-muted">The first {{ rows|length|intcomma }} of {{ total|intcomma }} mutations.</p>{% endif %}
+<table class="table breseq-table search-inner">
+    <thead><tr>{% include "search/_mutation_heads.html" %}<th>Samples</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+        <tr class="alternate_table_row_{% cycle '0' '1' %}">{% include "search/_mutation_cells.html" %}
+            <td class="search-samples">{% for sample in row.samples %}<a href="{{ sample.url }}">{{ sample.label }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}{% if row.more_samples %} and {{ row.more_samples|intcomma }} more{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+</table>

@@ -39,6 +39,8 @@
                 {% if experiment.tax_id %}Now matched to taxon {{ experiment.tax_id }}{% if experiment.tax_rank %} ({{ experiment.tax_rank }}){% endif %}.{% endif %}</small>
         </div>
 
+        {% include "category/checkboxes.html" %}
+
         <div class="form-group">
             <label for="ee-doi">DOI <small>(space-separated for more than one)</small></label>
             <input type="text" class="form-control" id="ee-doi" value="{{ dois }}">
@@ -111,6 +113,7 @@
             project: project ? project.value : "",
             doi: document.getElementById("ee-doi").value,
             organism: document.getElementById("ee-organism").value,
+            categories: window.mutintStudyCategories(),
             notes: document.getElementById("ee-notes").value
         }).then(function () {
             window.location.href = "/stats?experiment_id={{ experiment.id }}";
