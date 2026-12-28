@@ -4,6 +4,7 @@ from django.template import loader
 from django.utils.safestring import mark_safe
 from django.conf import settings
 from mutint_experiment import caller_policy
+from mutint_sample import sequencing_runs
 from mutint_sample.views import common
 from mutint_stats.sample_circles import sample_circles
 from mutint_common.preferences import get_preference
@@ -56,6 +57,7 @@ def stats(request):
                         "taxon_url": taxon_url(experiment.tax_id),
                         "callers_not_counted": caller_policy.sentence(
                             caller_policy.not_counted(experiment)),
+                        "sequencing": sequencing_runs.studies_of(experiment),
                         "tiles": experiment_tiles(experiment),
                         "circles": sample_circles(experiment),
                         "samples_view": ("tubes" if get_preference(

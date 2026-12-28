@@ -285,6 +285,55 @@ class ArchiveTestCase(TestCase):
         summary = run_import(target, drop, self.user)
         self._assert_rehydrated(target, summary)
 
+    def test_public_sequencing_runs_travel_with_their_facts(self):
+        from mutint_sample import sequencing_runs
+        from mutint_sample.models import SampleRun, SequencingRun
+
+        first = Sample.objects.get(population__experiment=self.experiment,
+                                   source_name="1-500-1-1")
+        sequencing_runs.save_pairings(first, [
+            {"run": "SRR1111111", "basis": SampleRun.NAME, "note": "clone name"}], self.user)
+        SequencingRun.objects.update(biosample="SAMN00000001", study="PRJNA000001", reads=1000)
+        payload = self._archive()
+        # As another site would have it: the run unknown, or known with a fact of its own.
+        SampleRun.objects.all().delete()
+        SequencingRun.objects.update(biosample="", study="PRJNA999999")
+
+        target = self._experiment("empty")
+        run_import(target, self._unzip(payload), self.user)
+
+        [pairing] = SampleRun.objects.filter(sample__population__experiment=target)
+        self.assertEqual(("SRR1111111", SampleRun.NAME, "clone name", self.user),
+                         (pairing.run.accession, pairing.basis, pairing.note,
+                          pairing.recorded_by))
+        self.assertEqual(("SAMN00000001", "PRJNA999999", 1000),      # blanks filled, no more
+                         (pairing.run.biosample, pairing.run.study, pairing.run.reads))
+
+    def test_an_archive_saying_nothing_of_runs_leaves_them_alone(self):
+        from mutint_sample import sequencing_runs
+        from mutint_sample.models import SampleRun
+
+        folder = self._unzip(self._archive())
+        target = self._experiment("empty")
+        run_import(target, folder, self.user)
+        sample = Sample.objects.get(population__experiment=target, source_name="1-500-1-1")
+        sequencing_runs.save_pairings(sample, [
+            {"run": "SRR1111111", "basis": SampleRun.STATED, "note": ""}], self.user)
+        path = os.path.join(folder, next(
+            os.path.join(root, name) for root, _, names in os.walk(folder)
+            for name in names if name == archive.MANIFEST))
+        with open(path) as handle:
+            manifest = json.load(handle)
+        for entry in manifest["samples"]:
+            self.assertEqual([], entry.pop("sequencing_runs"))       # as an older archive
+        with open(path, "w") as handle:
+            json.dump(manifest, handle)
+
+        run_import(target, folder, self.user)
+
+        self.assertEqual(["SRR1111111"],
+                         [row["run"] for row in sequencing_runs.described(sample)])
+
     def test_importing_twice_adds_nothing(self):
         folder = self._unzip(self._archive())
         target = self._experiment("empty")

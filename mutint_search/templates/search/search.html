@@ -19,7 +19,7 @@
 <form action="/search/" method="get" id="search-form" role="search">
     <div class="search-line">
         <input type="search" class="form-control input-lg" id="gene" name="gene" value="{{ values.gene }}" autocomplete="off" spellcheck="false"{% if not searched %} autofocus{% endif %}
-               aria-label="Genes{% if accessions_enabled %} or an accession number{% endif %}" placeholder="Genes, such as pykF, rpoB{% if accessions_enabled %}, or an accession number{% endif %}">
+               aria-label="Genes{% if accessions_enabled %} or an accession number{% endif %}" placeholder="Genes, such as pykF, rpoB{% if accessions_enabled %}, or an accession number{% endif %}" title="Genes, or the number of a public sequencing run, BioSample or study">
         <button type="submit" class="btn btn-primary btn-lg">Search</button>
     </div>
     {% if view != "experiments" %}<input type="hidden" name="view" value="{{ view }}">{% endif %}
@@ -66,6 +66,21 @@
         <tr><td><a href="/search/?gene=rpo*"><code>rpo*</code></a></td><td>genes that start with rpo</td></tr>
         <tr><td><a href="/search/?gene=rpo*,+-rpoS"><code>rpo*, -rpoS</code></a></td><td>the same, leaving out rpoS</td></tr>
     </table>
+</div>
+{% endif %}
+
+{% if run_samples %}
+<p id="search-summary"><b>{{ run_samples|length|intcomma }}</b>{% if run_more %} or more{% endif %} samples are recorded as coming from <a href="https://www.ebi.ac.uk/ena/browser/view/{{ run_number }}" target="_blank" rel="noopener">{{ run_number }}</a>.{% if run_more %} The first {{ run_samples|length|intcomma }} are listed.{% endif %}</p>
+<div class="search-scroll">
+<table class="table table-striped table-bordered search-results" id="search-run-samples">
+    <thead><tr><th>Sample</th><th>Experiment</th></tr></thead>
+    <tbody>
+    {% for sample in run_samples %}
+        <tr><td><a href="/mutations/breseq?experiment_id={{ sample.population.experiment_id }}&amp;sample_id={{ sample.pk }}">{{ sample.label }}</a></td>
+            <td><a class="mutint-experiment-name" href="/experiment/{{ sample.population.experiment_id }}/">{{ sample.population.experiment.name|italicize_names }}</a></td></tr>
+    {% endfor %}
+    </tbody>
+</table>
 </div>
 {% endif %}
 

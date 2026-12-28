@@ -109,7 +109,8 @@ class Run:
 
     def __init__(self, accession, files, sample_accession="", secondary_sample_accession="",
                  experiment_accession="", study_accession="", alias="", title="",
-                 layout=""):
+                 layout="", secondary_study_accession="", submission_accession="",
+                 read_count=None):
         self.accession = accession
         self.files = [dict(entry) for entry in files]
         self.sample_accession = sample_accession
@@ -119,6 +120,12 @@ class Run:
         self.alias = alias
         self.title = title
         self.layout = layout
+        #: The study's `SRP…` name, what it was deposited with (`SRA…`), and how many reads
+        #: the archive counts, which nothing here downloads by: they are what
+        #: `mutint_sample.sequencing_runs` keeps about a run.
+        self.secondary_study_accession = secondary_study_accession
+        self.submission_accession = submission_accession
+        self.read_count = read_count
 
     def __repr__(self):
         return "Run(%r, %d files)" % (self.accession, len(self.files))
@@ -141,6 +148,9 @@ class Run:
             "alias": self.alias,
             "title": self.title,
             "layout": self.layout,
+            "secondary_study_accession": self.secondary_study_accession,
+            "submission_accession": self.submission_accession,
+            "read_count": self.read_count,
             "files": [dict(entry) for entry in self.files],
         }
 
@@ -155,7 +165,10 @@ class Run:
             study_accession=payload.get("study_accession") or "",
             alias=payload.get("alias") or "",
             title=payload.get("title") or "",
-            layout=payload.get("layout") or "")
+            layout=payload.get("layout") or "",
+            secondary_study_accession=payload.get("secondary_study_accession") or "",
+            submission_accession=payload.get("submission_accession") or "",
+            read_count=payload.get("read_count"))
 
 
 def run_from_row(row):
@@ -193,7 +206,10 @@ def run_from_row(row):
         study_accession=(row.get("study_accession") or "").strip(),
         alias=(row.get("sample_alias") or "").strip(),
         title=(row.get("sample_title") or "").strip(),
-        layout=(row.get("library_layout") or "").strip())
+        layout=(row.get("library_layout") or "").strip(),
+        secondary_study_accession=(row.get("secondary_study_accession") or "").strip(),
+        submission_accession=(row.get("submission_accession") or "").strip(),
+        read_count=_count(row.get("read_count")))
 
 
 def safe_filename(path, accession=""):
@@ -215,6 +231,14 @@ def _int(value):
         return int(value)
     except (TypeError, ValueError):
         return 0
+
+
+def _count(value):
+    """A read count, or None where the archive gave none: nought is an answer, blank is not."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 class Plan:

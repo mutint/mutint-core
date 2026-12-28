@@ -241,6 +241,9 @@ def follow_lead(sample, before):
         setattr(sample, field, now[field])
     _copy_groups(sample, lead, MIRRORED_GROUPS)
     sample.save(update_fields=fields + ["supplemental_data"])
+    # What the sample was made from is now the new leading set's, and so are the runs it names.
+    from mutint_sample import sequencing_runs
+    sequencing_runs.refresh_from_inputs(sample)
 
 
 def show_files(sample, call_set):

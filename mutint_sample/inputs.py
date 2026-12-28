@@ -10,8 +10,8 @@ which is a plugin's, is deletable, and is not reachable from the sample.
 `breseq`, `sequencing` and `curation`. It meets that column's stated test -- *"arrives with an
 import, shares the row's lifetime, and is read whole rather than queried"* -- and the cost is
 stated here once: asking *which samples came from SRR37077254* is a scan rather than an index.
-Nothing does. If something ever must, `record_inputs` is already the one writer and moving the
-storage under it is a contained change.
+Nothing asks it of this record: `mutint_sample.sequencing_runs` keeps the public runs a sample
+came from in tables of their own, and is refreshed from here.
 
 **This is a facility to call, not a tenth registry.** There is nothing for an app to
 contribute and nobody would ever enumerate the writers -- the rule `mutint_import.staging`
@@ -118,6 +118,9 @@ def record_inputs(sample, entries, replace=True, save=True, call_set=None):
         call_set.set_record(Sample.COMPONENT, Sample.INPUTS, {"items": items})
     if lead is None or call_set.pk == lead.pk:
         sample.set_record(Sample.COMPONENT, Sample.INPUTS, {"items": items}, save=save)
+        # The public runs these inputs name; see `sequencing_runs`.
+        from mutint_sample import sequencing_runs
+        sequencing_runs.refresh_from_inputs(sample)
     return items
 
 

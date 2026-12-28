@@ -59,7 +59,8 @@ FILEREPORT_URL = "https://www.ebi.ac.uk/ena/portal/api/filereport"
 #: person deciding whether this is the run they meant.
 FIELDS = ",".join((
     "run_accession", "sample_accession", "secondary_sample_accession",
-    "experiment_accession", "study_accession", "sample_alias", "sample_title",
+    "experiment_accession", "study_accession", "secondary_study_accession",
+    "submission_accession", "sample_alias", "sample_title",
     "library_layout", "library_strategy", "instrument_platform", "read_count", "base_count",
     "fastq_ftp", "fastq_md5", "fastq_bytes",
 ))
@@ -154,6 +155,17 @@ def resolve(tokens):
             "That is %s of reads, past the %s this deployment will download in one launch "
             "(MUTINT_SRA_MAX_BYTES)." % (_human(total_bytes), _human(max_bytes())))
     return plans
+
+
+def look_up(token):
+    """What ENA says of the runs under `token`, as `sra.Run`s, to describe them and not to
+    download them: a run with no FASTQ is as good an answer as any, and no limit applies.
+
+    `[]` for an accession ENA does not know. `FetchError` when it could not be asked.
+    """
+    sra.kind(token)
+    return [sra.run_from_row(dict(row, fastq_ftp="", fastq_md5="", fastq_bytes=""))
+            for row in _filereport(token) if row.get("run_accession")]
 
 
 def _filereport(token):

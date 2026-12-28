@@ -44,6 +44,13 @@ def by_group(entries):
     return ordered
 
 
+@register.filter(name="sequencing_runs")
+def sequencing_runs(sample):
+    """The public runs a sample is recorded as coming from, as the box draws them."""
+    from mutint_sample import sequencing_runs as runs
+    return runs.shown(sample)
+
+
 @register.simple_tag(takes_context=True)
 def sample_links(context, sample):
     """What installed components link to about this sample -- `sample_link_registry`.

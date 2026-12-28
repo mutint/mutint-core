@@ -83,6 +83,18 @@ rebuilding a site from its archives. It imports nothing if any of the numbers is
 
 See [Study categories](study-categories.md).
 
+### Public sequencing runs
+
+```bash
+./mutint sequencing --from-reads             # pair each sample with the runs its read files name
+./mutint sequencing --look-up                # ask the archive about runs not asked about yet
+./mutint sequencing --export                 # every sample and its runs, as CSV
+./mutint sequencing --apply <csv> --dry-run  # what applying a CSV would change
+```
+
+`--dry-run` works with `--from-reads`, `--look-up` and `--apply`. See
+[Public sequencing runs](sequencing-runs.md).
+
 ### Organisms
 
 ```bash

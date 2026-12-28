@@ -16,6 +16,9 @@ Type one or more genes. Upper or lower case does not matter.
 A deletion that covers several genes is found by any of them. On a site with accession numbers, typing one goes
 straight to that project, experiment or sample.
 
+The number of a [public sequencing run](sequencing-runs.md) goes to the sample recorded as coming from it, and so
+does the run's experiment (SRX), submission, BioSample or study. Several samples are listed.
+
 **More filters** narrows a search by project, study category, mutation type, strain, reference sequence, position
 or frequency. Each can also be used with the search box empty. The ones in use are listed under the box, and the
 × on each removes it.

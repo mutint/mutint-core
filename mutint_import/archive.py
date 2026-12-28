@@ -61,7 +61,7 @@ from mutint_import.gd_import import (
 )
 from mutint_import.vcf_export import VCF_RECORD, export_vcf_text
 from mutint_curate import history
-from mutint_sample import call_sets, callers
+from mutint_sample import call_sets, callers, sequencing_runs
 from mutint_sample.flags import FLAG_FIELDS
 from mutint_sample.models import CallSet, Mutation, MutationCall, ReferenceSequences, Sample
 
@@ -191,6 +191,10 @@ def _sample_entry(sample, file):
     }
     for field in FLAG_FIELDS:
         entry[field] = bool(getattr(sample, field))
+    # The public runs it came from, each with what the archive says of the run. Always
+    # present, so that an archive written before these were kept is told from one whose
+    # sample has none.
+    entry["sequencing_runs"] = sequencing_runs.described(sample)
     return entry
 
 
@@ -571,6 +575,11 @@ def apply_manifest(experiment, manifest, imported, user=None):
                 sample.set_record(Sample.COMPONENT, group, groups[group], save=False)
         sample.save()
         _apply_calls(sample, entry)
+        # MutInt's own pairings follow the inputs just written; the rest are the archive's to
+        # say, and an archive that says nothing leaves them as they are.
+        sequencing_runs.refresh_from_inputs(sample)
+        if "sequencing_runs" in entry:
+            sequencing_runs.apply_described(sample, entry["sequencing_runs"], user)
         for described_calls in [entry] + list(entry.get("calls") or []):
             _apply_reviews(sample, experiment, described_calls, user)
 

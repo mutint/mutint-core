@@ -161,6 +161,24 @@ The rest are not namespaced and are core's: `Mutation.annotation`, `MutationCall
 `InstallationCounts.data`, the editor's `snapshot` and `mutation_identity`,
 `UploadSession.manifest` and `progress`, and `PhylogeneticTree`'s three.
 
+## The public run a sample came from
+
+`SequencingRun` is one run in the public read archives, with its experiment, submission,
+BioSample, study and read count; `SampleRun` pairs a sample with a run and says on what
+`basis`. `mutint_sample.sequencing_runs` is the only writer, and reading is one call:
+
+```python
+from mutint_sample import sequencing_runs
+
+for pairing in sequencing_runs.runs_for(sample):
+    pairing.run.accession, pairing.basis, pairing.is_inferred
+```
+
+A producer needs to do nothing: calling `record_inputs` with a `KIND_SRA` entry, or with read
+files named for a run, records the pairing. **Do not read these as what a sample was made
+from.** A curator may have inferred the match from a name; `Sample.inputs` is the list a
+component may download and align.
+
 ## Getting the right samples and the right calls
 
 Four helpers, and using them is not a style preference:

@@ -134,6 +134,15 @@
         <div class="titled-box-body">{% for pub in pub_qryset %}{% include "bibliome/citation.html" %}{% endfor %}</div>
     </div>
     {% endif %}
+    {% comment %} Where the reads are in the public archives: the studies this experiment's
+       samples' runs belong to, and how many samples have a run recorded. Absent with none.
+       {% endcomment %}
+    {% if sequencing %}
+    <div class="titled-box" id="experiment-sequencing">
+        <div class="titled-box-title">Public sequencing data</div>
+        <div class="titled-box-body">{% for study in sequencing.studies %}{% if not forloop.first %}, {% endif %}<a href="{{ study.url }}" target="_blank" rel="noopener">{{ study.number }}</a> ({{ study.samples }} sample{{ study.samples|pluralize }}){% endfor %}{% if sequencing.studies %}. {% endif %}{{ sequencing.with_run }} of {{ sequencing.samples }} sample{{ sequencing.samples|pluralize }} {{ sequencing.with_run|pluralize:"has,have" }} a public run recorded.</div>
+    </div>
+    {% endif %}
     {% include "number_tiles.html" with compact=True %}
     {% include "sample_circles.html" %}
 

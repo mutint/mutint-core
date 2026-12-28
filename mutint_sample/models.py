@@ -582,7 +582,7 @@ class CallSet(SupplementalDataMixin):
 
     #: The `supplemental_data` group holding what this run says about the sample: the file's
     #: header, what it was made from, clone or population. The sample shows its leading set's;
-    #: see `mutint_sample.call_sets.apply_lead`.
+    #: see `mutint_sample.call_sets.follow_lead`.
     SAMPLE = "sample"
 
     sample = models.ForeignKey(Sample, on_delete=models.CASCADE, related_name="call_sets")
@@ -921,3 +921,92 @@ class DatabaseSequenceLink(models.Model):
     @property
     def is_verified(self):
         return self.status == self.VERIFIED
+
+
+class SequencingRun(models.Model):
+    """One run in the public read archives, and what the archive says of it.
+
+    Kept once however many samples came from it, so a run's facts cannot disagree with
+    themselves. Everything but `accession` may be blank: a read file's name gives the run and
+    nothing else. Nobody types these on a sample's page; they come from the archive, a
+    download or a spreadsheet. `mutint_sample.sequencing_runs` is the only writer.
+    """
+
+    #: SRR, ERR or DRR, in capitals.
+    accession = models.CharField(max_length=30, unique=True)
+    #: SRX, ERX or DRX: the library the run sequenced.
+    experiment = models.CharField(max_length=30, blank=True, default="", db_index=True)
+    #: SRA, ERA or DRA: what it was deposited with.
+    submission = models.CharField(max_length=30, blank=True, default="", db_index=True)
+    #: SAMN, SAMEA or SAMD, and the same record's SRS, ERS or DRS.
+    biosample = models.CharField(max_length=30, blank=True, default="", db_index=True)
+    biosample_alias = models.CharField(max_length=30, blank=True, default="", db_index=True)
+    #: PRJNA, PRJEB or PRJDB, and the same study's SRP, ERP or DRP.
+    study = models.CharField(max_length=30, blank=True, default="", db_index=True)
+    study_alias = models.CharField(max_length=30, blank=True, default="", db_index=True)
+    #: What the submitter called the sample.
+    submitted_name = models.CharField(max_length=300, blank=True, default="")
+    #: The run's read count exactly as the archive reports it, which for a pair is usually
+    #: the pairs and sometimes the reads.
+    reads = models.BigIntegerField(**blank_field)
+    #: `PAIRED`, `SINGLE` or blank. Never guessed from how many files a sample lists.
+    layout = models.CharField(max_length=20, blank=True, default="")
+    #: When the archive was last asked. Empty means never.
+    looked_up_at = models.DateTimeField(**blank_field)
+
+    class Meta:
+        verbose_name = "sequencing run"
+
+    def __str__(self):
+        return self.accession
+
+
+class SampleRun(models.Model):
+    """That a sample came from a public run, and on what grounds.
+
+    `basis` says how the two were matched, strongest first. MutInt sets the first two and a
+    person cannot choose them, so the basis is also what says whose row it is; `recorded_by`
+    cannot, being emptied when an account is deleted.
+    """
+
+    DOWNLOADED = "downloaded"
+    READ_FILES = "read_files"
+    STATED = "stated"
+    NAME_AND_READS = "name_and_reads"
+    NAME = "name"
+    ORDER = "order"
+    BASES = (
+        (DOWNLOADED, "MutInt downloaded this run to make the sample"),
+        (READ_FILES, "The sample's read files name it"),
+        (STATED, "Stated by the paper or its authors"),
+        (NAME_AND_READS, "Sample name and read count agree"),
+        (NAME, "Sample name agrees"),
+        (ORDER, "Order in a series"),
+    )
+    #: The bases MutInt sets for itself, from what the sample was made from.
+    AUTOMATIC = (DOWNLOADED, READ_FILES)
+    #: The bases shown as "inferred".
+    INFERRED = (NAME_AND_READS, NAME, ORDER)
+
+    sample = models.ForeignKey(Sample, on_delete=models.CASCADE, related_name="sample_runs")
+    run = models.ForeignKey(SequencingRun, on_delete=models.CASCADE, related_name="sample_runs")
+    basis = models.CharField(max_length=20, choices=BASES)
+    note = models.TextField(blank=True, default="")
+    recorded_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, **blank_field)
+    recorded_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["sample", "run"], name="one_pairing_per_sample_and_run"),
+        ]
+
+    def __str__(self):
+        return "%s from %s (%s)" % (self.sample_id, self.run_id, self.basis)
+
+    @property
+    def is_automatic(self):
+        return self.basis in self.AUTOMATIC
+
+    @property
+    def is_inferred(self):
+        return self.basis in self.INFERRED

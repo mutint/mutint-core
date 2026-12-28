@@ -112,6 +112,8 @@ def _row_context(sample):
 @ensure_csrf_cookie
 def sample_edit(request, pk):
     """One sample's identity and description."""
+    from mutint_sample import sequencing_runs
+
     sample, experiment = _get_sample(pk)
     context = get_user_context(request.user)
     if not can_edit_experiment(request.user, experiment):
@@ -122,6 +124,8 @@ def sample_edit(request, pk):
         "experiment": experiment,
         "sample": _row_context(sample),
         "treatment_names": _treatment_names(experiment),
+        "sequencing_runs": sequencing_runs.shown(sample),
+        "run_bases": sequencing_runs.CHOICES,
         # For the Ancestor section, which posts to the experiment's own
         # `experiment_ancestor_apply` rather than to an endpoint of this page's.
         "is_ancestor": experiment.ancestor_id == sample.pk,
@@ -419,6 +423,33 @@ def sample_update(request, pk):
     return JsonResponse({"sample_id": sample.pk,
                          "experiment_id": experiment.id,
                          "coordinate": coordinate_str(sample_coordinate(sample))})
+
+
+@require_POST
+def sample_runs_update(request, pk):
+    """Make the public runs a sample is recorded as coming from exactly the rows posted.
+
+    `can_edit_experiment`, so a reader, a signed-out visitor and a locked experiment are all
+    refused. Nothing derived reads these, so nothing is rebuilt.
+    """
+    from mutint_sample import sequencing_runs
+
+    sample, experiment = _get_sample(pk)
+    if not can_edit_experiment(request.user, experiment):
+        return JsonResponse({"error": experiment_lock_refusal(experiment)
+                             or "You cannot edit this sample."}, status=403)
+    try:
+        rows = json.loads(request.POST.get("rows") or "[]")
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError
+    except ValueError:
+        return JsonResponse({"error": "The runs could not be read."}, status=400)
+    try:
+        sequencing_runs.save_pairings(sample, rows, request.user)
+    except sequencing_runs.RunError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    return JsonResponse({"sample_id": sample.pk,
+                         "runs": [row["run"] for row in sequencing_runs.described(sample)]})
 
 
 @require_POST

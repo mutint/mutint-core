@@ -95,7 +95,7 @@ things cause it:
    of the command currently running it, so it kills itself and exits 144. If you want to clear
    a genuinely orphaned run, match on the Python process (`pkill -f "django test"`) instead.
 
-**Baseline: 3684 run, 0 failures** standalone; **4715** assembled (both 2026-12-26). Count from one
+**Baseline: 3879 run, 0 failures** standalone; **4893** assembled (both 2026-12-27). Count from one
 run, CI's or your own: adding up parts run in separate processes counts a test class twice where
 one test module imports it from another.
 The suite is green; treat *any* failure as yours. **Re-measure rather than adjusting these by
@@ -885,8 +885,8 @@ is not reachable from the sample.
 
 **The supplemental column rather than a table**, which is that column's own test: it arrives
 with the import, dies with the sample, and is read whole. The cost is that *which samples came
-from SRR37077254* is a scan rather than an index — nothing asks, and `record_inputs` being the
-one writer is what would make moving it later a contained change.
+from SRR37077254* is a scan rather than an index. Nothing asks it of `inputs`: the question is answered by
+`SequencingRun`, below, which is indexed.
 
 **breseq names its own read files in `#=READSEQ`**, one line per file, so a manually uploaded
 folder can say what the reads were called and not merely what the folder was. That needed a fix
@@ -904,6 +904,55 @@ apart. Moving `pairing.py` into core is the eventual right home and has not been
 
 **A sample imported before any of this has none, and nothing backfills.** The box then shows the
 coordinate alone, which is the truth about it.
+
+### Which public run a sample came from
+
+`SequencingRun` is one run in the public read archives (SRR, ERR or DRR) with what the archive
+says of it: its experiment (SRX), submission (SRA), BioSample and study with their aliases,
+the submitter's name for the sample, read count and layout. `SampleRun` says a sample came
+from a run, with a `basis`, a note, who recorded it and when. `mutint_sample/sequencing_runs.py`
+is the only writer of both, and `docs/using/sequencing-runs.md` is the guide.
+
+- **Two tables, because a run is shared.** 57 runs on ALEdb are each used by samples in
+  several experiments, so a run's facts are kept once. They are tables and not a
+  `supplemental_data` group because they are searched by number, carry an author, and must
+  survive a re-import, which replaces those groups.
+- **Not `Sample.inputs`, and that is the load-bearing rule.** `inputs` means *made from these
+  reads*, and mutint-breseq's Check curation downloads and aligns any SRA run it names. A
+  match somebody inferred from a name must never be there. Nor is it `Sample.sequencing`,
+  which is the reference and date the sample's own file named.
+- **The basis says whose row it is.** `downloaded` and `read_files` are MutInt's:
+  `refresh_from_inputs` makes them match what the sample's inputs name, and a person cannot
+  choose them. `stated`, `name_and_reads`, `name` and `order` are a person's, and the last
+  three are shown as *inferred* to every reader. `recorded_by` cannot say whose a row is,
+  being emptied when an account is deleted.
+- **Three places write a sample's inputs, and each calls `refresh_from_inputs`**:
+  `inputs.record_inputs`, `call_sets.follow_lead` (the leading result set changed, so the
+  sample now shows another set's inputs) and `archive.apply_manifest` (which writes the group
+  directly). A fourth writer must call it too. The refresh removes MutInt's own rows the
+  inputs no longer name and never touches a person's, so an automatic pairing an editor
+  removed returns at the next import.
+- **A run is reached only through a sample.** `find` goes through `get_all_user_exps`, the
+  Overview counts one experiment's samples, and the API passes its own public experiments. So
+  a number used by a private or trashed experiment is neither found nor counted for anybody
+  else. Search redirects only when it finds a sample the reader can open; otherwise the word
+  is searched as a gene, which also keeps a locus tag shaped like `DRA0001` working.
+- **Partial is worked out when shown**: the sample's `breseq["reads"]` under 90% of the run's
+  count. breseq counts both reads of a pair and the archive usually counts the pair once, so
+  a complete sample is about 2x and sometimes about 1x; never assume 2. A stored 0 is a
+  count that was never read (249 ALEdb samples have one) and marks nothing.
+- **Edit sample posts the runs to `/sample/<pk>/runs/`**, an endpoint of their own with
+  `can_edit_experiment`, because `sample_update` goes through `apply_rows`, which the bulk
+  table shares. Nothing derived reads a run, so nothing is rebuilt.
+- **`./mutint sequencing`** is `--from-reads`, `--look-up`, `--export` and `--apply`, each
+  with `--dry-run` where it writes. `--look-up` uses `sra_fetch.look_up`, which unlike
+  `resolve` accepts a run with no FASTQ and applies no download limit; it asks by run, then
+  by the study that answer names, so 1,826 runs took 168 requests. It fills blanks and
+  reports a disagreement without changing it.
+- **The archive's key is `sequencing_runs`**, always written, so an archive from before it
+  (no key) leaves a sample's runs alone while one saying `[]` is a sample with none. Run
+  facts fill blanks only on the importing site. The API uses the same key and shape
+  (`described`).
 
 ### The per-sample mutation page
 

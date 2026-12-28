@@ -15,6 +15,7 @@ from mutint_common.util import get_user_context
 from mutint_experiment import accessions, categories
 from mutint_experiment.models import Population
 from mutint_filter.util import filter_mutation_calls
+from mutint_sample import sequencing_runs
 from mutint_sample.models import Mutation
 from mutint_sample.mutation_matrix import build_matrix
 from mutint_sample.util import samples_in_calls
@@ -22,6 +23,9 @@ from mutint_search import results
 from mutint_search.query import MUTATION_TYPES, Search, SearchError
 
 logger = logging.getLogger(__name__)
+
+#: How many samples of one study or submission are listed.
+MOST_RUN_SAMPLES = 500
 
 VIEWS = (("experiments", "By experiment"), ("mutations", "By mutation"), ("samples", "Every sample"))
 
@@ -32,6 +36,14 @@ def search(request):
     if named is not None:
         return redirect(accessions.address(named))
 
+    # So does a public sequencing run, experiment, submission, BioSample or study, when a
+    # sample this reader can open is recorded as coming from it: one goes there, several are
+    # listed. A number nobody here may see is searched for as a gene, like any other word, so
+    # asking tells a stranger nothing.
+    from_run = list(sequencing_runs.find(request.GET.get("gene"), request.user)[:MOST_RUN_SAMPLES + 1])
+    if len(from_run) == 1:
+        return redirect(accessions.address(from_run[0]))
+
     asked = Search(request.GET, request.user)
     view = request.GET.get("view")
     view = view if view in dict(VIEWS) else VIEWS[0][0]
@@ -40,7 +52,11 @@ def search(request):
     context.update({"values": asked.values, "active": asked.active(), "view": view,
                     "query": asked.query(), "views": VIEWS, "searched": bool(asked),
                     "accessions_enabled": accessions.enabled()})
-    if asked:
+    if from_run:
+        context.update({"run_number": sequencing_runs.clean(request.GET.get("gene")),
+                        "run_samples": from_run[:MOST_RUN_SAMPLES],
+                        "run_more": len(from_run) > MOST_RUN_SAMPLES})
+    elif asked:
         started = time.time()
         try:
             context.update(_answer(asked, view))

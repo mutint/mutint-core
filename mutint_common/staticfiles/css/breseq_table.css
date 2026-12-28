@@ -230,6 +230,17 @@
     margin-right: 0.4em;
 }
 
+/* "inferred" and "partial" beside a public run: a caution about the match, in the amber the
+   flags use, small enough not to outweigh the number it qualifies. */
+.sample-inputs-mark {
+    background: #fcf3d9;
+    border: 1px solid #e5cf8f;
+    border-radius: 3px;
+    color: #6b5310;
+    font-size: 85%;
+    padding: 0 0.35em;
+}
+
 .sample-inputs-links {
     margin-top: 0.3em;
 }

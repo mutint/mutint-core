@@ -33,6 +33,16 @@
             {% endfor %}
         </div>
     {% endif %}{% endwith %}
+    {% comment %} The public runs it is recorded as coming from, which is not the list above:
+       that says what it was made from here, and this where its reads are in the archives. A
+       match somebody inferred says so, and so does a sample holding only part of its run.
+       {% endcomment %}
+    {% with runs=sample|sequencing_runs %}{% if runs %}
+        <div class="sample-inputs-list sample-inputs-runs">
+            <span class="sample-inputs-kind">Public sequencing run{{ runs|length|pluralize }}</span>
+            {% for run in runs %}{% if not forloop.first %}; {% endif %}<a href="{{ run.url }}" target="_blank" rel="noopener" title="{{ run.basis_label }}{% if run.note %}. {{ run.note }}{% endif %}">{{ run.accession }}</a>{% if run.inferred %} <span class="sample-inputs-mark" title="{{ run.basis_label }}">inferred</span>{% endif %}{% if run.partial %} <span class="sample-inputs-mark" title="This sample has {{ run.sample_reads }} reads; the run has {{ run.run.reads }}.">partial</span>{% endif %}{% if run.others %} <span class="sample-inputs-paired">({% for other in run.others %}{% if not forloop.first %}, {% endif %}{{ other.label }} <a href="{{ other.url }}" target="_blank" rel="noopener">{{ other.number }}</a>{% endfor %})</span>{% endif %}{% endfor %}
+        </div>
+    {% endif %}{% endwith %}
     {% comment %} What installed components keep about this sample, each a link to it: a
        FastQC report on its reads, say. Drawn from `sample_link_registry`, so a deployment
        without such a component shows no line at all. {% endcomment %}

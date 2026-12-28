@@ -5,6 +5,10 @@
     {% comment %} base.html does not load sweetalert; the ancestor and delete confirms call
        swal(). {% endcomment %}
     <script src="{% static "vendor/sweetalert-2.1.2/sweetalert.min.js" %}"></script>
+    {% comment %} The box saying what the sample was made from is styled there; the script travels
+       with the stylesheet wherever it goes. {% endcomment %}
+    <link rel="stylesheet" href="{% static 'css/breseq_table.css' %}?v={{ asset_version }}">
+    <script src="{% static 'js/breseq_table.js' %}?v={{ asset_version }}"></script>
 {% endblock %}
 {% block header %}Edit sample: {{ sample.label }}{% endblock %}
 {% block content %}
@@ -36,7 +40,7 @@
         {% comment %} What it was made from, read-only, under the sentence about what it is
            called -- the same box the Mutations page shows. A sample imported before this was
            recorded has none, and the list is simply absent. {% endcomment %}
-        {% if sample.sample.inputs %}
+        {% if sample.sample.inputs or sequencing_runs %}
             {% include "sample/_inputs.html" with sample=sample.sample %}
         {% endif %}
 
@@ -148,6 +152,55 @@
         </div>
         <div id="se-error" style="color: #a00; margin-top: 1em; white-space: pre-line;"></div>
 
+        {% comment %} The public runs this sample came from. Its own Save, because it is its
+           own endpoint: a pairing is not a column of the sample. A row MutInt found from the
+           sample's reads keeps its basis, which a person cannot choose; removing it is
+           allowed, and importing the sample again brings it back. {% endcomment %}
+        <h4 style="margin-top: 2em;">Public sequencing runs</h4>
+        <p style="color: #666;">
+            The runs in the read archives (SRR, ERR or DRR) this sample's reads are. Say how
+            you know: anything but <i>stated</i> is shown to readers as inferred. The run's
+            BioSample, study and read count come from the archive, not from here.
+        </p>
+        <table class="table table-condensed" id="se-runs" style="max-width: 46em;">
+            <thead><tr><th>Run</th><th>Basis</th><th>Note</th><th></th></tr></thead>
+            <tbody>
+            {% for run in sequencing_runs %}
+                <tr>
+                    <td><input type="text" class="form-control input-sm se-run" maxlength="30"
+                               value="{{ run.accession }}" readonly></td>
+                    <td>{% if run.automatic %}
+                            <input type="hidden" class="se-basis" value="{{ run.basis }}">
+                            <span style="color: #666;">{{ run.basis_label }}</span>
+                        {% else %}
+                            <select class="form-control input-sm se-basis">
+                                {% for key, label in run_bases %}<option value="{{ key }}"{% if key == run.basis %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                            </select>
+                        {% endif %}</td>
+                    <td><input type="text" class="form-control input-sm se-note"
+                               value="{{ run.note }}"></td>
+                    <td><button type="button" class="btn btn-default btn-sm se-run-remove">Remove</button></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <template id="se-run-row">
+            <tr>
+                <td><input type="text" class="form-control input-sm se-run" maxlength="30"
+                           placeholder="SRR7892090"></td>
+                <td><select class="form-control input-sm se-basis">
+                        {% for key, label in run_bases %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                    </select></td>
+                <td><input type="text" class="form-control input-sm se-note"></td>
+                <td><button type="button" class="btn btn-default btn-sm se-run-remove">Remove</button></td>
+            </tr>
+        </template>
+        <div class="btn-row">
+            <button type="button" class="btn btn-default" id="se-run-add">Add a run</button>
+            <button type="button" class="btn btn-primary" id="se-runs-save">Save runs</button>
+        </div>
+        <div id="se-runs-error" style="color: #a00; margin-top: 1em; white-space: pre-line;"></div>
+
         {% comment %} Below the Save row rather than among the fields, because Save does not
            apply it: the button acts at once, through the same endpoint and with the same
            confirm as the experiment's Designate ancestor page. {% endcomment %}
@@ -203,6 +256,31 @@
         }).catch(function (err) {
             document.getElementById("se-error").textContent = err.message;
         });
+    });
+
+    // The runs table: rows are added and removed on the page and posted whole, so what is
+    // saved is exactly what is showing.
+    var runs = document.querySelector("#se-runs tbody");
+    document.getElementById("se-run-add").addEventListener("click", function () {
+        runs.appendChild(document.getElementById("se-run-row").content.cloneNode(true));
+        runs.lastElementChild.querySelector(".se-run").focus();
+    });
+    runs.addEventListener("click", function (event) {
+        if (event.target.classList.contains("se-run-remove")) {
+            event.target.closest("tr").remove();
+        }
+    });
+    document.getElementById("se-runs-save").addEventListener("click", function () {
+        var rows = Array.prototype.map.call(runs.querySelectorAll("tr"), function (row) {
+            return {run: row.querySelector(".se-run").value,
+                    basis: row.querySelector(".se-basis").value,
+                    note: row.querySelector(".se-note").value};
+        });
+        window.mutintPost("/sample/{{ sample.id }}/runs/", {rows: JSON.stringify(rows)})
+            .then(function () { window.location.reload(); })
+            .catch(function (err) {
+                document.getElementById("se-runs-error").textContent = err.message;
+            });
     });
 
     function showError(err) {
