@@ -91,6 +91,8 @@
     <!-- After mutint_crud.js, which owns the CSRF cookie read this uses. -->
     <script src="{% static "js/mutint_upload.js" %}?v={{ asset_version }}"></script>
     <script src="{% static "js/mutint_select_list.js" %}?v={{ asset_version }}"></script>
+    <!-- Sizes every table that scrolls in a box of its own: window.mutintScrollBoxes. -->
+    <script src="{% static "js/scroll_box.js" %}?v={{ asset_version }}"></script>
     <!-- The client half of per-user preferences. After mutint_crud.js: saves go through mutintPostJson. -->
     <script src="{% static "js/mutint_preferences.js" %}?v={{ asset_version }}"></script>
     <!-- The tab strip above a mutation table: restores and remembers the tab, through the store above. -->

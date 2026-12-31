@@ -649,10 +649,80 @@ th.select-checkbox > input.mutint-select-all {
    included, and the `>` below would match nothing. */
 .mutint-scroll-table {
     overflow: auto;
-    max-height: 70vh;
+    max-height: 70vh;  /* before js/scroll_box.js runs, or without it */
+}
+
+/* Every box a table scrolls in under a header that stays put. js/scroll_box.js sizes them
+   and sets --mutint-head-height; a plugin's box joins by carrying `mutint-scroll-box`.
+
+   The vertical scrollbar starts under the header, not beside it: the rows are what scroll.
+   Only a styled scrollbar's track can be moved, so these are drawn here -- which also makes
+   them always visible, where the system's may hide until touched. The strip beside the
+   header takes the header's fill, so the header still reads as reaching the box's edge.
+   Firefox draws no ::-webkit-scrollbar and keeps its own, beside the header. */
+.mutint-scroll-box::-webkit-scrollbar,
+.mutint-scroll-table::-webkit-scrollbar,
+.sb-scroll::-webkit-scrollbar,
+.mutation-matrix-scroll::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+}
+
+.mutint-scroll-box::-webkit-scrollbar:vertical,
+.mutint-scroll-table::-webkit-scrollbar:vertical,
+.sb-scroll::-webkit-scrollbar:vertical,
+.mutation-matrix-scroll::-webkit-scrollbar:vertical {
+    background: linear-gradient(to bottom, #4b5158 var(--mutint-head-height, 0px),
+                                transparent var(--mutint-head-height, 0px));
+}
+
+.mutint-scroll-box::-webkit-scrollbar-track:vertical,
+.mutint-scroll-table::-webkit-scrollbar-track:vertical,
+.sb-scroll::-webkit-scrollbar-track:vertical,
+.mutation-matrix-scroll::-webkit-scrollbar-track:vertical {
+    margin-top: var(--mutint-head-height, 0px);
+}
+
+.mutint-scroll-box::-webkit-scrollbar-thumb,
+.mutint-scroll-table::-webkit-scrollbar-thumb,
+.sb-scroll::-webkit-scrollbar-thumb,
+.mutation-matrix-scroll::-webkit-scrollbar-thumb {
+    background-color: rgba(0, 0, 0, 0.4);
+    background-clip: content-box;
+    border: 3px solid transparent;
+    border-radius: 6px;
+}
+
+.mutint-scroll-box::-webkit-scrollbar-thumb:hover,
+.mutint-scroll-table::-webkit-scrollbar-thumb:hover,
+.sb-scroll::-webkit-scrollbar-thumb:hover,
+.mutation-matrix-scroll::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(0, 0, 0, 0.6);
+}
+
+.mutint-scroll-box::-webkit-scrollbar-corner,
+.mutint-scroll-table::-webkit-scrollbar-corner,
+.sb-scroll::-webkit-scrollbar-corner,
+.mutation-matrix-scroll::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+/* The box's own foot: a row cut off part-way by the box ends at a line, not at nothing.
+   Not the matrix's, whose foot is the window's edge. */
+.mutint-scroll-box,
+.mutint-scroll-table,
+.sb-scroll {
+    border-bottom: 1px solid #ddd;
+}
+
+/* DataTables gives its table 6px above, `!important`; inside the box that is 6px the header
+   scrolls up through before it sticks, so the box carries it instead. */
+.mutint-scroll-table {
+    margin-top: 6px;
 }
 
 .mutint-scroll-table > .table {
+    margin-top: 0 !important;
     margin-bottom: 0;
 }
 

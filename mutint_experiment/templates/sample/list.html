@@ -53,7 +53,7 @@
         #mutint-content b.sb-by-label { color: #7a4f1d; }
         /* A column no sample uses. */
         #sb-page:not(.sb-editing) .sb-unused { display: none; }
-        /* The table scrolls in a box of its own, both ways, and the script below sizes the
+        /* The table scrolls in a box of its own, both ways, and js/scroll_box.js sizes the
            box to the bottom of the window: its horizontal scrollbar is then always in view,
            where a box round the whole page put it under the last of forty rows. 70vh is the
            height before the script runs, or without it. */
@@ -253,30 +253,10 @@
 
     // --- the scroll box: down to the bottom of the window ---
 
-    // The mutation matrix's sizing (mutation_matrix.js sizeScrollBox), with one addition:
-    // whatever follows the box in the content column is measured and left room for, so a
-    // deployment's footer under it stays in view rather than being pushed off by the box.
-    // Measured on the content column, never on the document: `scrollHeight` is never less
-    // than the window, so after the window grew the space below the box read as a gap to
-    // leave room for, and the box kept its old height. It could shrink and never grow back,
-    // and resizing a few times ratcheted it down to its minimum with a screenful to spare.
-    var scrollBox = document.querySelector(".sb-scroll");
-    var column = document.getElementById("mutint-content") || document.body;
+    // The box is sized by js/scroll_box.js, like every table that scrolls in a box; this is
+    // for the moments this page changes what is above or under it.
     function sizeScrollBox() {
-        if (!scrollBox) { return; }
-        var root = document.documentElement;
-        var rect = scrollBox.getBoundingClientRect();
-        var top = rect.top + window.pageYOffset;
-        var below = column.getBoundingClientRect().bottom - rect.bottom;
-        var height = Math.max(240, Math.floor(root.clientHeight - top - below));
-        scrollBox.style.maxHeight = height + "px";
-    }
-    sizeScrollBox();
-    window.addEventListener("resize", sizeScrollBox);
-    window.addEventListener("load", sizeScrollBox);
-    if (window.ResizeObserver) {
-        // The upload status and the error line grow and shrink under and above the box.
-        new ResizeObserver(function () { sizeScrollBox(); }).observe(document.body);
+        if (window.mutintScrollBoxes) { window.mutintScrollBoxes.size(); }
     }
 
     // --- sorting: the rows themselves move, so every box is still in the page for Save ---

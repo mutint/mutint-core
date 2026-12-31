@@ -350,6 +350,19 @@ every row of buttons that is not a `.btn-group`: the Overview's actions, the lis
 and Delete, a form's Save / Cancel. Anything that should sit *under* the row (an error line)
 goes after the row's `</div>`, not inside it, or flex puts it on the same line.
 
+**A table that scrolls in a box of its own is sized and drawn by one rule.** The list tables
+(`.mutint-scroll-table`), the Samples table (`.sb-scroll`), the mutation matrix
+(`.mutation-matrix-scroll`) and any box a plugin marks `mutint-scroll-box` (mutint-recurrent's
+table) are sized by `js/scroll_box.js`, loaded from `base.html`: the box ends where its content
+column ends, so it keeps a constant distance from the bottom of the window, and is never
+shorter than 240px, past which the page scrolls. It runs when the window or the body changes
+size and when a DataTable draws; `window.mutintScrollBoxes.size()` is for a page that has just
+shown a hidden box. The script also sets `--mutint-head-height`, and `common.css` starts the
+vertical scrollbar's track there, under the sticky header, with the strip beside the header in
+the header's fill. Only a styled scrollbar's track can be moved, so these boxes draw their own
+(`::-webkit-scrollbar`), always visible; Firefox keeps its own beside the header. Every box
+but the matrix's, whose foot is the window's edge, ends in a grey line.
+
 Menus that run as long as the experiment has samples carry `.mutint-menu`, which is only
 `max-height` and `overflow-y`: Bootstrap's `.dropdown-menu` already gives these menus everything
 else they share with the Metadata page's column menu.

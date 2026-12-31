@@ -813,18 +813,11 @@
 
         /* The box reaches the bottom of the window, whatever sits above it on the page, so
            its bottom scrollbar is the window's edge; its side is the table's own edge or the
-           window's, whichever is nearer (the stylesheet's fit-content and its clamp). */
+           window's, whichever is nearer (the stylesheet's fit-content and its clamp). The
+           sizing is every scroll box's: js/scroll_box.js, which also runs on its own when
+           the window or the page changes size. */
         function sizeScrollBox() {
-            if (!scrollBox) { return; }
-            var root = document.documentElement;
-            var top = scrollBox.getBoundingClientRect().top + window.pageYOffset;
-            var height = Math.max(240, Math.floor(root.clientHeight - top));
-            scrollBox.style.maxHeight = height + "px";
-            // Anything left under the box -- a fraction of a pixel, something a deployment
-            // put at the page's foot -- gives the page a scrollbar of its own with nothing
-            // to scroll. Measure what is left and take it off the box instead.
-            var excess = root.scrollHeight - root.clientHeight;
-            if (excess > 0 && height - excess >= 240) { scrollBox.style.maxHeight = (height - excess) + "px"; }
+            if (window.mutintScrollBoxes) { window.mutintScrollBoxes.size(); }
         }
         sizeScrollBox();
         window.addEventListener("resize", function () { sizeScrollBox(); pinColumns(); });
@@ -911,15 +904,9 @@
         Array.prototype.forEach.call(callers.length ? controls.querySelectorAll('[data-role="caller-key"]') : [], function (el) {
             el.textContent = marks.key(callers);
         });
-        // Once more when everything has loaded: an image above the box arriving after this
-        // ran moves the box's top, and a box sized before that overflows the page.
-        window.addEventListener("load", sizeScrollBox);
         pinColumns();
         if (window.ResizeObserver) {
             new ResizeObserver(function () { pinColumns(); }).observe(table);
-            // Whatever moves the box's top after this ran -- a logo that loaded late, a
-            // filter summary that wrapped -- changes the body's height, and the box follows.
-            new ResizeObserver(function () { sizeScrollBox(); }).observe(document.body);
         }
 
         var counter = controls.querySelector('[data-role="sample-count"]');
