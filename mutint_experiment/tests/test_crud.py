@@ -715,11 +715,11 @@ class SignedOutControlsTestCase(TestCase):
                 self.assertEqual(200, self.client.get(url).status_code)
 
     def test_the_empty_button_row_goes_with_them(self):
-        """The row held the search box once; that is DataTables' own now, in its control
-        row, so a row with no button in it is a margin and nothing else."""
-        for url in ("/project/", "/experiment/"):
-            with self.subTest(url=url):
-                self.assertNotIn('id="list-toolbar"', self._html(url))
+        """A row with no button in it is a margin and nothing else. The experiment list
+        keeps its row for every reader: the script moves the Export menu into it."""
+        self.assertNotIn('id="list-toolbar"', self._html("/project/"))
+        toolbar = self._html("/experiment/").split('id="list-toolbar"')[1].split("</div>")[0]
+        self.assertNotIn("btn", toolbar)
 
     def test_every_handler_guards_its_missing_control(self):
         for url in ("/project/", "/experiment/"):

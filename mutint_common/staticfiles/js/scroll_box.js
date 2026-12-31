@@ -6,9 +6,6 @@
    constant distance from the bottom of the window, and it is never shorter than MINIMUM,
    past which the page scrolls instead.
 
-   It also tells the stylesheet how tall the box's header is (`--mutint-head-height`), which
-   is where the vertical scrollbar starts: see `.mutint-scroll-box` in common.css.
-
    `window.mutintScrollBoxes.size()` sizes them again, for a page that has just shown a box
    that was hidden. Otherwise nothing has to call it: it runs when the window or the page's
    content changes size and when a DataTable draws. */
@@ -29,11 +26,6 @@
         var below = Math.max(0, column.getBoundingClientRect().bottom - rect.bottom);
         var height = Math.max(MINIMUM, Math.floor(root.clientHeight - (rect.top + window.pageYOffset) - below));
         if (box.style.maxHeight !== height + "px") { box.style.maxHeight = height + "px"; }
-        var head = box.querySelector("thead");
-        var headHeight = (head ? Math.ceil(head.getBoundingClientRect().height) : 0) + "px";
-        if (box.style.getPropertyValue("--mutint-head-height") !== headHeight) {
-            box.style.setProperty("--mutint-head-height", headHeight);
-        }
     }
 
     function size() {

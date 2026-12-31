@@ -58,14 +58,12 @@ class Publication(models.Model):
 
     @property
     def author_line(self):
-        """`Tenaillon O, Barrick JE, Ribeck N, … Lenski RE`: the first three and the last."""
+        """`Tenaillon O, Barrick JE, Ribeck N, Lenski RE`: every author, in the paper's order."""
         names = []
         for author in self.details.get("authors") or []:
             initials = "".join(part[0] for part in re.split(r"[\s.\-]+", author.get("given") or "")
                                if part).upper()
             names.append(("%s %s" % (author["family"], initials)).strip())
-        if len(names) > 4:
-            return "%s, … %s" % (", ".join(names[:3]), names[-1])
         return ", ".join(names)
 
     @property

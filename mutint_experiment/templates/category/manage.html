@@ -8,15 +8,20 @@
 {% block content %}
     {% csrf_token %}
     <p style="max-width: 60em;">What an experiment can be marked as being for. The whole site shares this list. Anyone who can edit an
-        experiment can choose from it, and only site administrators can change it.</p>
+        experiment can choose from it, and only site administrators can change it. A category's
+        field is the color its label is drawn in.</p>
     <div id="sc-error" style="color: #a00; margin-bottom: 1em;"></div>
     <table class="table table-striped table-bordered" id="study-category-table">
-        <thead><tr><th style="width: 22%;">Name</th><th>Definition</th><th width="1">Experiments</th><th width="1"></th></tr></thead>
+        <thead><tr><th style="width: 22%;">Name</th><th>Definition</th><th width="1">Field</th><th width="1">Experiments</th><th width="1"></th></tr></thead>
         <tbody>
         {% for one in categories %}
             <tr data-key="{{ one.key }}" data-name="{{ one.name }}" data-n="{{ one.n }}">
                 <td><input type="text" class="form-control input-sm sc-name" autocomplete="off" maxlength="80" aria-label="Name" value="{{ one.name }}"></td>
                 <td><input type="text" class="form-control input-sm sc-definition" autocomplete="off" maxlength="200" aria-label="Definition" value="{{ one.definition }}"></td>
+                <td><select class="form-control input-sm sc-field" autocomplete="off" aria-label="Field" style="width: 10em;">
+                    <option value="">None</option>
+                    {% for key, label in fields %}<option value="{{ key }}"{% if key == one.field %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select></td>
                 <td style="text-align: right; vertical-align: middle;">{% if one.n %}<a href="/experiment/?category={{ one.key }}">{{ one.n }}</a>{% else %}0{% endif %}</td>
                 <td style="white-space: nowrap;">
                     <button type="button" class="btn btn-primary btn-sm sc-save" disabled>Save</button>
@@ -31,6 +36,10 @@
             <tr id="sc-new">
                 <td><input type="text" class="form-control input-sm sc-name" autocomplete="off" maxlength="80" aria-label="New name" placeholder="New category"></td>
                 <td><input type="text" class="form-control input-sm sc-definition" autocomplete="off" maxlength="200" aria-label="New definition" placeholder="One line saying what it covers"></td>
+                <td><select class="form-control input-sm sc-field" autocomplete="off" aria-label="New field" style="width: 10em;">
+                    <option value="">None</option>
+                    {% for key, label in fields %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select></td>
                 <td></td>
                 <td><button type="button" class="btn btn-primary btn-sm" id="sc-add">+ Add</button></td>
             </tr>
@@ -45,7 +54,8 @@
             .catch(function (err) { document.getElementById("sc-error").textContent = err.message; });
     }
     function values(row) {
-        return { name: row.querySelector(".sc-name").value, definition: row.querySelector(".sc-definition").value };
+        return { name: row.querySelector(".sc-name").value, definition: row.querySelector(".sc-definition").value,
+                 field: row.querySelector(".sc-field").value };
     }
     function experiments(row) {
         var n = +row.getAttribute("data-n");
@@ -60,6 +70,7 @@
         row.querySelectorAll("input").forEach(function (box) {
             box.addEventListener("input", function () { save.disabled = false; });
         });
+        row.querySelector(".sc-field").addEventListener("change", function () { save.disabled = false; });
         save.addEventListener("click", function () { post(path + "update/", values(row)); });
         into.addEventListener("change", function () {
             if (!into.value) { return; }

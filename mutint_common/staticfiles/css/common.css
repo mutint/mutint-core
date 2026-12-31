@@ -196,9 +196,15 @@ a.mutint-experiment-name:hover, a.mutint-experiment-name:focus {
 
 /* The `»` between the header's three parts: a path's separator, lighter than the names. */
 .page-header .mutint-header-sep { color: #9aa1a8; font-weight: normal; }
-/* A study category as a link to the experiments that have it (category/labels.html). */
-.study-category { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid #b9dcc7; border-radius: 999px; background: #eff8f2; color: #22643f; font-size: 12px; }
-.study-category:hover, .study-category:focus { background: #d9eee1; color: #174a2d; text-decoration: none; }
+/* A study category as a link to the experiments that have it (category/labels.html), in
+   the color of its field (StudyCategory.FIELDS); grey with none. A page naming a field in
+   words can wear the same class for the same color. */
+.study-category { --field: #555; --field-fill: #f4f4f4; --field-line: #d6d6d6; }
+.study-field-biotechnology { --field: #22643f; --field-fill: #eff8f2; --field-line: #b9dcc7; }
+.study-field-medicine { --field: #9a3412; --field-fill: #fdf1ea; --field-line: #f3c9b0; }
+.study-field-fundamental { --field: #2f4a8a; --field-fill: #eef2fb; --field-line: #c0cdea; }
+.study-category { display: inline-block; margin: 1px 0; padding: 1px 9px; border: 1px solid var(--field-line); border-radius: 999px; background: var(--field-fill); color: var(--field); font-size: 12px; }
+.study-category:hover, .study-category:focus { background: var(--field-line); color: var(--field); text-decoration: none; }
 .study-category-boxes { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 18px; }
 .study-category-boxes label { display: flex; gap: 8px; margin: 0; font-weight: normal; line-height: 1.3; }
 .study-category-boxes input[type="checkbox"] { flex: none; align-self: flex-start; margin: 2px 0 0; top: 0; }
@@ -652,60 +658,8 @@ th.select-checkbox > input.mutint-select-all {
     max-height: 70vh;  /* before js/scroll_box.js runs, or without it */
 }
 
-/* Every box a table scrolls in under a header that stays put. js/scroll_box.js sizes them
-   and sets --mutint-head-height; a plugin's box joins by carrying `mutint-scroll-box`.
-
-   The vertical scrollbar starts under the header, not beside it: the rows are what scroll.
-   Only a styled scrollbar's track can be moved, so these are drawn here -- which also makes
-   them always visible, where the system's may hide until touched. The strip beside the
-   header takes the header's fill, so the header still reads as reaching the box's edge.
-   Firefox draws no ::-webkit-scrollbar and keeps its own, beside the header. */
-.mutint-scroll-box::-webkit-scrollbar,
-.mutint-scroll-table::-webkit-scrollbar,
-.sb-scroll::-webkit-scrollbar,
-.mutation-matrix-scroll::-webkit-scrollbar {
-    width: 12px;
-    height: 12px;
-}
-
-.mutint-scroll-box::-webkit-scrollbar:vertical,
-.mutint-scroll-table::-webkit-scrollbar:vertical,
-.sb-scroll::-webkit-scrollbar:vertical,
-.mutation-matrix-scroll::-webkit-scrollbar:vertical {
-    background: linear-gradient(to bottom, #4b5158 var(--mutint-head-height, 0px),
-                                transparent var(--mutint-head-height, 0px));
-}
-
-.mutint-scroll-box::-webkit-scrollbar-track:vertical,
-.mutint-scroll-table::-webkit-scrollbar-track:vertical,
-.sb-scroll::-webkit-scrollbar-track:vertical,
-.mutation-matrix-scroll::-webkit-scrollbar-track:vertical {
-    margin-top: var(--mutint-head-height, 0px);
-}
-
-.mutint-scroll-box::-webkit-scrollbar-thumb,
-.mutint-scroll-table::-webkit-scrollbar-thumb,
-.sb-scroll::-webkit-scrollbar-thumb,
-.mutation-matrix-scroll::-webkit-scrollbar-thumb {
-    background-color: rgba(0, 0, 0, 0.4);
-    background-clip: content-box;
-    border: 3px solid transparent;
-    border-radius: 6px;
-}
-
-.mutint-scroll-box::-webkit-scrollbar-thumb:hover,
-.mutint-scroll-table::-webkit-scrollbar-thumb:hover,
-.sb-scroll::-webkit-scrollbar-thumb:hover,
-.mutation-matrix-scroll::-webkit-scrollbar-thumb:hover {
-    background-color: rgba(0, 0, 0, 0.6);
-}
-
-.mutint-scroll-box::-webkit-scrollbar-corner,
-.mutint-scroll-table::-webkit-scrollbar-corner,
-.sb-scroll::-webkit-scrollbar-corner,
-.mutation-matrix-scroll::-webkit-scrollbar-corner {
-    background: transparent;
-}
+/* Every box a table scrolls in under a header that stays put is sized by
+   js/scroll_box.js; a plugin's box joins by carrying `mutint-scroll-box`. */
 
 /* The box's own foot: a row cut off part-way by the box ends at a line, not at nothing.
    Not the matrix's, whose foot is the window's edge. */

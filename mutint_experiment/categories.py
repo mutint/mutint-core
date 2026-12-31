@@ -7,6 +7,10 @@ two spellings of one category are two lists of experiments that each look comple
 A category's `key` is what addresses, archives and spreadsheets name it by, and is never changed.
 `former` holds the names and keys it has been known by, from a rename or a merge, so an old
 archive still finds it.
+
+A category may belong to a **field** -- biotechnology, medicine or fundamental
+(`StudyCategory.FIELDS`) -- which is the color its label is drawn in everywhere, and nothing
+else. One with no field is drawn grey.
 """
 
 from django.db import transaction
@@ -116,6 +120,20 @@ def by_project(experiments):
 # --- the list itself: superusers only, which the views and the command see to --------------
 
 
+def _clean_field(field):
+    field = (field or "").strip().lower()
+    if field and field not in dict(StudyCategory.FIELDS):
+        raise CategoryError("A study category's field is %s, or none."
+                            % ", ".join(key for key, _label in StudyCategory.FIELDS))
+    return field
+
+
+def in_field_order(categories):
+    """`categories` by field, in `FIELDS`' order with the fieldless last, then as they came."""
+    place = {key: at for at, (key, _label) in enumerate(StudyCategory.FIELDS)}
+    return sorted(categories, key=lambda one: place.get(one.field, len(place)))
+
+
 def _clean(name, definition, category=None):
     name, definition = " ".join((name or "").split()), " ".join((definition or "").split())
     if not name:
@@ -132,18 +150,22 @@ def _clean(name, definition, category=None):
     return name, definition
 
 
-def create(name, definition):
+def create(name, definition, field=""):
     name, definition = _clean(name, definition)
+    field = _clean_field(field)
     base = slugify(_plain(name))[:NAME_LENGTH] or "category"
     key, number = base, 2
     while StudyCategory.objects.filter(key=key).exists():
         key, number = "%s-%d" % (base, number), number + 1
-    return StudyCategory.objects.create(key=key, name=name, definition=definition)
+    return StudyCategory.objects.create(key=key, name=name, definition=definition, field=field)
 
 
-def update(category, name, definition):
-    """A new name, a new definition or both. Its key stays, and its old name still finds it."""
+def update(category, name, definition, field=None):
+    """A new name, definition or field. Its key stays, and its old name still finds it.
+    `field` None leaves the field as it is; "" takes it away."""
     name, definition = _clean(name, definition, category)
+    if field is not None:
+        category.field = _clean_field(field)
     if _plain(name) != _plain(category.name):
         category.former = [word for word in category.former
                            if _plain(word) != _plain(name)] + [category.name]

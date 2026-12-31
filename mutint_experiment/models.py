@@ -116,10 +116,16 @@ class StudyCategory(models.Model):
     """One kind of study, such as mutation accumulation, from the list the whole site shares.
     See `mutint_experiment.categories`."""
 
+    #: The fields a category can belong to, in the order they are listed.
+    FIELDS = (("biotechnology", "Biotechnology"), ("medicine", "Medicine"),
+              ("fundamental", "Fundamental"))
+
     #: What addresses and archives name it by; never changed.
     key = models.SlugField(max_length=90, unique=True)
     name = models.CharField(max_length=80)
     definition = models.CharField(max_length=200, blank=True, default="")
+    #: Which field of work it belongs to, one of `FIELDS`' keys or "": the color it is drawn in.
+    field = models.CharField(max_length=20, blank=True, default="")
     #: Names and keys it was once known by, from a rename or a merge.
     former = models.JSONField(default=list, blank=True)
 

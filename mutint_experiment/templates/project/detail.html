@@ -42,8 +42,8 @@
         <p class="project-intro">Click on an
             <span class="mutint-experiment-name">experiment's name</span>
             to open it.</p>
-        {% if can_edit %}
         <div class="btn-row" id="list-toolbar" style="margin-bottom: 1em;">
+        {% if can_edit %}
             <a class="btn btn-primary"
                href="/experiment/new/?project={{ project.id }}">+ New experiment</a>
             <button type="button" class="btn btn-danger" id="delete-selected">
@@ -55,7 +55,9 @@
             <a class="btn btn-default"
                href="/project/{{ project.id }}/access/">Sharing</a>
             {% endif %}
+        {% endif %}
         </div>
+        {% if can_edit %}
         <div id="del-error" style="color: #a00; margin-bottom: 1em;"></div>
         {% endif %}
 

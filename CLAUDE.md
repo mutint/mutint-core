@@ -350,18 +350,15 @@ every row of buttons that is not a `.btn-group`: the Overview's actions, the lis
 and Delete, a form's Save / Cancel. Anything that should sit *under* the row (an error line)
 goes after the row's `</div>`, not inside it, or flex puts it on the same line.
 
-**A table that scrolls in a box of its own is sized and drawn by one rule.** The list tables
+**A table that scrolls in a box of its own is sized by one rule.** The list tables
 (`.mutint-scroll-table`), the Samples table (`.sb-scroll`), the mutation matrix
 (`.mutation-matrix-scroll`) and any box a plugin marks `mutint-scroll-box` (mutint-recurrent's
 table) are sized by `js/scroll_box.js`, loaded from `base.html`: the box ends where its content
 column ends, so it keeps a constant distance from the bottom of the window, and is never
 shorter than 240px, past which the page scrolls. It runs when the window or the body changes
 size and when a DataTable draws; `window.mutintScrollBoxes.size()` is for a page that has just
-shown a hidden box. The script also sets `--mutint-head-height`, and `common.css` starts the
-vertical scrollbar's track there, under the sticky header, with the strip beside the header in
-the header's fill. Only a styled scrollbar's track can be moved, so these boxes draw their own
-(`::-webkit-scrollbar`), always visible; Firefox keeps its own beside the header. Every box
-but the matrix's, whose foot is the window's edge, ends in a grey line.
+shown a hidden box. The scrollbars are the browser's own. Every box but the matrix's, whose
+foot is the window's edge, ends in a grey line.
 
 Menus that run as long as the experiment has samples carry `.mutint-menu`, which is only
 `max-height` and `overflow-y`: Bootstrap's `.dropdown-menu` already gives these menus everything
@@ -5066,6 +5063,11 @@ them. `mutint_experiment/categories.py` is the logic and `category_views.py` the
   lists, the Overview's bars, Search and the API. The exceptions show the bare list, which is no
   secret: the checkboxes, the Set categories dialog and `/api/categories/`.
 - **The Overview draws bars, not a ring**, because an experiment can be in several.
+- **A category's `field` is the color of its label and nothing else.** One of
+  `StudyCategory.FIELDS` (biotechnology, medicine, fundamental) or empty, set on Manage > Study
+  categories. `category/labels.html` adds `study-field-<field>`, and `common.css` holds the three
+  colors as custom properties, grey with none; a page naming a field in words wears the same
+  class. Archives do not carry it: a field is the importing site's own.
 - `./mutint categories --apply` is the operator's and ignores locks, as the other commands do.
 
 ### Accession numbers are permanent, and off by default

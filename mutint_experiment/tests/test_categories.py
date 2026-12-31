@@ -82,6 +82,29 @@ class ListTestCase(CategoryTestCase):
                          - set(key for key, _n, _d in importlib.import_module(
                              "mutint_experiment.migrations.0008_standard_categories").STANDARD))
 
+    def test_a_category_has_a_field_and_its_label_wears_it(self):
+        fields = dict(StudyCategory.objects.values_list("key", "field"))
+        self.assertEqual({"biotechnology", "medicine", "fundamental"}, set(fields.values()))
+        self.assertEqual(("fundamental", "medicine"), (fields[LTEE], fields["antimicrobial-resistance"]))
+        made = categories.create("Made here", "", "Medicine")
+        self.assertEqual("medicine", made.field)
+        categories.update(made, "Made here", "")
+        self.assertEqual("medicine", self._get(made.key).field)
+        categories.update(made, "Made here", "", "")
+        self.assertEqual("", self._get(made.key).field)
+        with self.assertRaises(categories.CategoryError):
+            categories.update(made, "Made here", "", "physics")
+        self.assertEqual(["biotechnology", "fundamental", ""], [one.field for one in categories.in_field_order(
+            [self._get(made.key), self._get(LTEE), self._get("bioproduction")])])
+        self.one.categories.set([self._get(LTEE), self._get(made.key)])
+        self.client.force_login(self.admin)
+        html = self.client.get("/experiment/").content.decode()
+        self.assertIn('class="study-category study-field-fundamental" href="/experiment/?category=%s"' % LTEE, html)
+        self.assertIn('class="study-category" href="/experiment/?category=%s"' % made.key, html)
+        self.assertEqual(200, self.client.post("/experiment/categories/%s/update/" % made.key, {
+            "name": "Made here", "field": "biotechnology"}).status_code)
+        self.assertEqual("biotechnology", self._get(made.key).field)
+
     def test_two_cannot_have_one_name(self):
         for name in ("long-term EVOLUTION", "phage-bacteria coevolution", "", "a, b", "a; b"):
             with self.subTest(name), self.assertRaises(categories.CategoryError):

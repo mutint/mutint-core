@@ -102,7 +102,7 @@ class LookUpTestCase(SimpleTestCase):
     def test_the_lines_a_page_writes(self):
         with answering():
             paper = Publication(title="10.1/x", details=citation.look_up("10.1/x"))
-        self.assertEqual("Tenaillon O, Barrick JE, Ribeck JL, … Lenski RE", paper.author_line)
+        self.assertEqual("Tenaillon O, Barrick JE, Ribeck JL, The Consortium, Lenski RE", paper.author_line)
         self.assertEqual("536:165–170 (2016)", paper.issue_line)
         self.assertEqual("Tenaillon et al. 2016", paper.short)
         paper.details["authors"] = paper.details["authors"][:2]

@@ -23,6 +23,7 @@ def study_categories(request):
     for category in listed:
         category.n = used.get(category.pk, 0)
     context["categories"] = listed
+    context["fields"] = StudyCategory.FIELDS
     return render(request, "category/manage.html", context)
 
 
@@ -41,14 +42,14 @@ def _change(request, change):
 @require_POST
 def category_create(request):
     return _change(request, lambda: categories.create(
-        request.POST.get("name"), request.POST.get("definition")))
+        request.POST.get("name"), request.POST.get("definition"), request.POST.get("field")))
 
 
 @require_POST
 def category_update(request, key):
     return _change(request, lambda: categories.update(
         get_object_or_404(StudyCategory, key=key), request.POST.get("name"),
-        request.POST.get("definition")))
+        request.POST.get("definition"), request.POST.get("field")))
 
 
 @require_POST

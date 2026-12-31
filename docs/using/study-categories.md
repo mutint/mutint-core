@@ -26,6 +26,8 @@ The whole site shares one list, and only a site administrator can change it, on 
 categories**. MutInt starts with sixteen, and these can be changed or deleted like any other. A deleted
 one does not come back when MutInt is updated.
 
+- **Field** is the color a category's label is drawn in everywhere: green for biotechnology,
+  orange for medicine, blue for fundamental, and grey with none. The sixteen start with one each.
 - **Renaming** keeps the category on its experiments. Archives made under the old name still match.
 - **Merging** moves one category's experiments to another and removes the first.
 - **Deleting** takes the category off every experiment that has it.

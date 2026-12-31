@@ -13,7 +13,9 @@ from mutint_dashboard.views import get_general_count_dict, installation_tiles, t
 
 import logging
 
+from mutint_experiment import categories
 from mutint_experiment.models import Experiment
+from mutint_experiment.utils import get_all_user_exps
 from mutint_experiment.views import projects
 from mutint_stats.counts import count_funnel
 
@@ -67,6 +69,11 @@ def home(request):
     context["taxon_ranks"] = taxon_ranks()
     context["pictured_organisms"] = pictured_organisms(request.user)
     context["count_funnel"] = count_funnel(unique.get('category') or {})
+    # The study categories of the experiments this reader can open, each with `n`: a label
+    # leads to that list, so it counts what the reader will find there.
+    # In field order, so a page drawing them in their colors draws each color together.
+    context["study_categories"] = categories.in_field_order(
+        categories.counts(get_all_user_exps(request.user)))
     logger.info("home", extra=user_extra(request))
     context.update({"unique_publication_count": get_unique_publication_count()})
     return HttpResponse(template.render(context, request), content_type="text/html")

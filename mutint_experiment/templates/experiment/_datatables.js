@@ -2,9 +2,10 @@
     $(document).ready(function () {
         // The table scrolls in a box DataTables draws round it (the `t` in dom), not
         // through scrollY: see .mutint-scroll-table in common.css for why. Its controls
-        // -- length menu, Showing text, pager, then the Export menu and the search box at
-        // the far end -- are one row above it, built by dom inside DataTables' own
-        // wrapper (.dt-controls in common.css), under the page's row of buttons.
+        // -- length menu, Showing text, pager, then the Category menu and the search box
+        // at the far end -- are one row above it, built by dom inside DataTables' own
+        // wrapper (.dt-controls in common.css), under the page's row of buttons, which is
+        // where the Export menu goes.
         var table = $('#exp_table').DataTable({
             autoWidth: true,
             paging: true,
@@ -57,6 +58,19 @@
             ],
         });
         window.mutintListToolbar(table);
+
+        // Export joins the page's buttons, and the Category menu the table's controls, left
+        // of the search box. Both are drawn where they are useful without this script.
+        var controls = $(table.table().container());
+        var toolbar = $('#list-toolbar');
+        if (toolbar.length) {
+            toolbar.append(controls.find('.dt-buttons').css('margin-left', toolbar.children().length ? '15px' : 0));
+        }
+        var menu = $('#category-menu');
+        if (menu.length) {
+            controls.find('.dt-controls-end').prepend(menu);
+            if (!$('#category-chosen').length) { $('#category-filter').remove(); }
+        }
 
     });
 

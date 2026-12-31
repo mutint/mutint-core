@@ -32,8 +32,9 @@ class Command(BaseCommand):
         if options["list"]:
             used = {category.pk: category.n for category in categories.counts(experiments)}
             for category in StudyCategory.objects.order_by("name"):
-                self.stdout.write("%4d  %s (%s)" % (used.get(category.pk, 0), category.name,
-                                                    category.key))
+                self.stdout.write("%4d  %s (%s)%s" % (
+                    used.get(category.pk, 0), category.name, category.key,
+                    "  " + category.field if category.field else ""))
         elif options["export"]:
             writer = csv.writer(self.stdout, lineterminator="\n")
             writer.writerow(COLUMNS)
