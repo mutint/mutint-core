@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Sign in{% endblock %}
+{% block header %}Enter your code{% endblock %}
+{% block content %}
+<div class="container" style="margin-left: 0; padding-left: 0; max-width: 46em;">
+    <p>Type the six-digit code from your authenticator app, or one of your recovery codes.</p>
+    <form method="post" action="">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        {% if wrong %}
+            <div style="color: #a00;" id="two-factor-wrong">That code was not right, or it
+               came too soon after a wrong one. Wait for the next code and try again.</div>
+        {% endif %}
+        <div class="form-group">
+            <label for="tf-code">Code</label>
+            <input type="text" class="form-control" id="tf-code" name="code"
+                   autocomplete="one-time-code" required autofocus style="width: 10em;">
+        </div>
+        <button type="submit" class="btn btn-primary">Sign in</button>
+    </form>
+    <p style="color: #666; margin-top: 1.5em;">No phone and no recovery codes? An
+       administrator of this site can reset two-factor sign-in for your account.</p>
+</div>
+{% endblock %}

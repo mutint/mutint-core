@@ -29,7 +29,16 @@
                silently re-rendered a blank form. AuthenticationForm puts both "please enter a
                correct username and password" and "this account is inactive" in
                non_field_errors. {% endcomment %}
-            {% if form.errors %}
+            {% comment %} Set by the lockout backend when it refuses: too many wrong
+               passwords for this name or from this address. Said in place of Django's
+               "enter a correct username and password", which would send somebody locked out
+               back to retyping a password that is not the problem. {% endcomment %}
+            {% if request.mutint_lockout %}
+                <div style="color: #a00; margin-top: 1em;" id="lockout-notice">
+                    Too many sign-in attempts. Try again in
+                    {{ request.mutint_lockout }} minute{{ request.mutint_lockout|pluralize }}.
+                </div>
+            {% elif form.errors %}
                 <div style="color: #a00; margin-top: 1em;">
                     {{ form.non_field_errors|join:" " }}
                     {{ form.username.errors|join:" " }}

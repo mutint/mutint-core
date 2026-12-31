@@ -95,7 +95,7 @@ things cause it:
    of the command currently running it, so it kills itself and exits 144. If you want to clear
    a genuinely orphaned run, match on the Python process (`pkill -f "django test"`) instead.
 
-**Baseline: 3971 run, 0 failures** standalone (2026-12-31); **4936** assembled (2026-12-27). Count from one
+**Baseline: 4013 run, 0 failures** standalone (2026-12-31); **4936** assembled (2026-12-27). Count from one
 run, CI's or your own: adding up parts run in separate processes counts a test class twice where
 one test module imports it from another.
 The suite is green; treat *any* failure as yours. **Re-measure rather than adjusting these by
@@ -942,14 +942,69 @@ as it does for `start`.
 **`./mutint security` and `/security/`** (Manage, superusers; `mutint_update.views`) print
 `mutint_common/security_audit.findings()`: `ok`, `note`, `warn` or `fail` per line, `fail`
 only when hosted, so on a desktop install the list reads as what `serve` would change. It
-states what is not built -- nothing limits sign-in attempts or request rates -- as warnings
-when hosted. The command exits non-zero on a `fail` and skips system checks, since it
+says which guards are on, and states what is not built -- nothing limits request rates --
+as a warning when hosted. The command exits non-zero on a `fail` and skips system checks, since it
 reports the very problems they would refuse over.
 
 **A reader who has chosen nothing costs no session row**, though `SESSION_SAVE_EVERY_REQUEST`
 is on: Django does not save an empty session. `test_hosted.SessionRowTestCase` pins it. A
 filter chosen in a URL does write one, so a crawler following filter links without cookies
 makes a row a request; `clearsessions` runs at every `serve` start and nightly.
+
+### Guards: what a hosted installation switches on
+
+`mutint_common/guard_registry.py` is the seventeenth registry: a guard registers a `before`
+(may answer in the view's place) or an `after` (adds to the response), `GuardMiddleware` runs
+the ones that are on, and `MUTINT_GUARDS` says which. **Absent means "on when hosted"**, so a
+desktop install runs none and `serve` runs all; `False` is off, `True` or a dict is on.
+`MUTINT_GUARDS_OFF=a,b` in `data/site.env` sets names to `False`. A guard that raises is
+logged and skipped: it is a net under each view's own permission check, and must fail open
+to that check and not closed to a site nobody can reach. `@costly` marks a view for the rate
+limits that do not exist yet; the middleware puts `request.mutint_cost` on every request.
+`docs/using/sign-in-protection.md` is the guide. Core ships three, connected from
+`mutint_common/apps.py`:
+
+**`login_lockout`** (`lockout.py`): 5 failures for a name in 15 minutes lock it for 15; 20
+from an address in 60 block the address.
+
+- **It acts in an authentication backend**, so Django admin's sign-in is covered with the
+  page's. `LockoutBackend` is first in `AUTHENTICATION_BACKENDS` and raises
+  `PermissionDenied` for a locked name; it authenticates nobody. It subclasses
+  `ModelBackend` because a session made without a password check (`force_login`, the
+  automatic sign-in) is filed under the *first* backend, which must be able to load the
+  user back. `auto_login` names its backend because `login` will not choose between two.
+- **Nothing stores a lock.** `SignInFailure` rows (`mutint_common`) are the only state and
+  "locked" is computed from the newest `tries` of them, so unlocking is deleting rows and a
+  lock ends by itself. A failure while locked is not recorded, or retrying would hold a
+  lock for ever. A sign-in clears the account's rows; `nightly` prunes day-old ones.
+- A name is stored as typed, lowercased, whether or not the account exists, so which names
+  lock says nothing about which are real.
+
+**`two_factor`** (`two_factor.py`): TOTP after the password, on django-otp's `TOTPDevice`
+and `StaticDevice` (recovery codes), with MutInt's own pages under `/accounts/two-factor/`.
+
+- **django-otp's apps and middleware are always installed**, so its tables exist; the guard
+  off, nothing reads them and the pages are 404.
+- **The guard's `before` is the enforcement.** A password alone makes a Django session, so
+  every request from an enrolled, unverified account goes to the code page, and from a
+  required, unenrolled one to set-up; a non-GET gets a 403. That is what covers Django admin.
+  `require` is `superusers` (default), `admins`, `everyone` or `nobody`.
+- A session known to have no authenticator carries `NO_DEVICE_SESSION_KEY`, so an ordinary
+  reader's requests cost no query.
+- A wrong code is `lockout.record_failure`; a lock signs the session out.
+- `OTPMiddleware` sits after `AutoLoginMiddleware`, which must stay directly after
+  `AuthenticationMiddleware`.
+
+**`crawlers`** (`crawlers.py`): `/robots.txt` is `Disallow: /` with an allow-list,
+`X-Robots-Tag: noindex, nofollow` goes on every response outside it, and `/sitemap.xml`
+lists what an anonymous reader may open. **An allow-list because core cannot name what
+plugins add**: a plugin's page is closed with no edit anywhere. Off, both routes are 404.
+
+`MUTINT_ADMIN` (`MUTINT_ADMIN=0` in `site.env`) leaves `/admin/` out of
+`get_core_urlpatterns()` and its link out of the sidebar. The Security page lists locked
+names and accounts' second factors, with Unlock and Reset; `./mutint unlock` and
+`./mutint two_factor --reset` do the same from the server, for the administrator who is the
+one shut out.
 
 ### Backups go to another machine
 
@@ -973,7 +1028,7 @@ makes a row a request; `clearsessions` runs at every `serve` start and nightly.
   while anything else is connected. The store is copied over what is here.
 - **`data/backup.json`** records the last attempt and success; `backup.status` is what the
   Security page shows, warning past two days or after a failure.
-- **`./mutint nightly`** is `clearsessions`, `reap_uploads`, `reap_jobs` and `backup`, each
+- **`./mutint nightly`** is `clearsessions`, `unlock --prune`, `reap_uploads`, `reap_jobs` and `backup`, each
   tried whatever the others did, failing if any did: one command for one systemd timer.
 
 ### What a sample was made from
@@ -6050,11 +6105,9 @@ its `urls.py` is auto-discovered by `config/urls.py`. `mutint_accounts` is the o
 occupant, and the resolver takes the **first** match, so a second installed one is ambiguous
 rather than additive.
 
-**Nothing limits repeated sign-in attempts, and that is a stated gap rather than an
-omission**: `./mutint security` reports it as a warning on a hosted installation. An
-alternative that is not an alternative -- a second auth app that could not actually be
-installed -- is worse than one occupant and an honest sentence. Anything that replaces it
-inherits the routes below rather than restating them.
+**Limiting sign-in attempts is not the slot's job**: the `login_lockout` guard does it from
+an authentication backend, whatever occupies the slot (see **Guards**). Anything that
+replaces the occupant inherits the routes below rather than restating them.
 
 **The routes and templates are shared, and the slot is not where they live.**
 `mutint_common/account_urls.py` holds all four — login, logout, `password/` and

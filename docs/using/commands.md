@@ -138,6 +138,8 @@ that kept only the DOI, or when doi.org could not be reached.
 ./mutint reap_uploads         # discard staged uploads nobody finalized
 ./mutint reap_jobs            # discard queue rows no worker ever claimed; --dry-run first
 ./mutint nightly              # both of those, expired sessions, and the backup: a server's daily timer
+./mutint unlock               # who is locked out of signing in; name an account to let it back in
+./mutint two_factor           # who has two-factor sign-in; --reset NAME removes a lost one
 ```
 
 ## Running a site

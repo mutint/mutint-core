@@ -120,3 +120,28 @@ class StorageUsage(models.Model):
 
     def __str__(self):
         return "experiment %s %s: %d bytes" % (self.experiment_id, self.kind, self.bytes)
+
+
+class SignInFailure(models.Model):
+    """One failed attempt to sign in: a wrong password, or a wrong second-factor code.
+
+    `mutint_common/lockout.py` is the only writer and reader. Whether an account or an
+    address is locked is worked out from these rows each time it is asked, so there is no
+    lock to forget to lift: unlocking is deleting the rows, and a lock ends when its rows
+    are old enough. Rows older than a day are of no use to any rule and `./mutint nightly`
+    removes them.
+
+    `username` is what was typed, lowercased, whether or not such an account exists: a
+    table that held only real names would tell a guesser which names are real by which
+    ones lock. `address` is `hosted.client_address`, text because that can be empty.
+    """
+
+    username = models.CharField(max_length=150, db_index=True)
+    address = models.CharField(max_length=64, db_index=True)
+    at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        app_label = "mutint_common"
+
+    def __str__(self):
+        return "%s from %s at %s" % (self.username, self.address, self.at)

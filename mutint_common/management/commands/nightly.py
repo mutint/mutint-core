@@ -3,6 +3,7 @@ timer -- the suite has no scheduler of its own. Each step is tried whatever the 
 and the command fails if any did, so the timer's own status says whether last night worked.
 
 - expired sessions are deleted (`clearsessions`); nothing else ever removes one
+- failed sign-ins more than a day old are forgotten
 - abandoned uploads and queue rows no worker claimed are reaped
 - the database is dumped, and sent with the file store to the backup remote
 """
@@ -13,6 +14,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 STEPS = (
     ('Expired sessions', ('clearsessions',)),
+    ('Old failed sign-ins', ('unlock', '--prune')),
     ('Abandoned uploads', ('reap_uploads',)),
     ('Unclaimed queue rows', ('reap_jobs',)),
     ('Backup', ('backup',)),

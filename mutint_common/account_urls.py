@@ -40,7 +40,7 @@ both. Changing that is a behavior change and not this module's business.
 
 from django.contrib.auth import views as auth_views
 
-from mutint_common import account_views, auto_login
+from mutint_common import account_views, auto_login, two_factor
 from django.urls import re_path, reverse_lazy
 
 account_urlpatterns = [
@@ -66,4 +66,10 @@ account_urlpatterns = [
             name='password_change_done'),
     # Ours, not Django's: nothing in django.contrib.auth lets a person set their own address.
     re_path(r'^email/$', account_views.email_change, name='email_change'),
+    # The second factor's pages. They answer 404 while the `two_factor` guard is off.
+    re_path(r'^two-factor/$', two_factor.status, name='two_factor'),
+    re_path(r'^two-factor/setup/$', two_factor.setup, name='two_factor_setup'),
+    re_path(r'^two-factor/verify/$', two_factor.verify, name='two_factor_verify'),
+    re_path(r'^two-factor/recovery/$', two_factor.recovery, name='two_factor_recovery'),
+    re_path(r'^two-factor/off/$', two_factor.disable, name='two_factor_disable'),
 ]

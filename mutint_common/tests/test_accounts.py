@@ -258,12 +258,13 @@ class AuthSlotTestCase(TestCase):
         self.assertEqual(1, len(slots), "the slot takes the first match, so two is ambiguous")
         self.assertEqual("mutint_accounts", slots[0].name)
 
-    def test_it_serves_the_five_routes_under_one_namespace(self):
+    def test_it_serves_its_routes_under_one_namespace(self):
         from mutint_accounts import urls as installed
 
         self.assertEqual("accounts", installed.app_name)
         self.assertEqual({"login", "logout", "password_change", "password_change_done",
-                          "email_change"},
+                          "email_change", "two_factor", "two_factor_setup",
+                          "two_factor_verify", "two_factor_recovery", "two_factor_disable"},
                          {p.name for p in installed.urlpatterns})
 
     def test_those_routes_are_what_is_actually_mounted(self):

@@ -1,6 +1,6 @@
 # The registries
 
-There are sixteen, all in `mutint_common`. Each is a module holding a list, a `register_*`
+There are seventeen, all in `mutint_common`. Each is a module holding a list, a `register_*`
 function an app calls from `AppConfig.ready()`, and a `get_*` function core calls when it
 renders. That is the whole mechanism — there is no plugin base class, no manifest and no
 entry-point scanning.
@@ -28,6 +28,7 @@ holds core's five import types. A plugin is just another caller.
 | [`read_step_registry`](../reference/read_step_registry.md) | a step on a sample's reads, and its stage | offers it as a checkbox wherever reads are analysed, and a producer runs it before predicting mutations |
 | [`sample_link_registry`](../reference/sample_link_registry.md) | a callable returning links | draws them in the box at the top of a sample's page |
 | [`job_link_registry`](../reference/job_link_registry.md) | a task and a callable returning two links | puts "back to where it was started" and "see the result" on that task's job log pages |
+| [`guard_registry`](../reference/guard_registry.md) | a check before every view, or a change to every response | runs it on the installations that switch it on; also where `@costly` marks an expensive view |
 | [`organism_image_registry`](../reference/organism_image_registry.md) | a callable returning the picture for an organism, and one returning all of them | draws it, with its credit, wherever it shows an organism |
 
 `context_registry` and `panel_registry` are close enough together to be worth telling apart.
@@ -93,3 +94,28 @@ Two things a registry cannot check for you:
   `auto=False` route so that nothing rebuilds it behind your back, the page that reads it has
   to check `is_stale` itself — and a page that forgets is worse off than one that never
   registered, because now there is a staleness record nobody reads.
+
+## Guards and costly views
+
+`guard_registry` is for a protection that looks at every request, such as a limit on how
+often a visitor may ask. `register_guard(name, before=..., after=..., defaults=...)` from
+`ready()` registers one, and the installation switches it by that name in `MUTINT_GUARDS`.
+It is on by default only where the installation is hosted. Most plugins will never
+register one.
+
+What most plugins should do is mark their expensive views, so that a guard which budgets
+by cost covers them without core naming them:
+
+```python
+from mutint_common.guard_registry import costly
+
+@costly
+def compare(request): ...
+
+@costly('download')
+def export(request): ...
+```
+
+The mark changes nothing about the view. A plugin's pages are also closed to search
+engines unless the deployment's `crawlers` guard allows them; see
+[Sign-in protection and crawlers](../using/sign-in-protection.md).

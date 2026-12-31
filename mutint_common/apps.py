@@ -31,3 +31,11 @@ class CommonConfig(AppConfig):
 
         from mutint_common import hosted
         register(hosted.check_hosted, Tags.security)
+
+        # The guards core ships. Each is off unless hosted mode or MUTINT_GUARDS turns it on.
+        from mutint_common import lockout
+        lockout.connect()
+        from mutint_common import two_factor
+        two_factor.connect()
+        from mutint_common import crawlers
+        crawlers.connect()

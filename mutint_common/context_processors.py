@@ -45,9 +45,18 @@ def deployment_name():
     return (getattr(settings, 'MUTINT_BRANDING', None) or {}).get('name') or None
 
 
+def _two_factor_on():
+    from mutint_common import guard_registry
+    return guard_registry.enabled('two_factor')
+
+
 def global_settings(request):
     return {
         'GOOGLE_ANALYTICS_TAG': settings.GOOGLE_ANALYTICS_TAG,
+        # What the account block offers: the admin link where admin is served, and the
+        # second factor's page where that guard is on.
+        'MUTINT_ADMIN': getattr(settings, 'MUTINT_ADMIN', True),
+        'two_factor_on': _two_factor_on(),
     }
 
 

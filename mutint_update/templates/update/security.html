@@ -7,7 +7,7 @@
 {% block content %}
 <div class="col-lg-10">
     <p style="color: #666;">How this installation is protected, and what is not. The same
-       list as <code>security</code> on the command line; nothing here changes anything.</p>
+       list as <code>security</code> on the command line; the two lists under it, shown when there is something in them, can unlock a sign-in and reset a lost second factor.</p>
 
     <table class="table" id="security-findings">
         <tbody>
@@ -25,5 +25,52 @@
         {% endfor %}
         </tbody>
     </table>
+
+    {% if locked %}
+    <h4>Locked out now</h4>
+    <table class="table" id="security-locked" style="width: auto;">
+        <tbody>
+        {% for row in locked %}
+            <tr>
+                <td>{{ row.kind|capfirst }}</td>
+                <td><b>{{ row.name }}</b></td>
+                <td>until {{ row.until|time:"H:i" }}</td>
+                <td>
+                    <form method="post" action="{% url 'security_unlock' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="kind" value="{{ row.kind }}">
+                        <input type="hidden" name="name" value="{{ row.name }}">
+                        <button type="submit" class="btn btn-default btn-xs">Unlock</button>
+                    </form>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    {% if two_factor_accounts %}
+    <h4>Two-factor sign-in</h4>
+    <table class="table" id="security-two-factor" style="width: auto;">
+        <tbody>
+        {% for row in two_factor_accounts %}
+            <tr>
+                <td><b>{{ row.username }}</b>{% if row.superuser %} (administrator){% endif %}</td>
+                <td>{% if row.on %}On{% elif row.required %}Required, not set up yet{% else %}Off{% endif %}</td>
+                <td>
+                    {% if row.on %}
+                    <form method="post" action="{% url 'security_two_factor_reset' %}"
+                          onsubmit="return confirm('Remove two-factor sign-in from {{ row.username|escapejs }}? Do this only for somebody who has lost their phone and their recovery codes.');">
+                        {% csrf_token %}
+                        <input type="hidden" name="username" value="{{ row.username }}">
+                        <button type="submit" class="btn btn-default btn-xs">Reset</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
 </div>
 {% endblock %}

@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Recovery codes{% endblock %}
+{% block header %}Recovery codes{% endblock %}
+{% block content %}
+<div class="container" style="margin-left: 0; padding-left: 0; max-width: 46em;">
+    {% if first %}<p><b>Two-factor sign-in is on.</b></p>{% endif %}
+    <p>Save these somewhere that is not your phone. Each signs you in once, in place of a
+       code from the app, if you lose it. <b>They are not shown again.</b></p>
+    <pre id="two-factor-codes" style="width: 12em;">{% for code in codes %}{{ code }}
+{% endfor %}</pre>
+    <a class="btn btn-primary" href="{{ next }}">Done</a>
+</div>
+{% endblock %}

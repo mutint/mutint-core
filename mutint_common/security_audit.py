@@ -52,6 +52,71 @@ def _accounts():
     return found
 
 
+def _guards(hosted_now):
+    """The sign-in guards, the crawler rules and Django admin: on or off, and how."""
+    from django.conf import settings
+
+    from mutint_common import crawlers, guard_registry, lockout, two_factor
+    off = WARN if hosted_now else NOTE
+    found = []
+
+    chosen = guard_registry.config(lockout.GUARD)
+    if chosen is None:
+        found.append((off, 'Sign-in attempts',
+                      'Not limited: nothing slows or blocks repeated wrong passwords. '
+                      'Hosted mode turns the `login_lockout` guard on.'))
+    else:
+        try:
+            now_locked = len(lockout.locked())
+        except Exception:  # noqa: BLE001
+            now_locked = 0
+        found.append((OK, 'Sign-in attempts',
+                      'Limited: %(tries)d wrong passwords for one account in %(minutes)d '
+                      'minutes lock it for as long, and %(address_tries)d from one address '
+                      'in %(address_minutes)d minutes block that address.' % chosen
+                      + (' Locked now: %d.' % now_locked if now_locked else '')))
+
+    chosen = guard_registry.config(two_factor.GUARD)
+    if chosen is None:
+        found.append((off, 'Two-factor sign-in',
+                      'Off: a password alone signs in. Hosted mode turns the `two_factor` '
+                      'guard on.'))
+    else:
+        rule = chosen.get('require', two_factor.SUPERUSERS)
+        level, tail = OK, ''
+        try:
+            from django.contrib.auth import get_user_model
+            waiting = sorted(user.get_username() for user in
+                             get_user_model().objects.filter(is_active=True, is_superuser=True)
+                             if not two_factor.enrolled(user))
+            if waiting and rule != two_factor.NOBODY:
+                tail = (' Not yet set up, and asked to at their next sign-in: %s.'
+                        % ', '.join(waiting))
+        except Exception:  # noqa: BLE001
+            pass
+        if rule == two_factor.NOBODY:
+            level, tail = WARN if hosted_now else NOTE, ' Nobody is required to use it.'
+        found.append((level, 'Two-factor sign-in',
+                      'On, required for %s; anyone may set it up.%s' % (rule, tail)))
+
+    if guard_registry.enabled(crawlers.GUARD):
+        found.append((OK, 'Crawlers',
+                      'robots.txt opens projects, experiments and Overviews to search engines '
+                      'and closes the rest; a sitemap lists what is public.'))
+    else:
+        found.append((off, 'Crawlers',
+                      'No rules: there is no robots.txt, so a crawler may walk every table, '
+                      'export and filter. Hosted mode turns the `crawlers` guard on.'))
+
+    if getattr(settings, 'MUTINT_ADMIN', True):
+        found.append((NOTE, 'Django admin',
+                      'Served at /admin/, behind the same sign-in limits and second factor. '
+                      'MUTINT_ADMIN=0 removes it from an installation that does not use it.'))
+    else:
+        found.append((OK, 'Django admin', 'Not served.'))
+    return found
+
+
 def _deployment_checks():
     """Django's own `check --deploy` findings that this list does not already state."""
     from django.core import checks
@@ -138,8 +203,7 @@ def findings():
 
     found += _accounts()
 
-    found.append((WARN if hosted_now else NOTE, 'Sign-in attempts',
-                  'Not limited: nothing slows or blocks repeated wrong passwords yet.'))
+    found += _guards(hosted_now)
     found.append((WARN if hosted_now else NOTE, 'Request limits',
                   'None: nothing limits how often a visitor or a crawler may ask for a '
                   'costly page.'))

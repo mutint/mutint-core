@@ -253,6 +253,13 @@
                                    is. {% endcomment %}
                                 <a href="{% url 'accounts:email_change' %}">Change Email</a>
                             </li>
+                            {% if two_factor_on %}
+                            <li>
+                                {% comment %} Only where the `two_factor` guard is on;
+                                   elsewhere its pages are 404. {% endcomment %}
+                                <a href="{% url 'accounts:two_factor' %}">Two-factor Sign-in</a>
+                            </li>
+                            {% endif %}
                         </ul>
                     </li>
                     <li class="mutint-sidebar-user">
@@ -300,9 +307,11 @@
                                 <li>
                                     <a href="{% url 'security' %}">Security</a>
                                 </li>
+                                {% if MUTINT_ADMIN %}
                                 <li>
                                     <a href="{% url 'admin:index' %}">Django admin</a>
                                 </li>
+                                {% endif %}
                             {% endif %}
                         </ul>
                     </li>

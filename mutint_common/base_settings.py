@@ -222,6 +222,12 @@ def get_base_settings(base_dir, mutint_core_dir=None):
             # For `intcomma` alone: the Overview prints uncalled bases, which run to
             # millions on a real genome and are unreadable without separators.
             'django.contrib.humanize',
+            # The second factor at sign-in: an account's authenticator secret and its
+            # recovery codes. Always installed, so the tables exist; read only while the
+            # `two_factor` guard is on. See mutint_common/two_factor.py.
+            'django_otp',
+            'django_otp.plugins.otp_totp',
+            'django_otp.plugins.otp_static',
             # django_tables2, django_filters, bootstrap3 and bootstrap4 were all here and are
             # gone. Not one of them was used: no template loaded a bootstrap tag library, the
             # single `{% load render_table %}` never called the tag, and django_filters' two
@@ -322,6 +328,14 @@ def get_base_settings(base_dir, mutint_core_dir=None):
             # deployment appends (settings_private adds LoginRequiredMiddleware at the
             # end, so this still runs first there). See mutint_common.auto_login.
             'mutint_common.auto_login.AutoLoginMiddleware',
+            # Marks request.user verified once a second-factor code has been given this
+            # session. After AuthenticationMiddleware, as django-otp asks, and after the
+            # automatic sign-in, so that it sees the user that made.
+            'django_otp.middleware.OTPMiddleware',
+            # The protections a hosted installation switches on: sign-in limits, the second
+            # factor, crawler rules. After the user is known; none runs unless MUTINT_GUARDS
+            # or hosted mode turns it on. See mutint_common/guard_registry.py.
+            'mutint_common.guard_registry.GuardMiddleware',
             'django.contrib.messages.middleware.MessageMiddleware',
         ],
 
@@ -329,7 +343,10 @@ def get_base_settings(base_dir, mutint_core_dir=None):
         # answer `user.has_perm('view_project', project)`; access is an explicit
         # `ProjectAccess` row now and `mutint_experiment/permissions.py` reads it directly,
         # so there is no per-object permission for an auth backend to resolve.
+        # The lockout backend is first so that it can refuse a locked name before any
+        # password is checked; it authenticates nobody and is inert while its guard is off.
         'AUTHENTICATION_BACKENDS': (
+            'mutint_common.lockout.LockoutBackend',
             'django.contrib.auth.backends.ModelBackend',
         ),
 
@@ -470,6 +487,14 @@ def get_base_settings(base_dir, mutint_core_dir=None):
     # Where `./mutint backup` sends the database and the store: an rclone remote, named in
     # data/site.env, and how many dumps to keep there. No remote means dumps stay in
     # data/backups and nothing leaves the machine. See mutint_common/backup.py.
+    # Which guards run. Absent means "on when hosted"; `MUTINT_GUARDS_OFF=a,b` in the
+    # environment turns those off. A project adds to this dict to configure one.
+    from mutint_common import guard_registry as _guards
+    settings['MUTINT_GUARDS'] = _guards.off_from_environment(os.environ)
+    # Django admin, on unless a server says MUTINT_ADMIN=0.
+    settings['MUTINT_ADMIN'] = os.environ.get('MUTINT_ADMIN', '1').strip().lower() not in (
+        '0', 'false', 'no', 'off')
+
     from mutint_common import backup as _backup
     settings['MUTINT_BACKUP'] = _backup.settings_from(os.environ)
 

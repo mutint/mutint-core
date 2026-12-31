@@ -23,7 +23,7 @@ import os
 
 from django.conf import settings
 from django.http import JsonResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from mutint_common import update
@@ -151,7 +151,51 @@ def security_page(request):
                      for level, title, detail in found],
         "worst": security_audit.worst(found),
     })
+    context.update(_sign_in_state())
     return render(request, "update/security.html", context)
+
+
+def _sign_in_state():
+    """What the Security page can act on: who is locked out, and who has a second factor."""
+    from django.contrib.auth import get_user_model
+
+    from mutint_common import lockout, two_factor
+    state = {"locked": lockout.locked(), "two_factor_accounts": None}
+    if two_factor.config() is not None:
+        state["two_factor_accounts"] = [
+            {"username": user.get_username(), "superuser": user.is_superuser,
+             "on": two_factor.enrolled(user), "required": two_factor.required_for(user)}
+            for user in get_user_model().objects.filter(is_active=True).order_by("username")]
+    return state
+
+
+@require_POST
+def security_unlock(request):
+    """Lift a sign-in lock on an account or an address. Superusers."""
+    if not request.user.is_superuser:
+        return _forbidden(request)
+    from mutint_common import lockout
+    kind, name = request.POST.get("kind"), request.POST.get("name", "")
+    removed = lockout.unlock(**({"address": name} if kind == "address" else {"username": name}))
+    logger.info("security unlock %s %r (%d)", kind, name, removed, extra=user_extra(request))
+    return redirect("security")
+
+
+@require_POST
+def security_two_factor_reset(request):
+    """Remove an account's second factor, for somebody who lost theirs. Superusers. The
+    account sets it up again at its next sign-in where the site requires it."""
+    if not request.user.is_superuser:
+        return _forbidden(request)
+    from django.contrib.auth import get_user_model
+
+    from mutint_common import two_factor
+    user = get_user_model().objects.filter(username=request.POST.get("username", "")).first()
+    if user is not None:
+        two_factor.reset(user)
+        logger.info("security two-factor reset %s", user.get_username(),
+                    extra=user_extra(request))
+    return redirect("security")
 
 
 def _what(result):

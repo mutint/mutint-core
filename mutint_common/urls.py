@@ -1,8 +1,15 @@
 from django.urls import include, re_path
 from django.views.generic import RedirectView
 from django.contrib import admin
+from mutint_common import crawlers
 from mutint_common.plugin_registry import get_plugin_urlpatterns
 from mutint_common.preferences import preferences
+
+
+def admin_enabled():
+    """Whether Django admin is served. `MUTINT_ADMIN`, on by default."""
+    from django.conf import settings
+    return bool(getattr(settings, 'MUTINT_ADMIN', True))
 
 
 def get_core_urlpatterns():
@@ -16,7 +23,8 @@ def get_core_urlpatterns():
     from django.apps import apps as django_apps
 
     from mutint_dashboard.views import storage
-    from mutint_update.views import security_page
+    from mutint_update.views import (security_page, security_two_factor_reset,
+                                     security_unlock)
     from mutint_experiment.version_views import accession_page, version_download, withdrawn_update
 
     _auth_cfg = next(
@@ -30,7 +38,16 @@ def get_core_urlpatterns():
         # The Overview's address until December 2026; links to it are out there.
         re_path(r'^dashboard/?$', RedirectView.as_view(url='/overview', permanent=True)),
         re_path(r'^storage/$', storage, name='storage'),
-        re_path(r'^admin/', admin.site.urls),
+    ]
+    # Django admin can be left out of an installation that does not use it:
+    # MUTINT_ADMIN=0 in data/site.env, or MUTINT_ADMIN = False in settings. One fewer
+    # sign-in page to defend; the sidebar's link goes with it.
+    if admin_enabled():
+        urlpatterns.append(re_path(r'^admin/', admin.site.urls))
+    # Answer 404 unless the `crawlers` guard is on. See mutint_common/crawlers.py.
+    urlpatterns += [
+        re_path(r'^robots\.txt$', crawlers.robots, name='robots'),
+        re_path(r'^sitemap\.xml$', crawlers.sitemap, name='sitemap'),
     ]
 
     if _auth_cfg:
@@ -52,6 +69,9 @@ def get_core_urlpatterns():
         re_path(r'^jobs/', include('mutint_jobs.urls')),
         re_path(r'^update/', include('mutint_update.urls')),
         re_path(r'^security/$', security_page, name='security'),
+        re_path(r'^security/unlock/$', security_unlock, name='security_unlock'),
+        re_path(r'^security/two-factor/reset/$', security_two_factor_reset,
+                name='security_two_factor_reset'),
         re_path(r'^curate/', include('mutint_curate.urls')),
         re_path(r'^mutations/', include('mutint_sample.urls')),
         re_path(r'^search/', include('mutint_search.urls')),

@@ -84,6 +84,7 @@ nav:
       - Management commands: using/commands.md
       - Updating: using/updating.md
       - Hosting a site: using/hosting.md
+      - Sign-in protection and crawlers: using/sign-in-protection.md
       - Backups: using/backups.md
       - Searching: using/searching.md
       - Study categories: using/study-categories.md
@@ -117,6 +118,7 @@ nav:
           - about_registry: reference/about_registry.md
           - example_registry: reference/example_registry.md
           - context_registry: reference/context_registry.md
+          - guard_registry: reference/guard_registry.md
           - panel_registry: reference/panel_registry.md
           - organism_image_registry: reference/organism_image_registry.md
           - annotator_registry: reference/annotator_registry.md

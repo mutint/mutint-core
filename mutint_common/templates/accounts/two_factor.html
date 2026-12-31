@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Two-factor sign-in{% endblock %}
+{% block header %}Two-factor sign-in{% endblock %}
+{% block content %}
+<div class="container" style="margin-left: 0; padding-left: 0; max-width: 46em;">
+    {% if on %}
+        <p id="two-factor-state"><b>On.</b> Signing in to this account asks for a code from
+           your authenticator app after the password.</p>
+        <p>{{ codes_left }} recovery code{{ codes_left|pluralize }} left. Each works once, in
+           place of a code from the app.</p>
+        <div class="btn-row">
+            <form method="post" action="{% url 'accounts:two_factor_recovery' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-default">Make new recovery codes</button>
+            </form>
+            {% if not required %}
+            <form method="post" action="{% url 'accounts:two_factor_disable' %}"
+                  onsubmit="return confirm('Turn off two-factor sign-in for this account?');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-danger">Turn off</button>
+            </form>
+            {% endif %}
+        </div>
+        {% if required %}
+            <p style="color: #666; margin-top: 1em;">This site requires it for this account,
+               so it cannot be turned off here. For a new phone, ask an administrator to
+               reset it, then set it up again.</p>
+        {% endif %}
+    {% else %}
+        <p id="two-factor-state"><b>Off.</b> With it on, signing in asks for a six-digit code
+           from an authenticator app on your phone after your password, so a password alone
+           is not enough to get in.</p>
+        <a class="btn btn-primary" href="{% url 'accounts:two_factor_setup' %}">Set up</a>
+    {% endif %}
+</div>
+{% endblock %}

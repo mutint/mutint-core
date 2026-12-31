@@ -42,8 +42,12 @@ class AuditTestCase(TestCase):
         self.assertNotIn(security_audit.FAIL, levels.values())
         self.assertEqual(security_audit.OK, levels["HTTPS"])
         self.assertEqual(security_audit.OK, levels["Automatic sign-in"])
-        # Not built yet, and said so rather than left off the list.
-        self.assertEqual(security_audit.WARN, levels["Sign-in attempts"])
+        # Hosted mode turns the guards on ...
+        self.assertEqual(security_audit.OK, levels["Sign-in attempts"])
+        self.assertEqual(security_audit.OK, levels["Two-factor sign-in"])
+        self.assertEqual(security_audit.OK, levels["Crawlers"])
+        # ... and what is not built is said rather than left off the list.
+        self.assertEqual(security_audit.WARN, levels["Request limits"])
         self.assertEqual(security_audit.WARN, levels["Backups"])
 
 
@@ -63,3 +67,50 @@ class PageTestCase(TestCase):
         self.assertContains(response, "Hosted mode")
         self.assertContains(response, "Backups")
         self.assertContains(self.client.get("/group/"), 'href="%s"' % reverse("security"))
+
+
+@override_settings(MUTINT_GUARDS={"login_lockout": True, "two_factor": {"require": "nobody"},
+                                  "crawlers": False})
+class SignInControlsTestCase(TestCase):
+    """The two things the Security page can change: a lock, and a lost second factor."""
+
+    def setUp(self):
+        from mutint_common import lockout
+        self.admin = User.objects.create_superuser("root", "r@e.com", PASSWORD)
+        self.alice = User.objects.create_user("alice", "a@e.com", PASSWORD)
+        for _ in range(5):
+            lockout.record_failure("alice", "203.0.113.9")
+
+    def test_it_lists_who_is_locked_and_unlocks_them(self):
+        from mutint_common import lockout
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("security")), 'id="security-locked"')
+        self.client.post(reverse("security_unlock"), {"kind": "account", "name": "alice"})
+        self.assertIsNone(lockout.locked_until("alice"))
+
+    def test_it_resets_a_lost_second_factor(self):
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+        from mutint_common import two_factor
+        TOTPDevice.objects.create(user=self.alice, name="authenticator", confirmed=True)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("security")), 'id="security-two-factor"')
+        self.client.post(reverse("security_two_factor_reset"), {"username": "alice"})
+        self.assertFalse(two_factor.enrolled(self.alice))
+
+    def test_neither_is_anyone_elses_to_press(self):
+        from mutint_common import lockout
+        self.client.force_login(self.alice)   # signing in forgets alice's own failures
+        for _ in range(5):
+            lockout.record_failure("bob", "")
+        response = self.client.post(reverse("security_unlock"),
+                                    {"kind": "account", "name": "bob"})
+        self.assertEqual(403, response.status_code)
+        self.assertIsNotNone(lockout.locked_until("bob"))
+        self.assertEqual(403, self.client.post(reverse("security_two_factor_reset"),
+                                               {"username": "root"}).status_code)
+
+    def test_the_audit_says_the_guards_are_on(self):
+        levels = {title: level for level, title, _ in security_audit.findings()}
+        self.assertEqual(security_audit.OK, levels["Sign-in attempts"])
+        self.assertIn("Two-factor sign-in", levels)
+        self.assertIn("Crawlers", levels)

@@ -96,7 +96,9 @@ class AutoLoginMiddleware:
         if self._should_sign_in(request):
             user = lone_admin()
             if user is not None:
-                auth.login(request, user)
+                # Named, because there is more than one backend and `login` will not guess.
+                auth.login(request, user,
+                           backend='django.contrib.auth.backends.ModelBackend')
                 logger.debug("signed %s in automatically", user.username)
         return self.get_response(request)
 
