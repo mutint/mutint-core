@@ -135,9 +135,22 @@ that kept only the DOI, or when doi.org could not be reached.
 ./mutint db_worker            # run queued work (coverage derivation, breseq runs); --batch drains and exits
                               #   `./mutint start` runs MUTINT_WORKERS of them for you;
                               #   this is for everywhere else
-./mutint reap_uploads         # discard staged uploads nobody finalized (cron's job)
+./mutint reap_uploads         # discard staged uploads nobody finalized
 ./mutint reap_jobs            # discard queue rows no worker ever claimed; --dry-run first
+./mutint nightly              # both of those, expired sessions, and the backup: a server's daily timer
 ```
+
+## Running a site
+
+```bash
+./mutint serve                # run for other people: production server, hosted mode
+./mutint security             # how this installation is protected, and what is not
+./mutint backup               # dump the database; send it and the file store to the remote
+./mutint backup --list        # the backups that could be restored
+./mutint restore --yes        # replace the database and the file store with a backup's
+```
+
+See [Hosting a site](hosting.md) and [Backups](backups.md).
 
 ## Derived data
 

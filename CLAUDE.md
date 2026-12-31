@@ -95,7 +95,7 @@ things cause it:
    of the command currently running it, so it kills itself and exits 144. If you want to clear
    a genuinely orphaned run, match on the Python process (`pkill -f "django test"`) instead.
 
-**Baseline: 3920 run, 0 failures** standalone; **4936** assembled (both 2026-12-27). Count from one
+**Baseline: 3971 run, 0 failures** standalone (2026-12-31); **4936** assembled (2026-12-27). Count from one
 run, CI's or your own: adding up parts run in separate processes counts a test class twice where
 one test module imports it from another.
 The suite is green; treat *any* failure as yours. **Re-measure rather than adjusting these by
@@ -879,6 +879,102 @@ was written here and nothing enforced it; `test_start_command` does now. And a t
 `request_restart` without patching `update.project_root` writes that note into *this
 checkout's* `data/update.json`, where another test reads and clears it: an order-dependent
 failure in a different test, with nothing pointing at the cause.
+
+### Hosted mode: `serve`, and what it refuses
+
+`./mutint serve` runs an installation for other people, where `start` runs it for the person
+at the keyboard. `mutint_common/hosted.py` is the whole of what differs in settings,
+`management/commands/serve.py` the command, and `docs/using/hosting.md` the guide with the
+proxy's configuration and the systemd units.
+
+**Hosted is a fact about a server, not about a repository**, so it is read from the
+environment and never written in a project's `config/settings.py`: the same ALEdb checkout
+runs under `start` on its operator's laptop and under `serve` on its server. `cli.manage()`
+exports `MUTINT_HOSTED=1` for `serve` before settings load, picks the settings module without
+`DEBUG = True` (`config.settings`, or `config.defaults` standalone), and makes the
+installation a secret key of its own in `data/secret_key`. `base_settings` then lays
+`hosted.settings_for()` over everything else, last.
+
+**A server's own settings are `data/site.env`**, `KEY=value` lines read into the environment
+by `cli.manage()` before settings import, the real environment winning. It reaches every
+command the same way -- `serve`, `backup`, a worker -- which a systemd `Environment=` would
+not, and no update touches `data/`. The database variables are the exception: the entry
+script reads them before the venv exists.
+
+What hosted mode decides:
+
+- **HTTPS is assumed** (`MUTINT_HTTPS`, on): the redirect, HSTS for 30 days, secure cookies.
+  `MUTINT_HTTPS=0` is for a private network and for trying `serve` on a laptop.
+- **`MUTINT_TRUSTED_PROXIES`** (1 hosted, 0 otherwise) is how many reverse proxies stand in
+  front. `hosted.client_address(request)` reads that many entries from the right of
+  `X-Forwarded-For`, and above zero `X-Forwarded-Proto` is believed. **Anything that asks who
+  a visitor is must call `client_address`**, never `REMOTE_ADDR`, which behind a proxy on the
+  same machine is always loopback.
+- **Automatic sign-in is off**, by `auto_login.enabled()` asking `hosted.is_hosted()` and not
+  by the setting alone, since an assembled project's settings are applied after hosted
+  mode's. Unhosted, `auto_login.is_loopback` also refuses any request carrying a proxy's
+  forwarding header: a `start` put behind nginx would otherwise sign every visitor in as the
+  admin, each of them arriving from 127.0.0.1.
+- **Argon2 leads `PASSWORD_HASHERS`**; existing hashes verify and are upgraded at sign-in.
+- **whitenoise serves `STATIC_ROOT`**, which `serve` fills with `collectstatic`, so a server
+  with no proxy rule for `/static/` still has its stylesheets.
+
+`SecurityMiddleware` and the clickjacking header are installed for everyone
+(`hosted.add_middleware`), with `X_FRAME_OPTIONS = 'SAMEORIGIN'` because breseq's report is
+shown in a frame of this site's own. A sandboxed frame is still same-origin for that header:
+it compares URLs, not the frame's opaque origin.
+
+**`hosted.check_hosted` is a system check that refuses to start** with debug on
+(`mutint_common.E010`), the shared secret key (`E011`), or no public name in `ALLOWED_HOSTS`
+(`E012`, set by `MUTINT_HOSTS`). Unhosted it reports nothing, and
+`hosted.warn_if_exposed` says once a process when a request arrives from another machine.
+
+**The process tree is `start`'s with gunicorn where the reloader's child was.** `serve`
+subclasses `start`'s command for the migration guard, the migrate, the worker pool and
+`restart.arm()`. gunicorn's master is a child and requests are served two processes down, so
+`restart.server_pid()` reads `MUTINT_SERVER_PID`, which `serve` exports before spawning
+anything; the Update page's Restart then execs a fresh `serve` over the same pid, cluster
+kept up. gunicorn is run with `--no-control-socket`: from version 25 it opens
+`~/.gunicorn/gunicorn.ctl` by default, one path for every installation of one account. It
+makes no account and opens no browser. The entry script applies a staged update for `serve`
+as it does for `start`.
+
+**`./mutint security` and `/security/`** (Manage, superusers; `mutint_update.views`) print
+`mutint_common/security_audit.findings()`: `ok`, `note`, `warn` or `fail` per line, `fail`
+only when hosted, so on a desktop install the list reads as what `serve` would change. It
+states what is not built -- nothing limits sign-in attempts or request rates -- as warnings
+when hosted. The command exits non-zero on a `fail` and skips system checks, since it
+reports the very problems they would refuse over.
+
+**A reader who has chosen nothing costs no session row**, though `SESSION_SAVE_EVERY_REQUEST`
+is on: Django does not save an empty session. `test_hosted.SessionRowTestCase` pins it. A
+filter chosen in a URL does write one, so a crawler following filter links without cookies
+makes a row a request; `clearsessions` runs at every `serve` start and nightly.
+
+### Backups go to another machine
+
+`mutint_common/backup.py`, `./mutint backup`, `restore` and `nightly`;
+`docs/using/backups.md` is the guide.
+
+- **A dump is `data/backups/mutint-<stamp>.dump`**, `pg_dump`'s custom format, taken through
+  Django's own database settings, so an external `MUTINT_DB_HOST` is dumped too.
+  `update.backup`'s `pre-<ref>-<stamp>.sql` files are separate and pruned by that module;
+  each module deletes only names of its own shape.
+- **The remote is an rclone remote named in `MUTINT_BACKUP_REMOTE`**, so no credential is in
+  any setting. rclone is in `tools.txt`. The dump goes to `db/`; the store is `rclone sync`ed
+  to `store/` with `--backup-dir store-changed/<stamp>`, so a file changed or deleted here is
+  moved aside there and not lost. `staging/` is excluded.
+- **`MUTINT_BACKUP_KEEP`** (`7,4,12`) keeps the newest dump of each of the last 7 days, 4
+  weeks and 12 months *that have one*, here and on the remote (`to_keep`).
+- **What protects a backup is the other machine's snapshots**: this installation pushes, so
+  whoever controls it can reach what it pushed.
+- **`restore` drops and recreates the database**, then `pg_restore`s, so a table a newer
+  version added cannot outlive a dump that does not know it. It wants `--yes` and refuses
+  while anything else is connected. The store is copied over what is here.
+- **`data/backup.json`** records the last attempt and success; `backup.status` is what the
+  Security page shows, warning past two days or after a failure.
+- **`./mutint nightly`** is `clearsessions`, `reap_uploads`, `reap_jobs` and `backup`, each
+  tried whatever the others did, failing if any did: one command for one systemd timer.
 
 ### What a sample was made from
 
@@ -5954,7 +6050,8 @@ its `urls.py` is auto-discovered by `config/urls.py`. `mutint_accounts` is the o
 occupant, and the resolver takes the **first** match, so a second installed one is ambiguous
 rather than additive.
 
-**There is no brute-force protection, and that is a stated gap rather than an omission.** An
+**Nothing limits repeated sign-in attempts, and that is a stated gap rather than an
+omission**: `./mutint security` reports it as a warning on a hosted installation. An
 alternative that is not an alternative -- a second auth app that could not actually be
 installed -- is worse than one occupant and an honest sentence. Anything that replaces it
 inherits the routes below rather than restating them.
@@ -5975,7 +6072,9 @@ declares the slot, and what it declares is what `/accounts/` actually reverses t
 
 - `config/defaults.py` — Delegates to `mutint_common.base_settings.get_base_settings()`; adds `ROOT_URLCONF` and `WSGI_APPLICATION`.
 - `config/settings_local.py` — Local dev: `DEBUG = True` on top of the defaults. Committed; what `./mutint` selects.
-- `config/settings_private.py` — Production: adds `LoginRequiredMiddleware`, and nothing else.
+- `config/settings_private.py` — adds `LoginRequiredMiddleware`, and nothing else.
+- `./mutint serve` selects the settings without `DEBUG = True` and turns hosted mode on; see
+  **Hosted mode** above.
 - Select with `DJANGO_SETTINGS_MODULE`. (A `settings_public` and four production/staging
   variants were here, selected by nothing; they are gone.)
 
@@ -6010,8 +6109,8 @@ declares the slot, and what it declares is what `/accounts/` actually reverses t
   nothing backfills, so with no worker it never happens at all. See **Background work** in the
   suite `CLAUDE.md`.
 
-There is **no broker and no scheduler**; `./mutint reap_uploads` and `./mutint reap_jobs` are
-both cron's job.
+There is **no broker and no scheduler**; `./mutint nightly` runs `reap_uploads`, `reap_jobs`,
+`clearsessions` and the backup, and a server's timer runs it.
 
 **`reap_jobs` clears queue rows nothing will ever finish**, and it exists because nothing else
 can. `django_tasks_db` ships `prune_db_task_results`, and it filters

@@ -83,6 +83,8 @@ nav:
       - Configuration: using/configuration.md
       - Management commands: using/commands.md
       - Updating: using/updating.md
+      - Hosting a site: using/hosting.md
+      - Backups: using/backups.md
       - Searching: using/searching.md
       - Study categories: using/study-categories.md
       - Public sequencing runs: using/sequencing-runs.md

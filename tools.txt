@@ -28,3 +28,11 @@ ucsc-bedgraphtobigwig
 # `tool_path()` falls back to; this is what makes an update work on a machine that does not.
 # `install.sh` has its own bootstrap copy for the moment before this file can be read at all.
 git
+
+# rclone, for `./mutint backup`: it sends the nightly database dump and the file store to
+# another machine, over whatever that machine speaks -- SFTP with a key is the usual case --
+# and `mutint_common/backup.py` resolves it through `tool_path()`. conda-forge builds it for
+# every platform this suite runs on (checked: osx-arm64, osx-64, linux-64, linux-aarch64).
+# Unpinned, for git's reason. An installation that never configures a backup remote never
+# runs it.
+rclone

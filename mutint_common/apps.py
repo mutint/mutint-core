@@ -24,3 +24,10 @@ class CommonConfig(AppConfig):
         from mutint_common.storage_registry import STORAGE_REBUILD, rebuild_storage
 
         register_rebuilder(STORAGE_REBUILD, rebuild_storage, label='Stored data sizes')
+
+        # Hosted mode refuses to start over a configuration that must not be served: debug
+        # on, the shared secret key, no public hostname. See mutint_common/hosted.py.
+        from django.core.checks import Tags, register
+
+        from mutint_common import hosted
+        register(hosted.check_hosted, Tags.security)

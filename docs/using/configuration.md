@@ -6,9 +6,13 @@
 |---|---|
 | `config/defaults.py` | the base; delegates to `mutint_common.base_settings` |
 | `config/settings_local.py` | local development: `DEBUG=True` on top of the defaults |
-| `config/settings_private.py` | production, with authentication enforced |
+| `config/settings_private.py` | the defaults, with a sign-in required for every page |
 
-Select one with `DJANGO_SETTINGS_MODULE`. `settings_local.py` is committed and is what `./mutint` selects.
+Select one with `DJANGO_SETTINGS_MODULE`. `settings_local.py` is committed and is what
+`./mutint` selects, except under `./mutint serve`, which runs without its `DEBUG=True`.
+
+A server's own settings go in `data/site.env`, as `KEY=value` lines, which every command
+reads: see [Hosting a site](hosting.md).
 
 ## Storage
 
@@ -36,15 +40,17 @@ Pluggable by changing `INSTALLED_APPS`. Any app with `auth_app = True` on its `A
 **A local install signs itself in.** While the `admin` user `./mutint start` creates is the
 only account, an anonymous page load from the same machine is signed in as it, so the
 browser `start` opens lands signed in and nobody types `admin` / `admin`. Three things bound
-it: the setting `MUTINT_AUTO_LOGIN` (absent means on; a hosted deployment sets it `False`),
-the request coming from loopback, and there being exactly one user, a superuser. Create a
+it: the setting `MUTINT_AUTO_LOGIN` (absent means on; a hosted deployment sets it `False`, and
+`./mutint serve` turns it off whatever it says), the request coming from this machine's own
+browser and not through a proxy, and there being exactly one user, a superuser. Create a
 second user in Django admin and the login page is what everyone meets. **Logout** still
 works: it is remembered for that browser session, and the login page then takes any
 account; close the browser and the next visit is signed in again.
 
 The routes and templates live in `mutint_common`, not in the app, so a replacement inherits
-login, logout and change-password rather than restating them. **MutInt ships no brute-force
-protection**; an app that adds it is the intended way to have it.
+login, logout and change-password rather than restating them. **Nothing yet limits repeated
+sign-in attempts**; `./mutint security` says so, and until it does that is the reverse
+proxy's job.
 
 ## Filtering
 

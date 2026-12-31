@@ -137,6 +137,23 @@ def update_page(request):
     return render(request, "update/index.html", context)
 
 
+def security_page(request):
+    """How this installation is protected: `./mutint security`, as a page. Superusers only,
+    for the reason Update is -- it describes the machine, not anybody's data."""
+    if not request.user.is_superuser:
+        return _forbidden(request)
+    logger.info("security", extra=user_extra(request))
+    from mutint_common import security_audit
+    found = security_audit.findings()
+    context = get_user_context(request.user)
+    context.update({
+        "findings": [{"level": level, "title": title, "detail": detail}
+                     for level, title, detail in found],
+        "worst": security_audit.worst(found),
+    })
+    return render(request, "update/security.html", context)
+
+
 def _what(result):
     """What the last update moved to, or tried to, as `summarize` would name it -- or None.
 

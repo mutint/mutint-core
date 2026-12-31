@@ -74,3 +74,12 @@ numpy>=1.26
 pysam>=0.24
 requests>=2.32
 zipstream-ng>=1.8
+# What `./mutint serve` runs an installation on, for other people: gunicorn is the server,
+# whitenoise serves the collected static files from inside it so a server with no proxy rule
+# for /static/ still has its stylesheets, and argon2-cffi is the password hasher hosted mode
+# puts first. All three are installed everywhere and used only under `serve` -- one
+# environment, so an installation becomes a site by changing a verb. See
+# mutint_common/hosted.py.
+gunicorn>=23
+whitenoise>=6.8
+argon2-cffi>=23.1

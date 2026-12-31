@@ -72,6 +72,12 @@ def get_base_settings(base_dir, mutint_core_dir=None):
 
     debug = os.environ.get('DEBUG', '0') == '1'
 
+    # Hosted mode -- an installation other people reach -- is read from the environment,
+    # which `./mutint serve` and `data/site.env` set. See mutint_common/hosted.py.
+    from mutint_common import hosted as _hosted
+    hosted_settings = _hosted.settings_for()
+    allowed_hosts = _hosted.hosts()
+
     settings = {
         'DEBUG': debug,
 
@@ -186,12 +192,20 @@ def get_base_settings(base_dir, mutint_core_dir=None):
         # so this turns a stalled mirror into a sentence rather than a worker held for ever.
         'MUTINT_SRA_TIMEOUT': float(os.environ.get('MUTINT_SRA_TIMEOUT', '60')),
 
-        'ALLOWED_HOSTS': [os.environ.get('DJANGO_SERVER_HOST', 'localhost'), 'localhost', '127.0.0.1'],
+        # `MUTINT_HOSTS`, comma-separated, and the older single DJANGO_SERVER_HOST; loopback
+        # always. A hosted installation with no public name refuses to start.
+        'ALLOWED_HOSTS': allowed_hosts,
         'SESSION_EXPIRE_AT_BROWSER_CLOSE': True,
         'SESSION_COOKIE_AGE': 604800,
         'SESSION_SAVE_EVERY_REQUEST': True,
 
-        'CSRF_TRUSTED_ORIGINS': ['http://127.0.0.1:8000', 'http://localhost:8000'],
+        'CSRF_TRUSTED_ORIGINS': (
+            ['http://127.0.0.1:8000', 'http://localhost:8000']
+            + _hosted.trusted_origins(allowed_hosts, hosted_settings['MUTINT_HTTPS'])),
+
+        # A page of this site may frame another page of it -- breseq's report is shown that
+        # way -- and no other site may frame either.
+        'X_FRAME_OPTIONS': 'SAMEORIGIN',
 
         # A bare `test` in an assembled project discovers nothing: its code lives in
         # submodule directories whose names contain hyphens, so they are not importable
@@ -353,10 +367,9 @@ def get_base_settings(base_dir, mutint_core_dir=None):
         # those values -- only how many of them there can eventually be.
         'DEFAULT_AUTO_FIELD': 'django.db.models.BigAutoField',
 
-        'SECRET_KEY': os.environ.get(
-            'DJANGO_SECRET_KEY',
-            'local-dev-only-insecure-key-change-in-production',
-        ),
+        # DJANGO_SECRET_KEY, else the key `serve` generated in data/secret_key, else the
+        # one every checkout shares -- which a hosted installation refuses to start with.
+        'SECRET_KEY': _hosted.secret_key(),
 
         'TEMPLATES': [
             {
@@ -447,5 +460,17 @@ def get_base_settings(base_dir, mutint_core_dir=None):
                 "./aledb), which starts a local cluster under env/. Set "
                 "MUTINT_ALLOW_REMOTE_TESTS=1 if you really mean this server."
                 % settings['DATABASES']['default']['NAME'])
+
+    # Laid over last, so hosted mode decides what it exists to decide. The security
+    # middleware pair is installed either way; whitenoise only when hosted.
+    settings.update(hosted_settings)
+    settings['MIDDLEWARE'] = _hosted.add_middleware(
+        settings['MIDDLEWARE'], hosted_settings['MUTINT_HOSTED'])
+
+    # Where `./mutint backup` sends the database and the store: an rclone remote, named in
+    # data/site.env, and how many dumps to keep there. No remote means dumps stay in
+    # data/backups and nothing leaves the machine. See mutint_common/backup.py.
+    from mutint_common import backup as _backup
+    settings['MUTINT_BACKUP'] = _backup.settings_from(os.environ)
 
     return settings

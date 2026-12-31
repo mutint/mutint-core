@@ -78,6 +78,10 @@ RESPONSE_GRACE_SECONDS = 2
 _ENTRY_SCRIPT_EXPORTS = ('MUTINT_DB_HOST', 'MUTINT_DB_PORT', 'MUTINT_DB_NAME',
                          'MUTINT_DB_USER', 'MUTINT_DB_MANAGED')
 
+#: Set by `serve` to its own pid before it spawns anything: the process that owns the
+#: cluster and armed the restart, which no walk up from a gunicorn worker would find.
+SERVER_PID_ENV = 'MUTINT_SERVER_PID'
+
 _requested = False
 _relaunch = None
 
@@ -92,8 +96,13 @@ def server_pid():
     """The process whose exit stops MutInt.
 
     The reloader's child serves requests and is restarted whenever it dies, so it is never
-    the answer; its parent is. Without the reloader there is no child and we are it.
+    the answer; its parent is. Without the reloader there is no child and we are it. Under
+    `./mutint serve` requests are served by gunicorn's workers, two processes down, so that
+    command names itself in the environment they inherit.
     """
+    named = os.environ.get(SERVER_PID_ENV, '')
+    if named.isdigit():
+        return int(named)
     if os.environ.get(RELOADER_CHILD_ENV) == 'true':
         return os.getppid()
     return os.getpid()
@@ -167,6 +176,7 @@ def _relaunch_if_requested():
     env = {key: value for key, value in os.environ.items()
            if key != RELOADER_CHILD_ENV and key not in _ENTRY_SCRIPT_EXPORTS}
     env.pop(ARMED_ENV, None)
+    env.pop(SERVER_PID_ENV, None)
     sys.stdout.write('\nRestarting MutInt...\n')
     sys.stdout.flush()
     sys.stderr.flush()

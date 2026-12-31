@@ -1,0 +1,29 @@
+{% extends 'base.html' %}
+
+{% block title %}Security{% endblock %}
+
+{% block header %}Security{% endblock %}
+
+{% block content %}
+<div class="col-lg-10">
+    <p style="color: #666;">How this installation is protected, and what is not. The same
+       list as <code>security</code> on the command line; nothing here changes anything.</p>
+
+    <table class="table" id="security-findings">
+        <tbody>
+        {% for finding in findings %}
+            <tr class="security-{{ finding.level }}">
+                <td style="white-space: nowrap; width: 1%;">
+                    {% if finding.level == "ok" %}<span class="label label-success">OK</span>
+                    {% elif finding.level == "note" %}<span class="label label-default">Note</span>
+                    {% elif finding.level == "warn" %}<span class="label label-warning">Warning</span>
+                    {% else %}<span class="label label-danger">Must fix</span>{% endif %}
+                </td>
+                <td style="white-space: nowrap; width: 1%;"><b>{{ finding.title }}</b></td>
+                <td>{{ finding.detail }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

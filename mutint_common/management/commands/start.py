@@ -61,7 +61,7 @@ def port_number(text):
     return port
 
 
-def port_problem(port, wait=0):
+def port_problem(port, wait=0, host=HOST, verb='start'):
     """Why this port cannot be served on, as a sentence, or None when it can.
 
     Binds it the way `runserver` will, SO_REUSEADDR included, so the two agree: a connection
@@ -73,7 +73,7 @@ def port_problem(port, wait=0):
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-                probe.bind((HOST, port))
+                probe.bind((host, port))
             return None
         except OSError as error:
             in_use = error.errno == errno.EADDRINUSE
@@ -83,8 +83,8 @@ def port_problem(port, wait=0):
             other = port + 1 if port < 65535 else DEFAULT_PORT
             reason = ('is already in use, perhaps by another installation' if in_use
                       else 'cannot be used (%s)' % error.strerror)
-            return ('Port %d %s. Choose another with --port, for example:\n  %s start --port %d'
-                    % (port, reason, _command_name(), other if in_use else DEFAULT_PORT))
+            return ('Port %d %s. Choose another with --port, for example:\n  %s %s --port %d'
+                    % (port, reason, _command_name(), verb, other if in_use else DEFAULT_PORT))
 
 
 def is_first_launch():

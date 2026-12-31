@@ -16,6 +16,7 @@ def get_core_urlpatterns():
     from django.apps import apps as django_apps
 
     from mutint_dashboard.views import storage
+    from mutint_update.views import security_page
     from mutint_experiment.version_views import accession_page, version_download, withdrawn_update
 
     _auth_cfg = next(
@@ -50,6 +51,7 @@ def get_core_urlpatterns():
         re_path(r'^import/', include('mutint_import.urls')),
         re_path(r'^jobs/', include('mutint_jobs.urls')),
         re_path(r'^update/', include('mutint_update.urls')),
+        re_path(r'^security/$', security_page, name='security'),
         re_path(r'^curate/', include('mutint_curate.urls')),
         re_path(r'^mutations/', include('mutint_sample.urls')),
         re_path(r'^search/', include('mutint_search.urls')),

@@ -14,8 +14,10 @@ Three things decide it, and each is a guard rather than a feature:
   Counting is the whole rule: no username is checked, so renaming `admin` changes nothing,
   and no password is, because a changed password is not what the person asked to be the
   switch.
-- **Loopback.** `runserver` binds 127.0.0.1 anyway; this is what keeps a
-  `runserver 0.0.0.0` from signing in whoever reaches it.
+- **Loopback, and not through a proxy.** `runserver` binds 127.0.0.1 anyway; this is what
+  keeps a `runserver 0.0.0.0` from signing in whoever reaches it, and a request carrying a
+  proxy's forwarding header is refused whatever its peer. Hosted mode (`./mutint serve`)
+  turns the whole thing off.
 
 Two consequences are easy to get wrong:
 
@@ -41,6 +43,8 @@ from django.conf import settings
 from django.contrib import auth
 from django.contrib.auth import views as auth_views
 
+from mutint_common import hosted
+
 logger = logging.getLogger(__name__)
 
 SETTING = "MUTINT_AUTO_LOGIN"
@@ -52,7 +56,9 @@ EXEMPT_PREFIX = "/accounts/"
 
 
 def enabled():
-    return bool(getattr(settings, SETTING, True))
+    """Never when hosted, whatever the setting says: an assembled project's own settings are
+    applied after hosted mode's and could turn it back on."""
+    return bool(getattr(settings, SETTING, True)) and not hosted.is_hosted()
 
 
 def lone_admin():
@@ -67,7 +73,10 @@ def lone_admin():
 
 
 def is_loopback(request):
-    return request.META.get("REMOTE_ADDR") in LOOPBACK_ADDRESSES
+    """This machine's own browser, directly. **A request a proxy forwarded is not**, though
+    its peer is loopback whenever the proxy runs on this machine -- which is how a `start`
+    put behind nginx would have signed every visitor in as the admin."""
+    return hosted.is_local_request(request)
 
 
 class AutoLoginMiddleware:
@@ -83,6 +92,7 @@ class AutoLoginMiddleware:
         assert hasattr(request, "user"), (
             "AutoLoginMiddleware requires AuthenticationMiddleware in MIDDLEWARE."
         )
+        hosted.warn_if_exposed(request)
         if self._should_sign_in(request):
             user = lone_admin()
             if user is not None:
