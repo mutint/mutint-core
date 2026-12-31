@@ -4770,6 +4770,14 @@ on every run. The tables and their buttons are under the form on **Edit experime
 has no Edit page, so it shows none. `./mutint storage` is the shell counterpart, which clears a
 locked experiment the way `./mutint import` writes to one.
 
+**The lists' Stored data column is for a project's admins and owners.** The experiment list,
+the project list and a project's own experiment table each end in it, and how much disk a
+dataset takes is its operator's business, not a reader's. It is absent for a reader who
+administers nothing listed, an anonymous reader of a public project included; where a list
+mixes projects, a row of one the reader does not administer has an empty cell.
+`_attach_storage_bytes` in `mutint_experiment/views.py` decides, per row, by
+`accessible_projects(user, ROLE_ADMIN)`.
+
 ### Serving breseq's report, which is the only HTML we did not write
 
 `mutint_sample/views/report.py` serves breseq's `output/` for one sample -- the mutation index,

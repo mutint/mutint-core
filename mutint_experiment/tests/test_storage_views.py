@@ -11,7 +11,7 @@ from mutint_common import store
 from mutint_common.storage_registry import rebuild_storage
 from mutint_experiment.models import Experiment
 from mutint_experiment.permissions import grant_project_access
-from mutint_experiment.roles import ROLE_READ
+from mutint_experiment.roles import ROLE_ADMIN, ROLE_READ, ROLE_WRITE
 from mutint_import import breseq_folder
 from mutint_import.tests import breseq_fixture
 from mutint_sample import storage
@@ -215,3 +215,46 @@ class ColumnTestCase(StorageViewTestCase):
                 html = self.client.get(path).content.decode()
                 self.assertIn("Stored data", self._last_header(html, table))
                 self.assertIn("KB", html)
+
+    PAGES = ("/experiment/", "/project/%d/", "/project/")
+
+    def _pages(self):
+        return [page % self.project.id if "%d" in page else page for page in self.PAGES]
+
+    def test_the_column_is_for_admins_and_owners(self):
+        writer = User.objects.create(username="wr", email="w@e.com", is_active=True)
+        admin = User.objects.create(username="ad", email="a@e.com", is_active=True)
+        grant_project_access(self.project, writer, ROLE_WRITE)
+        grant_project_access(self.project, admin, ROLE_ADMIN)
+        for user, shown in ((self.reader, False), (writer, False), (admin, True)):
+            self.client.force_login(user)
+            for path in self._pages():
+                with self.subTest(user=user.username, page=path):
+                    html = self.client.get(path).content.decode()
+                    self.assertEqual(shown, "Stored data" in html)
+                    self.assertEqual(shown, " bytes" in html)
+
+    def test_an_anonymous_reader_of_a_public_project_sees_no_sizes(self):
+        self.project.is_public = True
+        self.project.save()
+        for path in self._pages():
+            with self.subTest(page=path):
+                html = self.client.get(path).content.decode()
+                self.assertNotIn("Stored data", html)
+                self.assertNotIn(" bytes", html)
+
+    def test_a_row_the_reader_does_not_administer_has_an_empty_cell(self):
+        mine = User.objects.create(username="me", email="m@e.com", is_active=True)
+        from mutint_experiment.models import Project
+        other = Project.objects.create(name="Mine", user=mine)
+        Experiment.objects.create(name="mine-e", project=other)
+        grant_project_access(self.project, mine, ROLE_READ)
+        self.client.force_login(mine)
+        for path, rows in (("/experiment/", 2), ("/project/", 2)):
+            with self.subTest(page=path):
+                html = self.client.get(path).content.decode()
+                self.assertIn("Stored data", html)
+                body = html.split("<tbody>", 1)[1].split("</tbody>", 1)[0]
+                self.assertEqual(rows, body.count("<tr"))
+                self.assertEqual(1, body.count('<td data-order="-1"></td>'))
+                self.assertEqual(1, body.count(" bytes"))

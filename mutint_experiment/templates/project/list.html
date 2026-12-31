@@ -64,7 +64,7 @@
                 {% if show_categories %}<th>Category</th>{% endif %}
                 <th>Publications</th>
                 <th>Date</th>
-                <th>Stored data</th>
+                {% if show_storage %}<th>Stored data</th>{% endif %}
             </tr>
         </thead>
         <tbody>
@@ -83,7 +83,7 @@
 
                 </td>
                 <td>{{ project.date_str }}</td>
-                <td data-order="{{ project.storage_bytes }}" title="{{ project.storage_bytes }} bytes">{{ project.storage_bytes|filesizeformat }}</td>
+                {% if show_storage %}{% if project.storage_bytes is None %}<td data-order="-1"></td>{% else %}<td data-order="{{ project.storage_bytes }}" title="{{ project.storage_bytes }} bytes">{{ project.storage_bytes|filesizeformat }}</td>{% endif %}{% endif %}
             </tr>
             {% endfor %}
         </tbody>

@@ -11,7 +11,9 @@ browser reads the alignments and only the report viewer reads the report.
 - **Manage > Storage**, for administrators, has the whole installation: the total across every live experiment, split
   by kind, and two lines for what that total leaves out -- experiments that were deleted and
   not yet purged, and files nothing in the database points at (see below).
-- **The experiment and project lists** carry a *Stored data* column, sortable.
+- **The experiment and project lists** carry a *Stored data* column, sortable, for the
+  admins and owners of a project. A reader with a lesser role does not see it, and in a
+  list that mixes projects the cell is empty for those you do not administer.
 - **Edit experiment** has *Stored data* under the form: the same kinds for that experiment,
   with a **Clear** button beside each kind that can be cleared.
 - **Edit project** has the same table summed over its experiments, with *Clear in every

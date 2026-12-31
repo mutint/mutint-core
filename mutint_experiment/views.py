@@ -9,7 +9,7 @@ from .permissions import (
     accessible_projects, can_admin_project, can_edit_experiment, can_edit_project,
     can_lock_experiment, can_view_project, experiment_lock_refusal,
 )
-from .roles import ROLE_WRITE
+from .roles import ROLE_ADMIN, ROLE_WRITE
 from mutint_common.logger import user_extra
 from mutint_common.util import get_user_context
 from mutint_common.storage_registry import bytes_by_experiment
@@ -26,9 +26,11 @@ def projects(request):
     template_name = "project/list.html"
     from mutint_bibliome.models import Publication
     project_dic = {}
-    # One query for every listed project's stored-data sizes, summed per project below.
+    # Sizes are for a project's admins and owners. One query for every such project's
+    # stored-data sizes, summed per project below; the rest carry None and an empty cell.
+    administered = _administered_project_ids(request.user)
     sizes = bytes_by_experiment(
-        live(Experiment.objects.filter(project__in=project_list)).values_list("id", flat=True))
+        live(Experiment.objects.filter(project__in=administered)).values_list("id", flat=True))
     for project in project_list:
         project_experiments = live(project.experiment_set.all())
         # One entry per paper, however many of the project's experiments cite it.
@@ -40,13 +42,17 @@ def projects(request):
         project_dic[project] = publications
         project.storage_bytes = sum(
             sizes.get(experiment_id, 0)
-            for experiment_id in project_experiments.values_list("id", flat=True))
+            for experiment_id in project_experiments.values_list("id", flat=True)
+        ) if project.id in administered else None
 
     by_project = categories.by_project(live(Experiment.objects.filter(project__in=project_list)))
     for project in project_dic:
         project.shown_categories = by_project.get(project.id, [])
-    return render(request, template_name, {'project_dic': project_dic.items(),
-                                           'show_categories': bool(by_project)})
+    return render(request, template_name, {
+        'project_dic': project_dic.items(),
+        'show_categories': bool(by_project),
+        'show_storage': any(project.id in administered for project in project_dic),
+    })
 
 
 def _editable_projects(user):
@@ -59,18 +65,30 @@ def _editable_projects(user):
     return accessible_projects(user, ROLE_WRITE)
 
 
-def _attach_storage_bytes(experiments):
+def _administered_project_ids(user):
+    """Ids of the projects whose stored-data sizes `user` may see: admin or owner."""
+    return set(accessible_projects(user, ROLE_ADMIN).values_list("id", flat=True))
+
+
+def _attach_storage_bytes(experiments, user):
     """`experiment.storage_bytes` on each instance, from one query over the stored sizes.
+
+    Sizes are for a project's admins and owners, so an experiment in a project `user` does
+    not administer carries None and its cell is empty. Returns the experiments and whether
+    any of them carries a size, which is whether the column is drawn at all.
 
     The templates iterate model instances, so the number rides on the instance rather than
     in a parallel dict. Stored rows only: a list page does not measure, and an experiment
     nobody has measured yet reads as 0 here, which the Overview corrects on its first view.
     """
     experiments = list(experiments)
-    sizes = bytes_by_experiment(experiment.id for experiment in experiments)
+    administered = _administered_project_ids(user)
+    shown = [e for e in experiments if e.project_id in administered]
+    sizes = bytes_by_experiment(experiment.id for experiment in shown)
     for experiment in experiments:
-        experiment.storage_bytes = sizes.get(experiment.id, 0)
-    return experiments
+        experiment.storage_bytes = (sizes.get(experiment.id, 0)
+                                    if experiment.project_id in administered else None)
+    return experiments, bool(shown)
 
 
 def experiments(request):
@@ -82,15 +100,16 @@ def experiments(request):
         if category is None:
             raise Http404("No such study category.")
         experiment_list = experiment_list.filter(categories=category)
-    experiment_list = _attach_storage_bytes(
+    experiment_list, show_storage = _attach_storage_bytes(
         experiment_list.select_related("project")
-        .prefetch_related("categories", "publication_set"))
+        .prefetch_related("categories", "publication_set"), request.user)
     template_name = "experiment/list.html"
     return render(request, template_name, {
         'experiments': experiment_list,
         'category': category,
         'used_categories': used,
         'show_categories': bool(used),
+        'show_storage': show_storage,
         'all_categories': StudyCategory.objects.all(),
         'editable_projects': _editable_projects(request.user),
     })
@@ -100,12 +119,15 @@ def project_detail(request, pk):
     project = get_object_or_404(Project, pk=pk)
     if can_view_project(request.user, project):
         experiments = live(project.experiment_set.all())
+        listed, _ = _attach_storage_bytes(
+            experiments.annotate(sample_count=Count("population__sample"))
+            .prefetch_related("categories"), request.user)
         context = {
             "project": project,
             # Every sample, the ancestor included: the count the Samples page lists.
-            "experiments": _attach_storage_bytes(
-                experiments.annotate(sample_count=Count("population__sample"))
-                .prefetch_related("categories")),
+            "experiments": listed,
+            # Drawn for an admin even over no experiments, as the other columns are.
+            "show_storage": can_admin_project(request.user, project),
             "show_categories": experiments.filter(categories__isnull=False).exists(),
             "all_categories": StudyCategory.objects.all(),
             "can_edit": can_edit_project(request.user, project),

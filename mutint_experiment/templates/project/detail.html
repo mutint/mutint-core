@@ -70,7 +70,7 @@
                 {% if show_publications %}<th>Publication</th>{% endif %}
                 <th>Samples</th>
                 <th>Created</th>
-                <th>Stored data</th>
+                {% if show_storage %}<th>Stored data</th>{% endif %}
             </tr>
             </thead>
             <tbody>
@@ -91,7 +91,7 @@
                     {% endif %}
                     <td data-order="{{ experiment.sample_count }}">{{ experiment.sample_count }}</td>
                     <td data-order="{{ experiment.date|date:'c' }}">{{ experiment.date }}</td>
-                    <td data-order="{{ experiment.storage_bytes }}" title="{{ experiment.storage_bytes }} bytes">{{ experiment.storage_bytes|filesizeformat }}</td>
+                    {% if show_storage %}{% if experiment.storage_bytes is None %}<td data-order="-1"></td>{% else %}<td data-order="{{ experiment.storage_bytes }}" title="{{ experiment.storage_bytes }} bytes">{{ experiment.storage_bytes|filesizeformat }}</td>{% endif %}{% endif %}
                 </tr>
             {% endfor %}
             </tbody>
