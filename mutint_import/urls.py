@@ -1,12 +1,13 @@
 from django.urls import re_path
 
 from mutint_import import import_views, staging, upload_session, views
+from mutint_common.guard_registry import costly
 
 urlpatterns = [
-    re_path(r'^gd/(?P<sample_id>\d+)/export$', views.gd_export_view, name='gd_export'),
-    re_path(r'^vcf/(?P<sample_id>\d+)/export$', views.vcf_export_view, name='vcf_export'),
+    re_path(r'^gd/(?P<sample_id>\d+)/export$', costly('download')(views.gd_export_view), name='gd_export'),
+    re_path(r'^vcf/(?P<sample_id>\d+)/export$', costly('download')(views.vcf_export_view), name='vcf_export'),
     # The whole experiment as one zip, re-importable on the MutInt Archive tab.
-    re_path(r'^archive/(?P<experiment_id>\d+)/export$', views.archive_export_view,
+    re_path(r'^archive/(?P<experiment_id>\d+)/export$', costly('download')(views.archive_export_view),
             name='archive_export'),
 
     # One place to import anything into an experiment: a strip of tabs from the import tab
@@ -32,7 +33,7 @@ urlpatterns = [
     re_path(r'^staging/$',
             staging.create_staging_session, name='staging_create'),
     re_path(r'^uploads/(?P<upload_id>[0-9a-fA-F-]{36})/chunk$',
-            upload_session.upload_chunk, name='upload_chunk'),
+            costly('free')(upload_session.upload_chunk), name='upload_chunk'),
     re_path(r'^uploads/(?P<upload_id>[0-9a-fA-F-]{36})/finalize$',
             upload_session.finalize_upload, name='upload_finalize'),
     # Polled while finalize runs. A GET, and the only one of these that is: it reads a

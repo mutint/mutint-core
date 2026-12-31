@@ -95,7 +95,7 @@ things cause it:
    of the command currently running it, so it kills itself and exits 144. If you want to clear
    a genuinely orphaned run, match on the Python process (`pkill -f "django test"`) instead.
 
-**Baseline: 4013 run, 0 failures** standalone (2026-12-31); **4936** assembled (2026-12-27). Count from one
+**Baseline: 4035 run, 0 failures** standalone (2026-12-31); **4936** assembled (2026-12-27). Count from one
 run, CI's or your own: adding up parts run in separate processes counts a test class twice where
 one test module imports it from another.
 The suite is green; treat *any* failure as yours. **Re-measure rather than adjusting these by
@@ -942,8 +942,7 @@ as it does for `start`.
 **`./mutint security` and `/security/`** (Manage, superusers; `mutint_update.views`) print
 `mutint_common/security_audit.findings()`: `ok`, `note`, `warn` or `fail` per line, `fail`
 only when hosted, so on a desktop install the list reads as what `serve` would change. It
-says which guards are on, and states what is not built -- nothing limits request rates --
-as a warning when hosted. The command exits non-zero on a `fail` and skips system checks, since it
+says which guards are on and the limits in force. The command exits non-zero on a `fail` and skips system checks, since it
 reports the very problems they would refuse over.
 
 **A reader who has chosen nothing costs no session row**, though `SESSION_SAVE_EVERY_REQUEST`
@@ -959,9 +958,9 @@ the ones that are on, and `MUTINT_GUARDS` says which. **Absent means "on when ho
 desktop install runs none and `serve` runs all; `False` is off, `True` or a dict is on.
 `MUTINT_GUARDS_OFF=a,b` in `data/site.env` sets names to `False`. A guard that raises is
 logged and skipped: it is a net under each view's own permission check, and must fail open
-to that check and not closed to a site nobody can reach. `@costly` marks a view for the rate
-limits that do not exist yet; the middleware puts `request.mutint_cost` on every request.
-`docs/using/sign-in-protection.md` is the guide. Core ships three, connected from
+to that check and not closed to a site nobody can reach. A third phase, `view`, runs in
+`process_view`, where `request.mutint_cost` -- the view's `@costly` mark -- is known.
+`docs/using/sign-in-protection.md` and `request-limits.md` are the guides. Core ships five, connected from
 `mutint_common/apps.py`:
 
 **`login_lockout`** (`lockout.py`): 5 failures for a name in 15 minutes lock it for 15; 20
@@ -1000,6 +999,39 @@ and `StaticDevice` (recovery codes), with MutInt's own pages under `/accounts/tw
 lists what an anonymous reader may open. **An allow-list because core cannot name what
 plugins add**: a plugin's page is closed with no edit anywhere. Off, both routes are 404.
 
+**`throttle`** (`throttle.py`): per-visitor request budgets by the view's `@costly` kind,
+429 with `Retry-After` past them. `docs/using/request-limits.md` has the numbers.
+
+- **It acts in the guard's `view` phase** (`GuardMiddleware.process_view`), the only one
+  where `request.mutint_cost` is known. A visitor is the account, else
+  `hosted.client_address`; superusers are exempt.
+- **The counters are `RequestCount`, an UNLOGGED table**, because `CACHES` is per-process
+  and a site runs several. One request is one upsert returning the new counts. Fixed
+  windows; finished ones are deleted one request in 200 and by `nightly`.
+- **A setting replaces one kind's limits and leaves the rest** (`limits_for`), since the
+  registry's own merge is one level deep.
+- **`free` exists for the upload chunk endpoint**, which arrives by the hundred, and the
+  alignment and reference-FASTA routes are left `ordinary`: igv fetches them in dozens of
+  ranges, and a `download` limit would break the genome browser.
+  `test_guards.CostMarksTestCase` pins core's marks.
+- Core's marks are in each app's `urls.py` (`costly(view)`), and so are the plugins'.
+  mutint-api marks `.gd` and VCF `api`, and the archive and reference `download`.
+
+**`work_limits`** (`work_limits.py`): costly and download requests take a place while they
+run -- 2 for an address, 4 for an account, half the server's threads for the site
+(`MUTINT_WEB_THREADS`, exported by `serve`) -- wait 2 seconds for one, then get 503. A GET
+also runs under `statement_timeout` 30s, set in `view` and lifted in `after`.
+
+- **A place is a session advisory lock** on the request's own connection, so a process
+  that dies gives its places back with its connection. The two-integer key form, which
+  cannot meet `accessions.py`'s one-integer ledger lock.
+- **A session may take its own lock twice**, so the tests hold other people's places on a
+  second connection.
+- A streamed response keeps its place until `close()` (`_resource_closers`); a
+  `request_finished` receiver releases anything a thread still holds.
+- Writes carry no statement limit: an import's statements are long and made by people the
+  site already trusts.
+
 `MUTINT_ADMIN` (`MUTINT_ADMIN=0` in `site.env`) leaves `/admin/` out of
 `get_core_urlpatterns()` and its link out of the sidebar. The Security page lists locked
 names and accounts' second factors, with Unlock and Reset; `./mutint unlock` and
@@ -1028,7 +1060,7 @@ one shut out.
   while anything else is connected. The store is copied over what is here.
 - **`data/backup.json`** records the last attempt and success; `backup.status` is what the
   Security page shows, warning past two days or after a failure.
-- **`./mutint nightly`** is `clearsessions`, `unlock --prune`, `reap_uploads`, `reap_jobs` and `backup`, each
+- **`./mutint nightly`** is `clearsessions`, `unlock --prune`, `security --prune-counts`, `reap_uploads`, `reap_jobs` and `backup`, each
   tried whatever the others did, failing if any did: one command for one systemd timer.
 
 ### What a sample was made from

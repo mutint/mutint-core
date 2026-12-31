@@ -1,6 +1,7 @@
 from django.urls import re_path
 
 from mutint_export import views
+from mutint_common.guard_registry import costly
 
 __author__ = 'dgosting'
 
@@ -10,7 +11,7 @@ __author__ = 'dgosting'
 # management command. The paths served are unchanged: /export/ and
 # /export/experiment_index.
 urlpatterns = [
-    re_path(r'^$', views.export, name="export"),
-    re_path(r'^experiment_index$', views.export_experiment_index,
+    re_path(r'^$', costly('download')(views.export), name="export"),
+    re_path(r'^experiment_index$', costly('download')(views.export_experiment_index),
             name="export_experiment_index"),
 ]

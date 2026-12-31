@@ -1,6 +1,6 @@
 # Sign-in protection and crawlers
 
-Three protections come on when an installation is run with [`serve`](hosting.md). Each is a
+Five protections come on when an installation is run with [`serve`](hosting.md). Each is a
 **guard**: it can be turned off by name, and none of them runs on a desktop installation
 started with `start`.
 
@@ -9,6 +9,8 @@ started with `start`.
 | `login_lockout` | locks an account, or blocks an address, after repeated wrong passwords |
 | `two_factor` | asks for a code from an authenticator app after the password |
 | `crawlers` | tells search engines which pages to index and which to leave alone |
+| `throttle` | limits how often one visitor may ask for pages. See [Request limits](request-limits.md) |
+| `work_limits` | limits how many costly pages are built at once. See [Request limits](request-limits.md) |
 
 To turn one off on a server, name it in `data/site.env`:
 
@@ -102,8 +104,8 @@ search, the API and every page a plugin adds. Closed pages also carry an
 `X-Robots-Tag: noindex, nofollow` header. `/sitemap.xml` lists the public projects and
 experiments.
 
-This asks crawlers; it cannot make them. One that ignores `robots.txt` is a matter for
-request limits, which MutInt does not have yet, or for the proxy.
+This asks crawlers; it cannot make them. One that ignores `robots.txt` meets the
+[request limits](request-limits.md).
 
 To keep a named crawler out entirely, or to open a plugin's page:
 

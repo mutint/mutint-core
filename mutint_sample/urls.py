@@ -5,6 +5,7 @@ import mutint_sample.views.browse
 import mutint_sample.views.compare_callers
 import mutint_sample.views.ncbi_view
 import mutint_sample.views.report
+from mutint_common.guard_registry import costly
 
 
 # TODO: Understand if '-' is better than "_" within a URL.
@@ -13,10 +14,10 @@ urlpatterns = [
     # Compare page, which now lives in the mutint-compare plugin at /compare/ -- it is one
     # way of looking at an experiment, not a core function, and a deployment may leave it
     # out. The tag endpoints that used to sit here went with tagging itself.
-    re_path(r'^breseq$', mutint_sample.views.breseq_table.breseq_table, name="breseq_table"),
+    re_path(r'^breseq$', costly(mutint_sample.views.breseq_table.breseq_table), name="breseq_table"),
 
     # Two sets of one sample's results side by side, fetched into that page's Compare callers tab.
-    re_path(r'^compare_callers$', mutint_sample.views.compare_callers.compare_callers,
+    re_path(r'^compare_callers$', costly(mutint_sample.views.compare_callers.compare_callers),
             name='compare_callers'),
     # breseq's own HTML report for one sample, kept at import. Two routes: the viewer, which
     # is a MutInt page framing it, and the files themselves. The file route takes a
@@ -35,7 +36,7 @@ urlpatterns = [
             mutint_sample.views.report.report_file, name='sample_report_file'),
 
     # igv.js at one mutation call's position, linked from the mutation table's cells.
-    re_path(r'^browse$', mutint_sample.views.browse.browse_mutation, name='browse_mutation'),
+    re_path(r'^browse$', costly(mutint_sample.views.browse.browse_mutation), name='browse_mutation'),
     # What a click on the Mutations track calls: the page's state for a different mutation,
     # so the switch does not rebuild igv and re-fetch the reads to show a locus already up.
     re_path(r'^browse/at$', mutint_sample.views.browse.browse_at, name='browse_at'),
@@ -79,5 +80,5 @@ urlpatterns = [
     # The reference, or the contigs somebody ticked on the Reference page, as a download in
     # a chosen format -- rendered, not served from the store, so a subset and GenBank exist.
     re_path(r'^reference/(?P<experiment_id>\d+)/download$',
-            mutint_sample.views.alignments.reference_download, name='reference_download'),
+            costly('download')(mutint_sample.views.alignments.reference_download), name='reference_download'),
 ]

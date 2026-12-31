@@ -16,6 +16,9 @@ register_guard('login_lockout', before=refuse_the_locked_out, defaults={'tries':
 
 - `before(request, config)` runs before the view, after the session and the user are known.
   It returns a response to answer with, or None to carry on.
+- `view(request, config)` runs once the view is known and before it is called, so it can
+  read `request.mutint_cost`. It may answer in the view's place too. A guard that budgets
+  by cost acts here; one that needs only the visitor acts in `before`.
 - `after(request, response, config)` runs on the way out and returns the response.
 - `config` is the guard's settings: its registered `defaults` with the installation's own
   values laid over them.
@@ -55,6 +58,11 @@ def compare(request): ...
 def archive(request): ...
 ```
 
+The kinds are `costly` (a page that takes real work to build: a mutation table, a plot),
+`download` (a file built or sent on request), `api` (an answer meant for a program) and
+`free` (never counted: a chunk of an upload, which arrives by the hundred). Anything
+unmarked is `ordinary`.
+
 It changes nothing about the view; `cost_of(view)` reads the mark back, and the middleware
 puts it on the request as `request.mutint_cost` before any guard runs. A plugin marks its own
 views, so core never names them.
@@ -77,27 +85,31 @@ PRIORITY_RESPONSE = 90
 COST_ORDINARY = 'ordinary'
 COST_COSTLY = 'costly'
 COST_DOWNLOAD = 'download'
-COSTS = (COST_ORDINARY, COST_COSTLY, COST_DOWNLOAD)
+COST_API = 'api'
+COST_FREE = 'free'
+COSTS = (COST_ORDINARY, COST_COSTLY, COST_DOWNLOAD, COST_API, COST_FREE)
 
 _guards = {}
 
 
 class Guard:
-    def __init__(self, name, before, after, priority, defaults):
+    def __init__(self, name, before, after, priority, defaults, view=None):
         self.name = name
+        self.view = view
         self.before = before
         self.after = after
         self.priority = priority
         self.defaults = dict(defaults or {})
 
 
-def register_guard(name, before=None, after=None, priority=PRIORITY_DEFAULT, defaults=None):
+def register_guard(name, before=None, after=None, priority=PRIORITY_DEFAULT, defaults=None,
+                   view=None):
     """Register a guard under `name`, the key an installation switches it by.
 
     Registering twice under one name replaces the first, so an app whose `ready()` runs
     again -- the test runner does this -- does not run its guard twice.
     """
-    _guards[name] = Guard(name, before, after, priority, defaults)
+    _guards[name] = Guard(name, before, after, priority, defaults, view=view)
     return name
 
 
@@ -191,6 +203,17 @@ class GuardMiddleware:
 
     def process_view(self, request, view_func, view_args, view_kwargs):
         request.mutint_cost = cost_of(view_func)
+        for guard, chosen in active():
+            if guard.view is None:
+                continue
+            try:
+                answer = guard.view(request, chosen)
+            except Exception:  # noqa: BLE001 -- fail open, as in __call__
+                logger.exception('guard %s failed at the view', guard.name)
+                continue
+            if answer is not None:
+                # Django runs the response middleware over this, so `_finish` still runs.
+                return answer
         return None
 
     @staticmethod

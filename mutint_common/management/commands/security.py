@@ -15,7 +15,16 @@ class Command(BaseCommand):
     # leave nothing to read them in.
     requires_system_checks = []
 
+    def add_arguments(self, parser):
+        parser.add_argument('--prune-counts', action='store_true',
+                            help="Delete the request limits' counters whose window is over "
+                                 '(nightly does) and report nothing else')
+
     def handle(self, *args, **options):
+        if options['prune_counts']:
+            from mutint_common import throttle
+            self.stdout.write('Removed %d finished request counts.' % throttle.prune())
+            return
         found = security_audit.findings()
         for level, title, detail in found:
             self.stdout.write('[%s] %s: %s' % (MARKS[level], title, detail))

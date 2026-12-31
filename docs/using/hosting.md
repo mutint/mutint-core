@@ -61,7 +61,7 @@ MUTINT_BACKUP_REMOTE=backup:mysite
 | `MUTINT_TRUSTED_PROXIES` | 1 under `serve` | how many reverse proxies stand in front. A visitor's address is read that many entries from the right of `X-Forwarded-For`. Raise it to 2 if a CDN or a campus proxy sits in front of yours |
 | `MUTINT_HTTPS` | on under `serve` | `0` for a private network with no certificate. Sign-in then travels unencrypted, and `security` says so |
 | `MUTINT_HSTS_SECONDS` | 30 days | how long browsers are told to insist on HTTPS |
-| `MUTINT_GUARDS_OFF` | none | guards to turn off, comma-separated: `login_lockout`, `two_factor`, `crawlers`. See [Sign-in protection and crawlers](sign-in-protection.md) |
+| `MUTINT_GUARDS_OFF` | none | guards to turn off, comma-separated: `login_lockout`, `two_factor`, `crawlers`, `throttle`, `work_limits`. See [Sign-in protection and crawlers](sign-in-protection.md) |
 | `MUTINT_ADMIN` | on | `0` leaves Django admin out |
 | `MUTINT_BACKUP_REMOTE`, `MUTINT_BACKUP_KEEP` | none; `7,4,12` | see [Backups](backups.md) |
 
@@ -152,8 +152,10 @@ rules for crawlers: see [Sign-in protection and crawlers](sign-in-protection.md)
 administrator to sign in is sent to set up two-factor sign-in**, so have an authenticator app
 to hand.
 
-The list also names what MutInt does not do yet: nothing limits how often a visitor or a
-crawler may ask for a costly page. Until it does, that is the proxy's job.
+It also limits how often one visitor may ask for pages and how many costly pages are
+built at once: see [Request limits](request-limits.md). What it cannot do is absorb a
+flood: traffic that large has to be stopped before it reaches the server, by the proxy or
+by a service in front of it.
 
 ## Options
 

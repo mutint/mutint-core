@@ -145,3 +145,26 @@ class SignInFailure(models.Model):
 
     def __str__(self):
         return "%s from %s at %s" % (self.username, self.address, self.at)
+
+
+class RequestCount(models.Model):
+    """How many requests one visitor has made in one window of time: the `throttle` guard's
+    counters. `mutint_common/throttle.py` is the only writer and reader.
+
+    A table and not the cache, because the cache is per-process and a site runs several:
+    a limit each process counted for itself would be several times the limit. The table is
+    UNLOGGED (the migration says so): it is written on every request and nothing in it is
+    worth surviving a crash.
+
+    `key` is who, what kind of request and which window (`a:203.0.113.9|costly|m`), `start`
+    the window's first second, and `expires` its last, which is what pruning reads.
+    """
+
+    key = models.CharField(max_length=200)
+    start = models.BigIntegerField()
+    expires = models.BigIntegerField(db_index=True)
+    count = models.IntegerField(default=0)
+
+    class Meta:
+        app_label = "mutint_common"
+        constraints = [UniqueConstraint(fields=["key", "start"], name="one_count_per_window")]

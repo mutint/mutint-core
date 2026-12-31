@@ -85,6 +85,7 @@ nav:
       - Updating: using/updating.md
       - Hosting a site: using/hosting.md
       - Sign-in protection and crawlers: using/sign-in-protection.md
+      - Request limits: using/request-limits.md
       - Backups: using/backups.md
       - Searching: using/searching.md
       - Study categories: using/study-categories.md

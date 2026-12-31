@@ -46,8 +46,9 @@ class AuditTestCase(TestCase):
         self.assertEqual(security_audit.OK, levels["Sign-in attempts"])
         self.assertEqual(security_audit.OK, levels["Two-factor sign-in"])
         self.assertEqual(security_audit.OK, levels["Crawlers"])
-        # ... and what is not built is said rather than left off the list.
-        self.assertEqual(security_audit.WARN, levels["Request limits"])
+        self.assertEqual(security_audit.OK, levels["Request limits"])
+        self.assertEqual(security_audit.OK, levels["Work limits"])
+        # ... and what is not set up is said rather than left off the list.
         self.assertEqual(security_audit.WARN, levels["Backups"])
 
 

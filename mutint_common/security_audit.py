@@ -117,6 +117,43 @@ def _guards(hosted_now):
     return found
 
 
+def _limits(hosted_now):
+    """The request limits and the work limits: on or off, and the numbers."""
+    from mutint_common import guard_registry, throttle, work_limits
+    off = WARN if hosted_now else NOTE
+    found = []
+    chosen = throttle.config()
+    if chosen is None:
+        found.append((off, 'Request limits',
+                      'None: nothing limits how often a visitor or a crawler may ask for a '
+                      'page. Hosted mode turns the `throttle` guard on.'))
+    else:
+        def say(cost):
+            return ' and '.join('%d %s' % (limit, 'a minute' if unit == 'm' else 'an hour')
+                                for limit, unit, _ in throttle.limits_for(chosen, False, cost)
+                                ) or 'unlimited'
+        found.append((OK, 'Request limits',
+                      'A visitor not signed in may ask for ordinary pages %s, costly pages '
+                      '%s, downloads %s and API answers %s; signed-in readers more, '
+                      'administrators without limit.' % (
+                          say(guard_registry.COST_ORDINARY), say(guard_registry.COST_COSTLY),
+                          say(guard_registry.COST_DOWNLOAD), say(guard_registry.COST_API))))
+    chosen = work_limits.config()
+    if chosen is None:
+        found.append((off, 'Work limits',
+                      'None: any number of costly pages may be built at once, and a slow '
+                      'query runs until the server gives up on it. Hosted mode turns the '
+                      '`work_limits` guard on.'))
+    else:
+        found.append((OK, 'Work limits',
+                      'At most %d costly requests run at once, %d for one visitor and %d for '
+                      'one account; a page being read may hold the database for %d seconds '
+                      'a statement.' % (
+                          work_limits.site_places(chosen), chosen['per_visitor'],
+                          chosen['per_account'], chosen['statement_seconds'])))
+    return found
+
+
 def _deployment_checks():
     """Django's own `check --deploy` findings that this list does not already state."""
     from django.core import checks
@@ -204,9 +241,7 @@ def findings():
     found += _accounts()
 
     found += _guards(hosted_now)
-    found.append((WARN if hosted_now else NOTE, 'Request limits',
-                  'None: nothing limits how often a visitor or a crawler may ask for a '
-                  'costly page.'))
+    found += _limits(hosted_now)
 
     root = hosted.project_root()
     state = backup.status(root)

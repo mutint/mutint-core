@@ -184,4 +184,4 @@ class CommandTestCase(SimpleTestCase):
         with mock.patch('mutint_common.management.commands.nightly.call_command', fake):
             with self.assertRaisesMessage(CommandError, 'Abandoned uploads'):
                 call_command('nightly', stdout=StringIO(), stderr=StringIO())
-        self.assertEqual(['clearsessions', 'unlock', 'reap_uploads', 'reap_jobs', 'backup'], ran)
+        self.assertEqual(['clearsessions', 'unlock', 'security', 'reap_uploads', 'reap_jobs', 'backup'], ran)

@@ -481,6 +481,15 @@ def get_base_settings(base_dir, mutint_core_dir=None):
     # Laid over last, so hosted mode decides what it exists to decide. The security
     # middleware pair is installed either way; whitenoise only when hosted.
     settings.update(hosted_settings)
+    # The console handler above speaks only while DEBUG is on, so a served site logged
+    # nothing: not a 500's traceback, not a refused sign-in. Hosted, warnings and errors go
+    # to stderr, which is the journal under systemd.
+    if hosted_settings['MUTINT_HOSTED']:
+        logging_config = settings['LOGGING']
+        logging_config['handlers']['hosted'] = {
+            'formatter': 'simple', 'class': 'logging.StreamHandler', 'level': 'WARNING'}
+        for name in ('', 'django'):
+            logging_config['loggers'][name]['handlers'].append('hosted')
     settings['MIDDLEWARE'] = _hosted.add_middleware(
         settings['MIDDLEWARE'], hosted_settings['MUTINT_HOSTED'])
 

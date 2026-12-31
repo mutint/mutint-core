@@ -7,6 +7,7 @@ import stat
 import tempfile
 from types import SimpleNamespace
 
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser, User
 from django.http import HttpResponse
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
@@ -246,3 +247,29 @@ class ServeTestCase(SimpleTestCase):
     def test_the_production_settings_module_is_one_that_exists(self):
         import importlib
         importlib.import_module(cli.production_settings_module())
+
+
+class HostedLoggingTestCase(SimpleTestCase):
+    """A served site has debug off, and the console handler speaks only with it on."""
+
+    def _handlers(self, hosted_on):
+        import os
+        from unittest import mock
+        from mutint_common.base_settings import get_base_settings
+        env = {"MUTINT_HOSTED": "1", "MUTINT_HOSTS": "site.example.org"} if hosted_on else {}
+        with mock.patch.dict(os.environ, env):
+            if not hosted_on:
+                os.environ.pop("MUTINT_HOSTED", None)
+            logging_config = get_base_settings(settings.BASE_DIR)["LOGGING"]
+        return logging_config["handlers"], logging_config["loggers"]
+
+    def test_hosted_warnings_reach_stderr_whatever_debug_says(self):
+        handlers, loggers = self._handlers(True)
+        self.assertEqual("WARNING", handlers["hosted"]["level"])
+        self.assertNotIn("filters", handlers["hosted"])
+        self.assertIn("hosted", loggers[""]["handlers"])
+        self.assertIn("hosted", loggers["django"]["handlers"])
+
+    def test_unhosted_nothing_is_added(self):
+        handlers, _ = self._handlers(False)
+        self.assertNotIn("hosted", handlers)

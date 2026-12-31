@@ -39,3 +39,6 @@ class CommonConfig(AppConfig):
         two_factor.connect()
         from mutint_common import crawlers
         crawlers.connect()
+        from mutint_common import throttle, work_limits
+        throttle.connect()
+        work_limits.connect()

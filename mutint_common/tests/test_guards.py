@@ -379,3 +379,196 @@ class CrawlersTestCase(TestCase):
     def test_accession_numbers_are_open_where_a_site_has_them(self):
         self.assertTrue(crawlers.is_open("/EVOX000123", crawlers.config()))
         self.assertFalse(crawlers.is_open("/export/", crawlers.config()))
+
+
+FEW = {"throttle": {"anonymous": {"ordinary": ["3/m"], "costly": ["2/m", "3/h"]},
+                    "signed_in": {"ordinary": ["5/m"]}}}
+
+
+@override_settings(MUTINT_GUARDS=FEW)
+class ThrottleTestCase(TestCase):
+
+    def _statuses(self, path, times, **extra):
+        return [self.client.get(path, **extra).status_code for _ in range(times)]
+
+    def test_past_the_limit_the_answer_is_429_and_says_how_long_to_wait(self):
+        self.assertEqual([200, 200, 200], self._statuses("/project/", 3))
+        response = self.client.get("/project/")
+        self.assertEqual(429, response.status_code)
+        self.assertTrue(1 <= int(response.headers["Retry-After"]) <= 60)
+
+    def test_each_address_has_its_own_count(self):
+        self._statuses("/project/", 4)
+        self.assertEqual(200, self.client.get("/project/", REMOTE_ADDR="203.0.113.9").status_code)
+
+    def test_a_costly_page_has_a_smaller_limit_of_its_own(self):
+        statuses = self._statuses("/search/", 3)
+        self.assertEqual(429, statuses[2])
+        self.assertNotIn(429, statuses[:2])
+        # ... and it did not use up the ordinary pages.
+        self.assertEqual(200, self.client.get("/project/").status_code)
+
+    def test_a_signed_in_reader_is_counted_by_account_and_gets_more(self):
+        self._statuses("/project/", 4)
+        reader = User.objects.create_user("reader", "x@e.com", PASSWORD)
+        self.client.force_login(reader)
+        statuses = self._statuses("/project/", 6)
+        self.assertEqual([200] * 5 + [429], statuses)
+
+    def test_a_superuser_is_never_limited(self):
+        self.client.force_login(User.objects.create_superuser("root", "r@e.com", PASSWORD))
+        self.assertNotIn(429, self._statuses("/project/", 8))
+
+    def test_an_upload_chunk_is_not_counted(self):
+        from mutint_common.models import RequestCount
+        self.client.post("/import/uploads/00000000-0000-0000-0000-000000000000/chunk")
+        self.assertEqual(0, RequestCount.objects.count())
+
+    def test_the_hourly_limit_holds_across_minutes(self):
+        from mutint_common import throttle
+        limits = throttle.limits_for(throttle.config(), False, "costly")
+        start = 1_000_000 * 3600
+        made = [throttle.count("a:x", "costly", limits, now=start + minute * 60)
+                for minute in range(4)]
+        self.assertEqual([1, 1, 1, 1], [counts[0][0] for counts in made])      # a new minute each
+        self.assertEqual([1, 2, 3, 4], [counts[1][0] for counts in made])      # one hour
+        self.assertEqual(1, throttle.count("a:x", "costly", limits, now=start + 3600)[1][0])
+
+    def test_a_setting_changes_one_kind_and_leaves_the_rest(self):
+        from mutint_common import throttle
+        chosen = throttle.config()
+        self.assertEqual([(3, "m", 60)], throttle.limits_for(chosen, False, "ordinary"))
+        self.assertEqual([(10, "m", 60), (100, "h", 3600)],
+                         throttle.limits_for(chosen, False, "download"))
+        self.assertEqual([(120, "m", 60)], throttle.limits_for(chosen, True, "costly"))
+        with self.assertRaises(ValueError):
+            throttle.parse_limit("10/day")
+
+    def test_finished_windows_are_pruned(self):
+        from mutint_common import throttle
+        from mutint_common.models import RequestCount
+        throttle.count("a:x", "ordinary", [(3, "m", 60)], now=1000)
+        throttle.count("a:x", "ordinary", [(3, "m", 60)])
+        self.assertEqual(1, throttle.prune())
+        self.assertEqual(1, RequestCount.objects.count())
+
+    def test_the_table_is_unlogged(self):
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT relpersistence FROM pg_class WHERE relname = %s",
+                           ["mutint_common_requestcount"])
+            self.assertEqual("u", cursor.fetchone()[0])
+
+    @override_settings(MUTINT_GUARDS={"throttle": False})
+    def test_off_nothing_is_counted(self):
+        from mutint_common.models import RequestCount
+        self.assertNotIn(429, self._statuses("/project/", 6))
+        self.assertEqual(0, RequestCount.objects.count())
+
+
+@override_settings(MUTINT_GUARDS={"work_limits": {"per_visitor": 1, "site": 2,
+                                                  "wait_seconds": 0}})
+class WorkLimitsTestCase(TestCase):
+    """Places are advisory locks, which one session may take twice, so somebody else's are
+    taken here on a second connection: the test's own stands for the request."""
+
+    def setUp(self):
+        from django.db import connections
+        self.other = connections.create_connection("default")
+        self.addCleanup(self.other.close)
+
+    def _hold(self, space, number):
+        with self.other.cursor() as cursor:
+            cursor.execute("SELECT pg_try_advisory_lock(%s, %s)", [space, number])
+            self.assertTrue(cursor.fetchone()[0])
+
+    def _timeout(self):
+        from django.db import connection
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW statement_timeout")
+            return cursor.fetchone()[0]
+
+    def test_a_costly_page_runs_and_gives_its_place_back(self):
+        from mutint_common import work_limits
+        self.assertNotEqual(503, self.client.get("/search/").status_code)
+        self.assertNotEqual(503, self.client.get("/search/").status_code)
+        self.assertFalse(getattr(work_limits._held, "keys", None))
+        self.assertEqual("0", self._timeout())
+
+    def test_a_visitor_with_one_running_is_told_the_server_is_busy(self):
+        from mutint_common import work_limits
+        self._hold(work_limits.VISITOR_SPACE, work_limits._visitor_base("a:127.0.0.1"))
+        response = self.client.get("/search/")
+        self.assertEqual(503, response.status_code)
+        self.assertEqual("5", response.headers["Retry-After"])
+        # Another visitor is not held up by that one, and nor is a cheap page.
+        self.assertNotEqual(503, self.client.get("/search/", REMOTE_ADDR="203.0.113.9").status_code)
+        self.assertEqual(200, self.client.get("/project/").status_code)
+
+    def test_a_full_site_turns_everyone_away_and_keeps_nothing(self):
+        from mutint_common import work_limits
+        self._hold(work_limits.SITE_SPACE, 0)
+        self._hold(work_limits.SITE_SPACE, 1)
+        self.assertEqual(503, self.client.get("/search/").status_code)
+        # The visitor's own place was given back, so they are not locked out once the
+        # site has room.
+        with self.other.cursor() as cursor:
+            cursor.execute("SELECT pg_advisory_unlock_all()")
+        self.assertNotEqual(503, self.client.get("/search/").status_code)
+
+    def test_a_superuser_is_not_limited(self):
+        from mutint_common import work_limits
+        self._hold(work_limits.SITE_SPACE, 0)
+        self._hold(work_limits.SITE_SPACE, 1)
+        self.client.force_login(User.objects.create_superuser("root", "r@e.com", PASSWORD))
+        self.assertNotEqual(503, self.client.get("/search/").status_code)
+
+    def test_a_statement_limit_stops_a_slow_query(self):
+        from django.db import OperationalError, connection, transaction
+        from mutint_common import work_limits
+        work_limits._set_statement_limit(0.05)
+        try:
+            with self.assertRaises(OperationalError), transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT pg_sleep(1)")
+        finally:
+            work_limits._set_statement_limit(0)
+
+    def test_the_site_keeps_half_its_threads_free(self):
+        import os
+        from unittest import mock
+        from mutint_common import work_limits
+        with mock.patch.dict(os.environ, {"MUTINT_WEB_THREADS": "16"}):
+            self.assertEqual(8, work_limits.site_places({"site": None}))
+        self.assertEqual(3, work_limits.site_places({"site": 3}))
+
+    @override_settings(MUTINT_GUARDS={"work_limits": False})
+    def test_off_nothing_is_held_and_nothing_refused(self):
+        from mutint_common import work_limits
+        self._hold(work_limits.SITE_SPACE, 0)
+        self._hold(work_limits.SITE_SPACE, 1)
+        self.assertNotEqual(503, self.client.get("/search/").status_code)
+
+
+class CostMarksTestCase(SimpleTestCase):
+    """The marks core's own routes carry. A plugin's are the plugin's to assert."""
+
+    def _cost(self, path):
+        from django.urls import resolve
+        return guard_registry.cost_of(resolve(path).func)
+
+    def test_tables_are_costly_files_are_downloads_and_chunks_are_free(self):
+        self.assertEqual("costly", self._cost("/mutations/breseq"))
+        self.assertEqual("costly", self._cost("/search/"))
+        self.assertEqual("costly", self._cost("/counts/"))
+        self.assertEqual("download", self._cost("/export/"))
+        self.assertEqual("download", self._cost("/import/gd/1/export"))
+        self.assertEqual("download", self._cost("/import/archive/1/export"))
+        self.assertEqual("free",
+                         self._cost("/import/uploads/00000000-0000-0000-0000-000000000000/chunk"))
+
+    def test_what_the_genome_browser_fetches_in_pieces_is_ordinary(self):
+        # igv asks for an alignment in dozens of ranges; a download's limit would break it.
+        self.assertEqual("ordinary", self._cost("/mutations/alignments/1/bam"))
+        self.assertEqual("ordinary", self._cost("/mutations/reference/1/fasta"))
+        self.assertEqual("ordinary", self._cost("/project/"))

@@ -139,6 +139,9 @@ class Command(start.Command):
 
         # Before anything is spawned, so every child inherits it. See the module docstring.
         os.environ[restart.SERVER_PID_ENV] = str(os.getpid())
+        # How many requests can be served at once, for the `work_limits` guard, which
+        # keeps half of them free of costly pages.
+        os.environ['MUTINT_WEB_THREADS'] = str(processes * THREADS)
         # Before the workers, for the reason `start` gives: atexit is LIFO.
         restart.arm()
         worker = self._start_worker(options.get('no_worker'), options.get('workers'))

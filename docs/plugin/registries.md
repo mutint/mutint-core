@@ -116,6 +116,12 @@ def compare(request): ...
 def export(request): ...
 ```
 
+Or in `urls.py`, which keeps the marks in one place: `re_path(r'^$', costly(views.compare),
+name='compare')`. The kinds are `costly` for a page that takes real work to build,
+`download` for a file, `api` for an answer meant for a program, and `free` for a request
+that must never be counted, such as one chunk of an upload. A route fetched in many small
+pieces, as the genome browser fetches an alignment, should stay unmarked.
+
 The mark changes nothing about the view. A plugin's pages are also closed to search
 engines unless the deployment's `crawlers` guard allows them; see
 [Sign-in protection and crawlers](../using/sign-in-protection.md).

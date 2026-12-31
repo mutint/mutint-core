@@ -2,6 +2,7 @@ from django.urls import include, re_path
 from django.views.generic import RedirectView
 from django.contrib import admin
 from mutint_common import crawlers
+from mutint_common.guard_registry import costly
 from mutint_common.plugin_registry import get_plugin_urlpatterns
 from mutint_common.preferences import preferences
 
@@ -91,7 +92,7 @@ def get_core_urlpatterns():
         re_path(r'^(?P<accession>[A-Za-z]{2,8}[0-9]{6,}(?:\.[0-9]+)?)/?$', accession_page, name='accession'),
         re_path(r'^(?P<accession>[A-Za-z]{2,8}[0-9]{6,})/withdrawn/$', withdrawn_update,
                 name='withdrawn_update'),
-        re_path(r'^(?P<accession>[A-Za-z]{2,8}[0-9]{6,}\.[0-9]+)/download$', version_download,
+        re_path(r'^(?P<accession>[A-Za-z]{2,8}[0-9]{6,}\.[0-9]+)/download$', costly('download')(version_download),
                 name='version_download'),
     ]
     return urlpatterns
