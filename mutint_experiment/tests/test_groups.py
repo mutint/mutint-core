@@ -108,7 +108,10 @@ class ListAndCreateTestCase(GroupTestCase):
     def test_it_does_not_show_someone_elses(self):
         self.client.force_login(self.stranger)
         html = self.client.get("/group/").content.decode("utf-8")
-        self.assertNotIn("Lab", html)
+        # As a cell's text, not anywhere on the page: the logout form's CSRF token is 64
+        # random letters and digits, and now and then they spell "Lab".
+        self.assertNotIn(">Lab<", html.replace(" ", "").replace("\n", ""))
+        self.assertNotIn("/group/%d/" % self.group.pk, html)
 
     def test_the_new_page_is_403_signed_out(self):
         self.assertEqual(self.client.get("/group/new/").status_code, 403)
