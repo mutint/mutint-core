@@ -157,6 +157,10 @@ built at once: see [Request limits](request-limits.md). What it cannot do is abs
 flood: traffic that large has to be stopped before it reaches the server, by the proxy or
 by a service in front of it.
 
+And it keeps the pages it makes for readers who are not signed in, writes a line for
+every request to `data/logs`, and reports what a content security policy would block:
+see [Kept pages, the traffic log and the content policy](kept-pages-and-traffic.md).
+
 ## Options
 
 ```bash

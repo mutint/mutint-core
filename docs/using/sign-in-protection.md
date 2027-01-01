@@ -11,6 +11,9 @@ started with `start`.
 | `crawlers` | tells search engines which pages to index and which to leave alone |
 | `throttle` | limits how often one visitor may ask for pages. See [Request limits](request-limits.md) |
 | `work_limits` | limits how many costly pages are built at once. See [Request limits](request-limits.md) |
+| `page_cache` | keeps pages made for readers who are not signed in. See [Kept pages, traffic and content policy](kept-pages-and-traffic.md) |
+| `traffic_log` | writes one line for every request |
+| `content_policy` | reports what a content security policy would block, and blocks nothing |
 
 To turn one off on a server, name it in `data/site.env`:
 

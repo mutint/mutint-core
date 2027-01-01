@@ -70,6 +70,7 @@ views, so core never names them.
 
 import functools
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -189,6 +190,8 @@ class GuardMiddleware:
     def __call__(self, request):
         running = active()
         request.mutint_cost = COST_ORDINARY
+        #: When this request arrived: what a kept page is dated by, and a traffic line timed from.
+        request.mutint_began = time.time()
         for guard, chosen in running:
             if guard.before is None:
                 continue

@@ -42,3 +42,8 @@ class CommonConfig(AppConfig):
         from mutint_common import throttle, work_limits
         throttle.connect()
         work_limits.connect()
+        from mutint_common import changes, content_policy, page_cache, traffic
+        changes.connect()
+        page_cache.connect()
+        traffic.connect()
+        content_policy.connect()

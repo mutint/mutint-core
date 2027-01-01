@@ -151,6 +151,44 @@ def _limits(hosted_now):
                       'a statement.' % (
                           work_limits.site_places(chosen), chosen['per_visitor'],
                           chosen['per_account'], chosen['statement_seconds'])))
+    return found + _phase_four(hosted_now)
+
+
+def _phase_four(hosted_now):
+    """Kept pages, the traffic log and the content policy."""
+    from mutint_common import content_policy, page_cache, traffic
+    off = WARN if hosted_now else NOTE
+    found = []
+    chosen = page_cache.config()
+    if chosen is None:
+        found.append((NOTE, 'Kept pages',
+                      'None: every page is made again for every request. Hosted mode turns '
+                      'the `page_cache` guard on.'))
+    else:
+        found.append((OK, 'Kept pages',
+                      'A page made for a reader who is not signed in is kept until something '
+                      'changes, %d minutes at most, and given to the next such reader.'
+                      % max(1, chosen['seconds'] // 60)))
+    chosen = traffic.config()
+    if chosen is None:
+        found.append((off, 'Traffic log',
+                      'None: nothing records who asks for what, so a flood cannot be told '
+                      'from a busy day. Hosted mode turns the `traffic_log` guard on.'))
+    else:
+        found.append((OK, 'Traffic log',
+                      'One line a request in %s, kept %d days.'
+                      % (traffic.directory(), chosen['days'])))
+    chosen = content_policy.config()
+    if chosen is None:
+        found.append((NOTE, 'Content policy',
+                      'None is sent. Hosted mode turns the `content_policy` guard on, which '
+                      'reports what a policy would block and blocks nothing.'))
+    elif chosen.get('enforce'):
+        found.append((OK, 'Content policy', 'Enforced: browsers block what it does not allow.'))
+    else:
+        found.append((NOTE, 'Content policy',
+                      'Reported, not enforced: browsers block nothing and say what they '
+                      'would have. The Traffic page counts the reports.'))
     return found
 
 

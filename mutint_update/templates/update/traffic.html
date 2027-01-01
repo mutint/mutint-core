@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+
+{% block title %}Traffic{% endblock %}
+
+{% block header %}Traffic{% endblock %}
+
+{% block content %}
+<div class="col-lg-10">
+    <p style="color: #666;">Who has been asking this site for what, from the traffic log. The
+       same figures as <code>traffic</code> on the command line.</p>
+
+    {% if not logging %}
+    <div class="alert alert-warning" id="traffic-off">The traffic log is off, so nothing is
+        being recorded. It is the <code>traffic_log</code> guard, which <code>serve</code>
+        turns on.</div>
+    {% endif %}
+
+    <p class="btn-row" id="traffic-hours">
+        {% for value, label in hour_choices %}
+        <a class="btn btn-default btn-sm{% if value == hours %} active{% endif %}"
+           href="?hours={{ value }}">{{ label|capfirst }}</a>
+        {% endfor %}
+    </p>
+
+    <p id="traffic-totals"><b>{{ traffic.total }}</b> request{{ traffic.total|pluralize }}
+       from <b>{{ traffic.distinct_addresses }}</b> address{{ traffic.distinct_addresses|pluralize:"es" }}:
+       <b>{{ traffic.refused }}</b> refused, <b>{{ traffic.hits }}</b> answered from kept
+       pages, <b>{{ traffic.errors }}</b> server error{{ traffic.errors|pluralize }}.</p>
+
+    {% if traffic.total %}
+    <p style="color: #666;">By kind:
+        {% for kind, count in traffic.costs %}{{ kind }} {{ count }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+       By status:
+        {% for status, count in traffic.statuses %}{{ status }} × {{ count }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+
+    <h4>Busiest addresses</h4>
+    <table class="table table-condensed" id="traffic-addresses">
+        <thead><tr><th>Address</th><th class="text-right">Requests</th>
+            <th class="text-right">Refused</th><th class="text-right">Costly</th>
+            <th class="text-right">Seconds of work</th><th>Last seen as</th></tr></thead>
+        <tbody>
+        {% for row in traffic.addresses %}
+            <tr{% if row.refused %} class="warning"{% endif %}>
+                <td><b>{{ row.name }}</b></td>
+                <td class="text-right">{{ row.requests }}</td>
+                <td class="text-right">{{ row.refused }}</td>
+                <td class="text-right">{{ row.costly }}</td>
+                <td class="text-right">{{ row.seconds }}</td>
+                <td style="color: #666;">{{ row.agent|truncatechars:80 }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <h4>Busiest programs</h4>
+    <table class="table table-condensed" id="traffic-agents">
+        <thead><tr><th>What it calls itself</th><th class="text-right">Requests</th>
+            <th class="text-right">Refused</th><th class="text-right">Costly</th>
+            <th class="text-right">Seconds of work</th></tr></thead>
+        <tbody>
+        {% for row in traffic.agents %}
+            <tr{% if row.refused %} class="warning"{% endif %}>
+                <td>{{ row.name|truncatechars:110 }}</td>
+                <td class="text-right">{{ row.requests }}</td>
+                <td class="text-right">{{ row.refused }}</td>
+                <td class="text-right">{{ row.costly }}</td>
+                <td class="text-right">{{ row.seconds }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <h4>What the content policy would block</h4>
+    {% if not policy_on %}
+    <p style="color: #666;" id="policy-off">No policy is being sent (the
+       <code>content_policy</code> guard).</p>
+    {% endif %}
+    {% if policy.rows %}
+    <p style="color: #666;">{{ policy.total }} report{{ policy.total|pluralize }} in the last
+       {{ policy.days }} days. Nothing was blocked: each row is something to change before
+       the policy can be enforced.</p>
+    <table class="table table-condensed" id="policy-reports">
+        <thead><tr><th>Rule</th><th>What</th><th class="text-right">Reports</th>
+            <th>On, for example</th></tr></thead>
+        <tbody>
+        {% for row in policy.rows %}
+            <tr>
+                <td><code>{{ row.directive }}</code></td>
+                <td>{{ row.blocked }}</td>
+                <td class="text-right">{{ row.count }}</td>
+                <td style="color: #666;">{{ row.pages|join:", " }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% elif policy_on %}
+    <p style="color: #666;" id="policy-none">No reports in the last {{ policy.days }} days.</p>
+    {% endif %}
+</div>
+{% endblock %}

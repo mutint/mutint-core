@@ -90,10 +90,15 @@ def archive_export_view(request, experiment_id):
                   .select_related("project").first())
     if experiment is None or not can_view_project(request.user, experiment.project):
         return HttpResponse("Experiment not found.", status=404)
-    try:
-        payload = archive.archive_bytes(experiment)
-    except archive.ArchiveError as error:
-        return HttpResponse(str(error), status=404)
+    from mutint_import import releases
+
+    # The latest release's kept file, while the data is still what it holds: nothing built.
+    payload = releases.current_archive(experiment)
+    if payload is None:
+        try:
+            payload = archive.archive_bytes(experiment)
+        except archive.ArchiveError as error:
+            return HttpResponse(str(error), status=404)
     response = HttpResponse(payload, content_type="application/zip")
     response["Content-Disposition"] = content_disposition_header(
         True, archive.archive_filename(experiment))

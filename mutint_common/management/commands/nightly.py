@@ -16,6 +16,7 @@ STEPS = (
     ('Expired sessions', ('clearsessions',)),
     ('Old failed sign-ins', ('unlock', '--prune')),
     ('Finished request counts', ('security', '--prune-counts')),
+    ('Old traffic logs', ('traffic', '--prune')),
     ('Abandoned uploads', ('reap_uploads',)),
     ('Unclaimed queue rows', ('reap_jobs',)),
     ('Backup', ('backup',)),

@@ -72,6 +72,15 @@ class MutintTestRunner(DiscoverRunner):
         # launched install, not of the suite; test_auto_login.py turns it back on.
         self._auto_login_override = override_settings(MUTINT_AUTO_LOGIN=False)
         self._auto_login_override.enable()
+        # Kept pages and the change moment go to memory, and logs to a folder of the run's
+        # own: the real ones are files under this checkout's data/.
+        from django.conf import settings as _settings
+        caches = dict(_settings.CACHES)
+        caches['pages'] = {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+                           'LOCATION': 'mutint-test-pages'}
+        self._log_dir = tempfile.mkdtemp(prefix="mutint-test-logs-")
+        self._files_override = override_settings(CACHES=caches, MUTINT_LOG_DIR=self._log_dir)
+        self._files_override.enable()
         # Held on the runner rather than module state: `teardown_test_environment` is the
         # only thing that needs it back, and it is the same instance.
         self._store_dir = tempfile.mkdtemp(prefix="mutint-test-store-")
@@ -90,6 +99,11 @@ class MutintTestRunner(DiscoverRunner):
         if store_dir is not None:
             shutil.rmtree(store_dir, ignore_errors=True)
             self._store_dir = None
+        files = getattr(self, "_files_override", None)
+        if files is not None:
+            files.disable()
+            self._files_override = None
+            shutil.rmtree(self._log_dir, ignore_errors=True)
         auto_login = getattr(self, "_auto_login_override", None)
         if auto_login is not None:
             auto_login.disable()

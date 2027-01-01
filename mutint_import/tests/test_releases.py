@@ -151,6 +151,77 @@ class ReleaseTestCase(Base):
                              ["mutint_experiment.E002"])
 
 
+class KeptArchiveIsServedTestCase(Base):
+    """While the data is what the latest release holds, its kept file is the archive."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import caches
+
+        from mutint_common import changes
+        caches[changes.CACHE].clear()
+
+    def settle(self):
+        from mutint_common.tests.test_page_cache import settle
+        settle()
+
+    def kept(self, made):
+        with releases.open_release(made) as handle:
+            return handle.read()
+
+    def test_never_released_there_is_none(self):
+        self.assertIsNone(releases.current(self.experiment))
+        self.assertIsNone(releases.current_archive(self.experiment))
+
+    def test_unchanged_it_is_the_kept_file(self):
+        made = releases.release(self.experiment, self.user)
+        self.assertEqual(releases.current(self.experiment), made)
+        self.assertEqual(releases.current_archive(self.experiment), self.kept(made))
+
+    def test_the_comparison_is_made_once_while_nothing_changes(self):
+        from unittest import mock
+
+        releases.release(self.experiment, self.user)
+        self.settle()
+        with mock.patch.object(releases, "changed_since", wraps=releases.changed_since) as asked:
+            for _ in range(3):
+                self.assertIsNotNone(releases.current(self.experiment))
+        self.assertEqual(asked.call_count, 1)
+
+    def test_changed_it_is_built(self):
+        releases.release(self.experiment, self.user)
+        self.settle()
+        self.assertIsNotNone(releases.current(self.experiment))
+        self.load(self.experiment, {"1-1000-1-1": CHANGED})
+        self.assertIsNone(releases.current(self.experiment))
+
+    def test_a_new_release_is_the_one_served(self):
+        releases.release(self.experiment, self.user)
+        self.load(self.experiment, {"1-1000-1-1": CHANGED})
+        second = releases.release(self.experiment, self.user)
+        self.assertEqual(releases.current(self.experiment), second)
+
+    def test_a_file_that_is_gone_is_not_promised(self):
+        made = releases.release(self.experiment, self.user)
+        os.remove(releases.path_of(made.accession, made.version))
+        self.assertIsNone(releases.current(self.experiment))
+
+    def test_where_no_versions_are_released_there_is_none(self):
+        releases.release(self.experiment, self.user)
+        with override_settings(MUTINT_ACCESSION_VERSIONS=False):
+            self.assertIsNone(releases.current(self.experiment))
+
+    def test_the_download_is_the_kept_file(self):
+        made = releases.release(self.experiment, self.user)
+        self.client.force_login(self.user)
+        response = self.client.get("/import/archive/%d/export" % self.experiment.pk)
+        self.assertEqual(response.content, self.kept(made))
+        self.load(self.experiment, {"1-1000-1-1": CHANGED})
+        again = self.client.get("/import/archive/%d/export" % self.experiment.pk)
+        self.assertEqual(again.status_code, 200)
+        self.assertNotEqual(again.content, self.kept(made))
+
+
 class ProjectReleaseTestCase(Base):
     def test_several_experiments_are_one_version_of_the_project(self):
         second = self.make("Second", samples=("2-10-1-1",))

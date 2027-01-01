@@ -309,7 +309,19 @@ def get_base_settings(base_dir, mutint_core_dir=None):
             'default': {
                 'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
             },
+            # Kept pages, and the moment anything last changed: files, so that every
+            # server process, worker and command shares them, and a restart keeps them.
+            # Not backed up; deleting the folder costs only making the pages again. See
+            # mutint_common/page_cache.py and changes.py.
+            'pages': {
+                'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+                'LOCATION': os.path.join(_hosted.project_root() or base_dir, 'data', 'cache'),
+                'OPTIONS': {'MAX_ENTRIES': 2000},
+            },
         },
+
+        # Where the traffic log and the content policy's reports are written, a file a day.
+        'MUTINT_LOG_DIR': os.path.join(_hosted.project_root() or base_dir, 'data', 'logs'),
 
         'MIDDLEWARE': [
             # First, so that it compresses what every other one has finished with.

@@ -24,8 +24,9 @@ def get_core_urlpatterns():
     from django.apps import apps as django_apps
 
     from mutint_dashboard.views import storage
+    from mutint_common import content_policy
     from mutint_update.views import (security_page, security_two_factor_reset,
-                                     security_unlock)
+                                     security_unlock, traffic_page)
     from mutint_experiment.version_views import accession_page, version_download, withdrawn_update
 
     _auth_cfg = next(
@@ -71,6 +72,9 @@ def get_core_urlpatterns():
         re_path(r'^update/', include('mutint_update.urls')),
         re_path(r'^security/$', security_page, name='security'),
         re_path(r'^security/unlock/$', security_unlock, name='security_unlock'),
+        re_path(r'^security/traffic/$', traffic_page, name='traffic'),
+        re_path(r'^security/csp-report$', costly('free')(content_policy.report),
+                name='csp_report'),
         re_path(r'^security/two-factor/reset/$', security_two_factor_reset,
                 name='security_two_factor_reset'),
         re_path(r'^curate/', include('mutint_curate.urls')),

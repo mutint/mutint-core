@@ -95,7 +95,7 @@ things cause it:
    of the command currently running it, so it kills itself and exits 144. If you want to clear
    a genuinely orphaned run, match on the Python process (`pkill -f "django test"`) instead.
 
-**Baseline: 4035 run, 0 failures** standalone (2026-12-31); **4936** assembled (2026-12-27). Count from one
+**Baseline: 4096 run, 0 failures** standalone (2026-12-31); **4936** assembled (2026-12-27). Count from one
 run, CI's or your own: adding up parts run in separate processes counts a test class twice where
 one test module imports it from another.
 The suite is green; treat *any* failure as yours. **Re-measure rather than adjusting these by
@@ -960,7 +960,7 @@ desktop install runs none and `serve` runs all; `False` is off, `True` or a dict
 logged and skipped: it is a net under each view's own permission check, and must fail open
 to that check and not closed to a site nobody can reach. A third phase, `view`, runs in
 `process_view`, where `request.mutint_cost` -- the view's `@costly` mark -- is known.
-`docs/using/sign-in-protection.md` and `request-limits.md` are the guides. Core ships five, connected from
+`docs/using/sign-in-protection.md`, `request-limits.md` and `kept-pages-and-traffic.md` are the guides. Core ships eight, connected from
 `mutint_common/apps.py`:
 
 **`login_lockout`** (`lockout.py`): 5 failures for a name in 15 minutes lock it for 15; 20
@@ -1032,6 +1032,62 @@ also runs under `statement_timeout` 30s, set in `view` and lifted in `after`.
 - Writes carry no statement limit: an import's statements are long and made by people the
   site already trusts.
 
+**`page_cache`** (`page_cache.py`): a 200 made for an anonymous GET with an empty session
+is kept in the `pages` cache -- Django's file cache at `data/cache`, shared by every
+process -- and answered from there in the `view` phase, after `throttle` and before
+`work_limits`.
+
+- **Who may share a page is "anonymous and no session"**, tested before the view and again
+  after it, with no cookie set by the response. A filter lives in the session, so a reader
+  who chose one is never given or made a kept page; a kept page holds only what anyone may
+  see.
+- **Trusted until anything changes** (`changes.py`, below), and `seconds` (300) at most.
+- **A CSRF token is one visitor's.** The kept body has a placeholder where each was, found
+  by unmasking every 64-character run against the request's secret, and each answer gets
+  `get_token(request)`, which also sets that visitor's cookie. The mutation tables carry a
+  token, so without this the costly pages could not be kept.
+- **`ETag` and `Cache-Control: no-cache`** on every such answer: nothing outside the
+  server serves a page without asking, and asking costs a 304.
+- The key is host, scheme, full path, whether JSON was asked for, and `X-Requested-With`.
+
+**`mutint_common/changes.py` is one moment: when anything last changed.** It is kept in
+the `pages` cache under `mutint:changed`. `post_save`, `post_delete` and `m2m_changed` of
+any `mutint_*` model set it, and so does `request_rebuild`, which covers the bulk writes
+that send no signal. `UserPreference`, `SignInFailure` and `RequestCount` are left out,
+since they change when somebody reads; a plugin leaves a per-reader model out with
+`changes.ignore(Model)`.
+
+- **One moment for the installation, not one per experiment**: a page shows more than its
+  experiment (a project made private, a category renamed).
+- **Writes are a second apart**, so `unchanged_since(moment)` trusts nothing made within
+  `SLACK` (1.25 s) after the recorded moment. A missing moment reads as now.
+- **A change in a transaction is noted again `on_commit`**: a page made between the write
+  and the commit shows old data and would look newer than the change.
+- **A page is dated by when its request arrived** (`request.mutint_began`, set by
+  `GuardMiddleware`), not when it was stored.
+- **The test runner points `pages` at memory and `MUTINT_LOG_DIR` at a temporary folder**;
+  a test of something kept calls `test_page_cache.settle()`, which dates the last change a
+  minute back.
+
+**`releases.current(experiment)`** uses the same moment: the latest release, when the data
+is still what it holds. The comparison costs most of an export, so its answer is kept
+until the next change, and `archive_export_view` and mutint-api's archive then send the
+kept file (`current_archive`) without building anything.
+
+**`traffic_log`** (`traffic.py`): one line a request appended to
+`data/logs/traffic-YYYY-MM-DD.log` (`MUTINT_LOG_DIR`), address second, for `fail2ban`.
+Files, because a row a request is the write a site least wants. `summary()` reads the
+tail of the files the hours cover and is what `/security/traffic/` (superusers,
+`mutint_update.views.traffic_page`) and `./mutint traffic` show. `traffic --prune` deletes
+day files older than `days` (30), the content policy's too.
+
+**`content_policy`** (`content_policy.py`): `Content-Security-Policy-Report-Only` on HTML
+answers, with `report-uri /security/csp-report`. That route takes no CSRF token, is marked
+`free`, keeps five fields of each report as a JSON line in `csp-YYYY-MM-DD.log`, and stops
+at 4 MB a day. `enforce: True` sends the enforced header; the pages' inline scripts would
+break under it today. It is MutInt's own header and not Django's CSP middleware, so that
+it is switched like every other guard.
+
 `MUTINT_ADMIN` (`MUTINT_ADMIN=0` in `site.env`) leaves `/admin/` out of
 `get_core_urlpatterns()` and its link out of the sidebar. The Security page lists locked
 names and accounts' second factors, with Unlock and Reset; `./mutint unlock` and
@@ -1060,7 +1116,7 @@ one shut out.
   while anything else is connected. The store is copied over what is here.
 - **`data/backup.json`** records the last attempt and success; `backup.status` is what the
   Security page shows, warning past two days or after a failure.
-- **`./mutint nightly`** is `clearsessions`, `unlock --prune`, `security --prune-counts`, `reap_uploads`, `reap_jobs` and `backup`, each
+- **`./mutint nightly`** is `clearsessions`, `unlock --prune`, `security --prune-counts`, `traffic --prune`, `reap_uploads`, `reap_jobs` and `backup`, each
   tried whatever the others did, failing if any did: one command for one systemd timer.
 
 ### What a sample was made from

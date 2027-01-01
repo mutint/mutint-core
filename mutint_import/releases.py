@@ -133,6 +133,47 @@ def changed_since(experiment):
         return None
 
 
+def current(experiment):
+    """The latest release, when the data is known to be exactly what it holds; else None.
+
+    For serving the kept file in place of building the archive again. Knowing costs what
+    `changed_since` costs, most of an export, so the answer is remembered in the `pages`
+    cache for as long as nothing on the installation changes (`mutint_common.changes`):
+    one comparison per experiment per change, however many times its archive is asked for.
+    """
+    import time
+
+    from django.core.cache import caches
+
+    from mutint_common import changes
+
+    if not enabled() or not experiment.accession:
+        return None
+    last = latest(experiment.accession)
+    if last is None or not os.path.exists(path_of(last.accession, last.version)):
+        return None
+    cache = caches[changes.CACHE]
+    key = "release-current:%s" % experiment.accession
+    known = cache.get(key)
+    if (known is None or known["version"] != last.version
+            or not changes.unchanged_since(known["at"])):
+        known = {"version": last.version, "at": time.time(),
+                 "same": changed_since(experiment) is False}
+        cache.set(key, known, None)
+    return last if known["same"] else None
+
+
+def current_archive(experiment):
+    """The bytes of the latest release's kept archive when the data is still what it
+    holds, else None: the file as it was released, with nothing built."""
+    release = current(experiment)
+    kept = open_release(release) if release else None
+    if kept is None:
+        return None
+    with kept:
+        return kept.read()
+
+
 def refusal(experiment):
     """Why `experiment` cannot be released at all, or None. Says nothing of whether it has
     changed, which costs an export to know."""

@@ -155,6 +155,29 @@ def security_page(request):
     return render(request, "update/security.html", context)
 
 
+def traffic_page(request):
+    """Who is asking for what: the traffic log's last hours, and what the content policy
+    would block. Superusers only: it lists visitors' addresses."""
+    if not request.user.is_superuser:
+        return _forbidden(request)
+    logger.info("traffic", extra=user_extra(request))
+    from mutint_common import content_policy, traffic
+    try:
+        hours = min(max(int(request.GET.get("hours", 24)), 1), 24 * 7)
+    except ValueError:
+        hours = 24
+    context = get_user_context(request.user)
+    context.update({
+        "hours": hours,
+        "hour_choices": [(1, "the last hour"), (24, "the last day"), (168, "the last week")],
+        "logging": traffic.config() is not None,
+        "traffic": traffic.summary(hours=hours),
+        "policy_on": content_policy.config() is not None,
+        "policy": content_policy.summary(),
+    })
+    return render(request, "update/traffic.html", context)
+
+
 def _sign_in_state():
     """What the Security page can act on: who is locked out, and who has a second factor."""
     from django.contrib.auth import get_user_model

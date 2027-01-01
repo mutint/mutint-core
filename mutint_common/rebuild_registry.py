@@ -220,8 +220,12 @@ def request_rebuild(experiment_id=None, only=None, reason=''):
     """
     from django.utils import timezone
 
+    from mutint_common import changes
     from mutint_common.models import DerivedDataState
 
+    # Whatever asked for this changed the data, and may have done it with bulk writes
+    # that send no signal: nothing kept from before is to be trusted.
+    changes.changed()
     now = timezone.now()
     rebuilders = get_rebuilders(only=only)
     if not rebuilders:
